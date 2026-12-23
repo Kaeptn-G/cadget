@@ -1,0 +1,56 @@
+<article class="page">
+<h1>Get started</h1>
+<p class="sub">From nothing to a file for your printer, in about five minutes.</p>
+
+<h2 id="install">Install</h2>
+<h3>Windows</h3>
+<p>Download the <a href="https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-app-x86_64-pc-windows-msvc.msi">installer for Windows</a> and open it.
+Cadget is then in the Start menu. The installer is not signed yet, so Windows may warn you about an
+unknown publisher: choose “More info”, then “Run anyway”.</p>
+<h3>Ubuntu and Debian</h3>
+<p>For Ubuntu 22.04, Debian 12 or newer, download the
+<a href="https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-amd64.deb">package for Intel and AMD</a> or the
+<a href="https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-arm64.deb">one for ARM</a>. Open it with your software center, or install it in a
+terminal, in the folder with the download:</p>
+<pre><code>sudo apt install ./cadget-amd64.deb</code></pre>
+<p>Cadget is then among your applications.</p>
+<h3>macOS* and other Linux systems</h3>
+<p>Run this in a terminal, then open a new one and start the program with <code>cadget</code>:</p>
+<pre><code>curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-app-installer.sh | sh</code></pre>
+<p>All files are also on the <a href="https://github.com/Kaeptn-G/cadget/releases">releases page</a>. To
+remove an installation from the terminal, delete the file <code>~/.cargo/bin/cadget</code>.</p>
+<p class="note">* Cadget is built for macOS, but we could not test it on a Mac yet. <a href="https://github.com/Kaeptn-G/cadget/issues">Tell us</a> how it goes.</p>
+
+<h2 id="look">Look around</h2>
+<p>You need a mouse with a wheel that you can press.</p>
+<ul>
+<li>Hold the wheel and drag to turn the view around the point under the cursor.</li>
+<li>Hold <kbd>Shift</kbd> as well to shift the view.</li>
+<li>Turn the wheel to zoom towards the cursor.</li>
+<li>Press <kbd>F</kbd> to see everything again, and <kbd>7</kbd> for the view from the corner.</li>
+</ul>
+<p>The grid is the ground, where the bed of your printer would be. The red, green and blue lines are
+the axes: right, back and up.</p>
+
+<h2 id="first">Make a first part</h2>
+<p>A plate of 40 by 20 mm, 5 mm thick, with a hole:</p>
+<ol>
+<li>Press <kbd>R</kbd> for the rectangle and <kbd>O</kbd> to start at the origin. Type <b>40;20</b> and
+press <kbd>Enter</kbd>.</li>
+<li>Press <kbd>P</kbd> for push/pull and click the rectangle. Type <b>5</b> and press <kbd>Enter</kbd>.</li>
+<li>Press <kbd>C</kbd> for the circle and click somewhere on top of the plate. Type <b>3</b> for the
+radius and press <kbd>Enter</kbd>.</li>
+<li>Press <kbd>P</kbd>, click the circle, type <b>-5</b> and press <kbd>Enter</kbd>. The hole goes right through.</li>
+</ol>
+<p>Something went wrong? <kbd>Esc</kbd> stops what you are doing, <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back
+the last step. On a Mac*, use <kbd>Cmd</kbd> wherever these pages say <kbd>Ctrl</kbd>.</p>
+
+<h2 id="print">Print it</h2>
+<p><kbd>Ctrl</kbd>+<kbd>E</kbd> writes an STL file of everything you can see. Open it in your slicer, the
+program that came with your printer. An STL file cannot be edited well later, so also save the
+project with <kbd>Ctrl</kbd>+<kbd>S</kbd>; it becomes a <code>.cadget</code> file.</p>
+
+<h2 id="next">Go on</h2>
+<p>The tours show how to work with several parts. You can do every step in the browser.</p>
+<!-- tours -->
+</article>

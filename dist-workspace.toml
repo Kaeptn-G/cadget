@@ -1,0 +1,35 @@
+[workspace]
+members = ["cargo:."]
+
+# Config for 'dist'
+[dist]
+# The preferred dist version to use in CI (Cargo.toml SemVer syntax)
+cargo-dist-version = "0.34.0"
+# CI backends to support
+ci = "github"
+# The installers to generate for each app
+installers = ["shell", "powershell", "msi"]
+# crates/cadget-app/wix/main.wxs is written by hand
+allow-dirty = ["msi"]
+# Target platforms to build apps for (Rust target-triple syntax)
+targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
+# Files to put into every archive besides the README and LICENSE
+include = ["NOTICE", "crates/cadget-app/assets/licenses.txt"]
+# Path that installers should place binaries in
+install-path = "CARGO_HOME"
+# Where to host releases
+hosting = "github"
+# Whether to install an updater program
+install-updater = false
+# Pull requests only plan the release; set "upload" to build every package on them too
+pr-run-mode = "plan"
+
+[dist.dependencies.apt]
+pkg-config = "*"
+libwayland-dev = "*"
+libxkbcommon-dev = "*"
+
+# Debian packages, made from the Linux archives
+[[dist.extra-artifacts]]
+artifacts = ["cadget-amd64.deb", "cadget-arm64.deb"]
+build = ["sh", "packaging/linux/build-deb.sh"]

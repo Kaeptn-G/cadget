@@ -1,0 +1,9 @@
+{
+  "prompt": "Make a coaster, 90 mm wide and 4 mm thick, with a recess 2 mm deep and a 3 mm rim.",
+  "commands": [
+    { "command": "draw_circle", "center": [0, 0, 0], "radius": 45 },
+    { "command": "push_pull", "face": "$0", "distance": 4 },
+    { "command": "draw_circle", "center": [0, 0, 4], "radius": 42 },
+    { "command": "push_pull", "face": "$2", "distance": -2 }
+  ]
+}

@@ -1,0 +1,48 @@
+[package]
+name = "cadget-app"
+description = "Cadget desktop app and the `cadget` binary."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors = ["Kaeptn-G"]
+repository.workspace = true
+
+# The same as in wix/main.wxs.
+[package.metadata.wix]
+upgrade-guid = "C4CC7AD3-D7B6-429F-B6CE-5AFC189C187A"
+path-guid = "F83665C9-F269-4023-96B3-9870BA46BDF4"
+license = false
+eula = false
+
+[[bin]]
+name = "cadget"
+path = "src/main.rs"
+
+[dependencies]
+cadget-core.workspace = true
+cadget-io.workspace = true
+cadget-render.workspace = true
+cadget-agent.workspace = true
+glam.workspace = true
+serde_json.workspace = true
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11", "clipboard", "links"] }
+# Not used directly: brings the font with symbols like the check mark and the warning sign.
+egui = { version = "0.38", default-features = false, features = ["monochrome_emoji_fonts"] }
+rfd = "0.18"
+pollster = "0.4"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+dirs = "6"
+png = "0.18"
+
+# Not used directly: draws proper title bar buttons on Wayland desktops that leave them to the
+# app (GNOME). Without it they are plain squares.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita"] }
+# For files dragged into the window, see src/wayland_drop.rs.
+percent-encoding = "2"
+rustix = { version = "1", features = ["event", "pipe"] }
+wayland-client = { version = "0.31", features = ["system"] }
+
+[build-dependencies]
+winresource = "0.1"

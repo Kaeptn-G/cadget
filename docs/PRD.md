@@ -1,0 +1,360 @@
+# Cadget — Product Requirements
+
+Status: draft, agreed in design interview on 2026-12-18.
+
+## Problem
+
+Drawing shapes and pushing or pulling them into solids is the fastest way for non-engineers to
+build simple functional parts. For 3D printing it needs more than it usually comes with: fine
+features must not snap together or merge, parts that touch must stay separate, STL must work
+well in both directions, and an AI agent should be able to drive and extend the tool.
+Parametric CAD is precise but heavy and slow to learn.
+
+## Goal
+
+A lightweight, local, cross-platform CAD tool for 3D printing with direct push/pull modeling that
+models at 0.01 mm precision, always produces printable (manifold) STL files, and can be
+driven and reshaped by the user's AI agent of choice.
+
+## Users
+
+Primarily the author (maker, 3D printing hobbyist). Later possibly released as FOSS
+(Apache-2.0) for the same audience.
+
+## Platforms
+
+Windows, Linux (Debian/Ubuntu), macOS (Apple Silicon and Intel). One native binary per
+platform. Graphics via Vulkan / Metal / DX12, OpenGL fallback.
+
+## Core requirements
+
+### Modeling
+- Direct modeling: draw lines, rectangles, circles/polygons on the ground plane or on faces,
+  then push/pull faces into solids; spheres are made directly as Bodies. No feature history, no parametric constraints.
+- Geometry lives in **Bodies**; Bodies can be organized in (nested) **Groups**. Bodies never
+  merge just because they touch. Loose sketch geometry becomes a Body on its first push/pull.
+- Boolean operations between Bodies: union, subtract, intersect.
+- Manifold check (and repair where possible); export always warns about non-manifold Bodies.
+- Move/copy, rotate, scale, place on a plane (drop onto the ground or a Face, or lay a chosen
+  Face flat), measure (tape), select, delete, undo/redo.
+- **Guides** (infinite guide lines and guide points) for laying out positions: made with the
+  tape measure or by agents, saved with the project, never printed or exported.
+- No components (shared-geometry instances) in the MVP.
+
+### Precision
+- Internal coordinates: `f64`, unit millimetre. Inches are not supported.
+- Vertex merge tolerance ≈ 1e-5 mm, so features down to 0.01 mm never collapse.
+- Input, display and snap grid default to 0.01 mm; grid step configurable (1 / 0.1 / 0.01 mm).
+- Circles and arcs keep their analytic definition (centre, radius) for selection and editing,
+  and are stored as polygons whose segment count follows a **chord tolerance**
+  (default 0.01 mm, configurable; overridable per curve).
+
+### Files
+- Native project format `.cadget`: versioned, ZIP containing JSON.
+- STL import and export, binary and ASCII.
+- STL import merges coplanar triangles into Faces when the mesh is suitable (an **Editable
+  Body**); otherwise it becomes a **Mesh Body** that can be transformed and used in booleans
+  but not push/pulled. Conversion can be requested manually.
+- STL has no unit: values are taken as mm, and the import is placed on the ground (lowest point
+  at z = 0, centred on the origin in x and y). On import vertices are welded on the 0.00001 mm
+  grid (which also removes float32 noise such as 12.3500004), degenerate and repeated triangles
+  are dropped and triangles are turned outward consistently. "Repair" additionally fills holes
+  of up to 256 edges. A mesh becomes Editable when it is closed and merging coplanar triangles
+  at least halves the number of Faces.
+- Export warns about non-manifold Bodies (open edges are drawn red, the outliner marks them ⚠)
+  and lets the user export anyway; agents must pass `force`.
+- 3MF export after the MVP.
+- Performance target: a 1-million-triangle STL renders smoothly.
+
+### Navigation and hotkeys (all rebindable)
+- Mouse: middle = orbit about the point under the cursor, Shift+middle = pan, wheel = zoom to
+  cursor; a point on the ground far behind the view centre (near the horizon) is not used, so
+  neither orbit nor zoom flies off.
+- Views: `1`–`7` front/back/left/right/top/bottom/iso, `0` toggles ortho/perspective,
+  `F` zooms to selection.
+- `V` (View menu and Glass button too) makes all Bodies transparent for this run: glass Faces, hidden edges
+  faint, so cavities and Bodies inside others show. Only the display changes: picking and
+  snapping still take the frontmost Face. Agents pass `transparent` to `render_view`.
+- Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `P` push/pull, `M` move (Ctrl = copy),
+  `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `G` drop, `D` lay flat,
+  `Space` select,
+  `Esc` cancel.
+- Drop `G`: a selection goes straight onto the ground at once, keeping its orientation; without
+  one, a click on a Body drops it. Lay flat `D`: a click on a Face of a Body (of the selection,
+  if it holds that Body) turns it so that Face lies on the ground. After either, a click on a
+  Face of another Body puts what was placed onto that Face's plane instead (Lay flat turning
+  the same Face against it), as one undo step; a `Ctrl` tap switches to the other side of the
+  plane. Both move only along the plane's normal, never sideways. Also in the Edit menu.
+- Measurement input: while a tool operation is in progress, just type values (`12.35⏎`, `20;15⏎`);
+  `,` is accepted as decimal separator too (`12,35`). Digits switch views only when no operation is in progress.
+- Axis lock: arrow keys (→ X, ← Y, ↑ Z); Shift locks the current inference direction.
+- Inference (auto-snap) to the origin, endpoints, midpoints, circle centers, edges, guides,
+  intersections of guide lines with edges and other guide lines, faces and the X/Y/Z axes (through the origin and through the operation's start point), within a capture
+  radius in screen pixels. `O` puts the next point at the origin (0,0,0). Auto-snap is toggled
+  with `Shift+S` (status bar and View menu too, remembered in the config directory); holding
+  `Alt` suspends it. Rounding to the Grid Step stays on either way; axis lock and typed values
+  work without auto-snap.
+- Tape measure `T`: from an edge or guide line it pulls a parallel guide line, from a point it
+  measures to a new guide point (typed distance, or `x;y;z`); a `Ctrl` tap switches to
+  measure only, which reports the distance and its x/y/z parts in the status bar.
+  Edit → Delete all guides removes every guide as one undo step.
+- Hovering a circle (its Face or one of its Edges) shows its center as a marker, so the center
+  can be found and snapped to without guessing where it is.
+- Selection: click selects a Body or Sketch Face; `Ctrl` adds, `Shift` toggles, `Ctrl+Shift`
+  removes; dragging left to right selects what is entirely inside, right to left what the
+  rectangle touches; `Ctrl+A` selects all, `Esc` clears.
+- Groups: a click selects the outermost Group; a double click opens it for editing (a box marks
+  it), clicks then select inside it, `Esc` or a click outside leaves it. `Ctrl+G` groups the
+  selection, `Ctrl+Shift+G` ungroups. Move, rotate, scale, delete and hide act on whole Groups;
+  push/pull and drawing still work on any Body's Faces, and a Body pulled while a Group is open
+  goes into it.
+- Outliner (right panel): the tree of Groups and Bodies; click selects (opening the Group around
+  it), double click renames, drag and drop moves into another Group or to the top level, the eye
+  hides or shows; hidden Bodies are not drawn, picked, snapped to or exported.
+- Command palette: `Ctrl+K` searches all commands, macros and scripts.
+- Z is up. A ground plane at z = 0 with grid.
+
+### AI agent integration
+- Every model change is a serializable **Command** with a name, parameters and JSON schema,
+  dispatched through one **Command Bus**. UI, undo, scripts, MCP and chat all use it.
+- **MCP server**, two transports:
+  - local Streamable HTTP inside the running app (127.0.0.1 only, token-protected),
+    so the user watches the agent work live;
+  - headless stdio: `cadget mcp --file part.cadget`.
+- **Built-in chat panel** using the same tool definitions; providers: Anthropic, OpenAI,
+  OpenAI-compatible (e.g. Ollama, LM Studio). API keys stored in the OS keychain.
+- Each agent action is one undo transaction.
+- Read tools: `get_scene` (structure and dimensions), `measure` (distance between two points)
+  and `render_view` (PNG of a view) so multimodal agents can check their own work.
+- Optional confirm mode (preview before apply), off by default.
+
+### Malleability
+- A config directory (OS convention, e.g. `~/.config/cadget/`) holds layout, hotkeys, panel
+  definitions, tools and macros, bundled into named **Profiles** that can be saved, loaded
+  and shared.
+- Hotkeys, layout and panels are declarative; tools and macros are **Luau** scripts.
+- Scripts run sandboxed (no free filesystem or network access, only the Command API) and only
+  on events, never in the render loop. Changes hot-reload.
+- An explicit **Customize Mode** grants the agent tools to write config and scripts; in normal
+  mode the agent can only model.
+- The config directory is versioned with git automatically; one-click rollback.
+- A script that fails to load is disabled individually with a notice; the app keeps running.
+
+## Explicitly out of scope
+- Parametric / history-based modeling.
+- Print preparation: build plate, out-of-bed warnings, overhang or wall-thickness analysis.
+  That is the slicer's job (placing on a plane is a modeling aid, not print preparation).
+- Inch units.
+- Agent editing and recompiling the app's own source code.
+- Fillets/chamfers, text, textures, sweeps along a path, components (all post-MVP at the earliest;
+  sweeps and chamfers are the first candidates).
+
+## MVP
+Navigation, drawing tools with snapping and typed dimensions, push/pull, move/rotate/scale,
+measure, booleans, Bodies and Groups, manifold check, undo/redo, STL import/export,
+`.cadget` save/load.
+
+Post-MVP order: HTML documentation (for CAD beginners, English first, on GitHub Pages; the basics
+and scrollable guided tours with 3D models that show how a model is built up) → templates (save
+part of a drawing, e.g. a thread, as a reusable template and insert it elsewhere; what they are
+good for is open, brainstormed after the documentation) →
+built-in chat → scripting & profiles → Customize Mode → 3MF →
+sweep/chamfer.
+
+## Updates (planned)
+The app needs a way to update itself; so far a new version has to be downloaded by hand.
+Open: whether the app only tells of a new version or installs it too (that differs between the MSI,
+the Debian packages and the shell installer), how a download is verified, and how the check, which
+goes online, is turned off.
+
+## Quality
+- Core developed test-first.
+- Property tests: every operation leaves Bodies manifold; undo restores the exact prior state.
+- Command replay tests: JSON command sequences against snapshots (doubles as agent-API tests).
+- STL round-trip fixtures.
+- Thin UI tests.
+- CI tests on Linux, Windows and macOS for every push to `main`, pull request and release tag;
+  release packaging via cargo-dist
+  (`.msi` and `.deb` with menu entry, icon and `.cadget` files; shell installer elsewhere; not on
+  crates.io; a macOS app bundle later).
+
+## Architecture (Cargo workspace)
+- `cadget-core`: geometry, scene, commands, undo. No UI, GPU or network dependencies.
+- `cadget-io`: STL, `.cadget`, later 3MF.
+- `cadget-render`: wgpu rendering (also used headless by `render_view`).
+- `cadget-script`: Luau embedding.
+- `cadget-agent`: MCP server (HTTP + stdio) and chat providers.
+- `cadget-app`: egui UI and the `cadget` binary.
+- `cadget-docs`: builds the documentation site; not part of releases.
+
+## Conventions
+Code, commits and docs in English. UI English first, with i18n structure so German follows early.
+
+## Next steps
+Done: PRD, ADRs, glossary; boolean spike (ADR 0008); tracer bullet; booleans, Faces with holes,
+drawing on Faces (rectangle, circle); MCP over local HTTP in the running app; inference and axis
+lock (`cadget-core::inference`, markers, tooltips, dashed guides, `Shift+S`/`Alt`/`O`/arrows);
+circle centers shown on hover; Move/copy (`move` Command, Move tool `M` with inference, axis
+lock, typed distance or `x;y;z`, Ctrl tap toggles copy); Rotate (`rotate` Command, exact
+quarter turns; Rotate tool `Q`: center, 0° direction, angle, with a protractor, 15° ticks,
+arrow keys pick the axis, typed degrees, Ctrl tap toggles copy); Scale (`scale` Command with
+per-axis factors, negative factors mirror; Scale tool `S`: fixed point, dragged point, target,
+uniform or along an arrow-key axis, typed factor or `x;y;z`, Ctrl tap toggles copy); selection of
+several Bodies and Sketch Faces (click, Ctrl adds, Shift toggles, Ctrl+Shift removes, window
+drag → / crossing drag ←, `Ctrl+A`, `Esc` clears) used by Move, Rotate, Scale and Delete; copies
+become the new selection; Scale one Face (`scale_face` Command, `cadget-core::taper`; Scale tool
+set to Face, `S` again: cones, pyramids, countersinks; 0 makes a tip); Scale to a target size (`cadget-core::measure`: typed lengths with a
+unit, `mm`/`cm`/`m`/`in`/`"`, set the bounding-box size: one value along the locked axis or
+uniformly, measured along the world axis nearest to the drag; `x;y;z` per axis, numbers and
+lengths mixed; units also work in every other measurement box); planar arrangement
+(`cadget-core::arrange`); loose Edges and the Line tool `L` (`draw_line` Command; a chain of
+clicks or typed lengths / `x;y;z`; closed flat loops become Sketch Faces, lines across a Sketch
+Face split it, loops inside one cut a hole; Edges can be selected, moved and deleted); Body
+Faces split along drawn Edges (`cadget-core::sketch`: Lines across a Face or loops on it make
+new Faces, neighbours share the cut points so the Body stays Manifold; rectangles and circles
+crossing the edge of a Face facing the same way are imprinted the same way; a push/pull
+cutter reaches 0.001 mm past the side walls it would only touch, so a notch at a Face's edge
+opens that side cleanly also on turned Bodies, whose coordinates are never exact); Guides and the tape
+measure (`add_guide` Command, guides in `get_scene`, the `measure` agent tool; Tape tool `T`
+pulls guide lines parallel to edges and guides or measures to guide points, `Ctrl` tap for
+measure only; Inference on guides, guide points and guide-line intersections; Delete, Move,
+Rotate and Scale work on guides; guides are drawn dashed and also in `render_view`); Groups and
+the outliner (`group`, `ungroup`, `set_group`, `rename`, `set_visible` Commands; Groups nest and
+hold Bodies and Groups, empty ones disappear, copies keep the tree and land next to the
+original; group editing by double click in the viewport; outliner with selection, renaming,
+drag and drop and visibility; hidden Bodies are left out of STL export); STL import
+(`cadget-core::import`: weld, clean-up, orientation, hole filling, coplanar merge; `import_mesh`,
+`convert_body` and `repair` Commands, `import_stl` agent tool; Mesh Bodies show only sharp
+edges, cannot be push/pulled or drawn on, and stay Mesh Bodies through booleans; File → Import
+STL `Ctrl+I`; outliner ⚠ marker with Repair and Convert; export warning dialog, `force` for
+agents); large meshes (meshes are shared between the scene, its copies and undo snapshots;
+triangles, edges, manifold report, volume and a picking BVH are cached per mesh
+(`cadget-core::cache`), and a Move, Rotate or uniform Scale passes the edge analysis on to the
+new mesh; edges are grouped by sorting, not hashing (`cadget-core::edges`), and sorting and
+the BVH build run in parallel; Faces store triangles and quads inline; each Body keeps shared
+vertex positions and triangle indices on the GPU until its mesh changes, its Faces lit flat
+from screen-space derivatives; Move, Rotate and Scale previews place Bodies with a matrix
+instead of transforming them; the viewport redraws on input and otherwise every 100 ms; STL
+import in the app and every agent tool run on a copy of the session on another thread
+(`cadget_agent::run_detached`), which replaces the session unless it changed meanwhile; new and
+changed meshes get their triangles, edges and BVH computed in the background); visual design
+(the viewport fills the window and the UI floats over it as cards: file chip with the menu and
+undo/redo top left, tools top centre, agent status and theme button top right, outliner with
+the selected Body's size, volume and Manifold state bottom left, measurement pill with snap and
+axis lock bottom right; light and dark themes, following the desktop setting or picked in
+View → Theme (`theme` in `settings.json`), blue accent in light, orange in dark; the viewport
+draws with the theme's `cadget_render::Palette`; a selection mixes the accent into Faces and
+draws its edges in it; soft edges, where Faces of an Editable Body bend by less than 30°, are
+not drawn, so cylinders look round; tool and outliner icons are stroke paths painted by egui
+(`cadget-app/src/icons.rs`), so no glyph depends on the font); place on a plane
+(`place_on_plane` Command: drops Bodies, Groups, Sketch Faces and Edges onto the ground, a
+plane given by point and normal, or the plane of another Body's Face (`onto`), by their lowest
+point; with `face` it first turns the selection about that Face's centre so the Face lies on
+the plane, quarter turns exact, `back` for the other side; Drop `G` and Lay flat `D` in the
+app place at once and take a Face of another Body as the target afterwards); spheres (`draw_sphere` Command: a new Editable Body of flat Faces, segments
+around the equator from the chord tolerance, at most 128 by default, half as many bands, poles
+exact; Sphere tool `K` works like Circle: center, then radius clicked or typed; edges between
+Faces count as drawn on purpose only when the Faces are parallel within 0.001°, so the facets
+meeting at a sphere's poles stay hidden).; CI (`.github/workflows/ci.yml`: fmt, clippy with `-D warnings`, tests on Linux, Windows
+and macOS) and packaging with
+cargo-dist (`dist-workspace.toml`, `.github/workflows/release.yml`: a `v*` tag builds `cadget`
+for Linux x86_64/aarch64, macOS x86_64/aarch64 and Windows x86_64 with shell and PowerShell
+installers and publishes a GitHub Release); on Windows `cadget` is built as a GUI program
+(`windows_subsystem = "windows"`), so the app opens no console window; it attaches to the console
+it was started from, if any, for `--help`, `cadget mcp` and errors, and shows a startup error in a
+dialog (`cadget-app/src/console.rs`).
+
+Large meshes, measured with a 1.3-million-triangle sphere (`cargo test --release -p cadget-app
+bench -- --ignored --nocapture`, Core i5-8400, 6 cores): a frame without changes takes 0.1 ms
+of CPU (it took about 100 ms for 82k triangles before); a warm pick under 0.1 ms, inference
+3 ms. Import 0.55 s (was 5.8 s), then once: edge analysis 0.12 s, render geometry 0.02 s
+(24 MB on the GPU instead of 157 MB), BVH 0.15 s on the first pick. A committed Move 0.08 s
+plus 0.02 s render geometry and the BVH again on the next pick.
+
+The MVP is complete. In progress: the HTML documentation, then templates (see
+Post-MVP order above).
+
+Documentation site (`docs/site`, built by `cadget-docs`): Get started; tours (box with a lid,
+bracket with holes, hollow body cut and joined with pins); tools with an overview of the hotkeys;
+concepts (Bodies stay separate, Manifold, Groups, precision); agents (MCP setup, command reference
+from the schemas). In a tour the text scrolls beside a stage that looks like the app: its toolbar
+(icons, names and keys come from `cadget_render::TOOLS`, which the app uses too), the measurement
+box and a model that can be turned (three.js, bundled, no CDN). Each step is a list of moves
+(tool, button, key, click, typed value) that the stage plays with a cursor, or, with "Try it yourself",
+waits for the reader to do. The Commands behind them run through the core at build time, and Faces
+a move made or changed are highlighted. Pages follow the light and dark themes and need no server. Done: the
+builder, the viewer, the start page, the three tours, Get started, tools and keys, concepts, agents (both ways to connect,
+an example whose commands run at build time, all agent tools from their schemas).
+
+Cut (`cut` Command, `cadget-core::section`): divides Bodies along a plane into two, as one undo
+step; without ids all visible Bodies. The cut is made triangle by triangle, not with the boolean
+kernel, so open Bodies can be cut as well; vertices within the merge tolerance count as on the
+plane, so planes along an existing Face leave no thin walls. Each side is one Body, even if it
+falls into separate pieces. In the window, Cut is a button of the Section tool.
+
+Section view: tool `X` starts with a plane parallel to the ground at half the model's height. A
+click grips the plane, it follows the mouse along its normal (snapping to visible points) and a
+second click leaves it there; a typed distance works too, `Esc` puts it back. A `Ctrl` tap
+switches to tilting about the point gripped (arrows pick the axis, degrees can be typed). When
+moving, an arrow key sets the plane across that axis through the middle of the model. The card
+under the toolbar has Move/Tilt/Pins, Flip (show the other side), Cut and Close. The view hides
+everything visible on the side the normal points to and fills cut material with its own colour;
+grid and guides stay whole. It changes no Body and stays on with other tools; `X` then returns to
+the Section tool, and `X` there (or the View menu) turns it off; the label top left tells that it is on. Picking,
+snapping and rectangle selection only see what is shown; a click on cut material selects its
+Body. Where Bodies overlap, the one with the least volume (the inner one) is shown and picked. Cut splits the selection, or without one all visible Bodies, in one undo step, then ends
+the section view and selects the parts. An open Body has no inside: it is hidden on one side but
+not filled, and its cut stays open. Agents pass `section` to `render_view`.
+
+While the plane stands still, the outline of cut material offers endpoints, midpoints, centers and
+Edges to snap to like any Face, e.g. to measure walls with the tape (`cadget-core::pins`,
+`CutMaterial`); a cut Mesh Body only its Edges.
+
+Pins: loose dowels that join the parts of a cut after printing (separate, so both cut Faces stay
+flat and print without supports). In the Section tool's Pins mode a click on cut material sets one,
+a click on it takes it away; a place where it does not fit shows red, with the reason in the
+status bar. It needs 0.4 mm of wall around and below its hole and between holes. Defaults: Ø 5 mm,
+8 mm deep in each part, holes 0.2 mm wider and at each end 0.2 mm deeper; the sizes are remembered
+in the settings. Pins stay set while the plane moves along or tilts, and are checked again there. Cut
+(`pins` in the `cut` Command) drills both parts and lays the pins with chamfered ends on the ground
+beside the model, all in one undo step.
+
+Known limits of the section view: a Body part
+that starts exactly at the plane on the hidden side still shows the outline of its Face there.
+
+Known limits of the look: egui's built-in fonts (no Inter yet); where the windowing system
+does not report the desktop theme (Wayland), it is read once at start from the desktop portal,
+so a later switch of the desktop theme shows after a restart; hidden soft edges are decided
+by angle only, so a deliberately drawn edge between Faces bent by less than 30° is hidden too.
+
+Known limits of drawing: Edges stay separate from Body Faces, so a Line along an existing Body
+edge remains a loose Edge on top of it (this lets loops beside a Body close into Faces); parts
+of a shape outside a Body Face stay loose Edges; Faces split by Lines keep collinear vertices.
+A notch pushed deeper than the wall below its edge (beside a step) is cut without that
+overreach, so on a turned Body it can still leave a wall of no thickness there.
+
+Known limits of placing: a Face laid down lies on the plane even where other parts of a concave
+Body reach below it; nothing moves sideways, so a Body put onto another Body's Face can land on
+that Face's plane beside the Face.
+
+Known limits of import: repair does not fix edges shared by more than two triangles or
+self-intersections; holes of more than 256 edges stay open; a boolean with a Mesh Body as tool
+leaves its triangles as small Faces of an Editable target.
+
+Known limits of large meshes: changes made in the window (Move, Push/Pull, Boolean, …) still
+run on the UI thread, about 0.1 s for a committed Move of a million triangles, longer for a
+boolean; building the render geometry and uploading it (about 0.02 s) happens there too. If
+the session changes while an import or agent tool works on its copy, the work is redone under
+the lock, which stalls the window once.
+
+Known limits of groups: Sketch Faces, loose Edges and guides stay at the top level and cannot be
+selected while a Group is open; Groups only organize and select, they have no own transform.
+
+Known limits of guides: guide lines are drawn 20 view distances either way from the point
+nearest the view centre; a rectangle selection never catches guide lines (click them);
+Inference finds where guide lines cross Edges and each other, not where Edges cross Edges.
+
+Known limits of inference: hidden geometry is inferred too (ties go to the point nearer the
+eye); rectangles get no axis inferences through their first corner; axis lock applies to the
+circle radius, push/pull, Move and Line. Circle centers are recognized from
+the polygon (8+ vertices at one radius); storing Curves (centre, radius) would make this exact.

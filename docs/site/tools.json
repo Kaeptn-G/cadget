@@ -1,0 +1,16 @@
+{
+  "Select": "Pick bodies and faces, or drag a frame around several.",
+  "Line": "Draw edge by edge. A closed loop becomes a face.",
+  "Rectangle": "Two corners, or a typed width and depth.",
+  "Circle": "A center and a radius, on the ground or on any face.",
+  "Sphere": "A ball from its center and radius.",
+  "Push/Pull": "Pull a face out into a solid, or push it in for a hole.",
+  "Move": "Pick up a point and put it down on another. Ctrl makes a copy.",
+  "Rotate": "Turn about a point, by eye or by typed degrees.",
+  "Scale": "By a factor, or to a size like 25mm. Set to Face, it makes cones and countersinks.",
+  "Drop": "Put a body straight down onto the ground or a face.",
+  "Lay flat": "Click a face, and the body turns to lie on it.",
+  "Tape measure": "Measure distances and set guide lines.",
+  "Boolean": "Join two bodies, subtract one or keep what they share.",
+  "Section": "Look inside, cut parts in two and add pins to join them."
+}

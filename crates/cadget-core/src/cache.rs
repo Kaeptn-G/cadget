@@ -1,0 +1,440 @@
+//! Data derived from a Body's mesh, computed once per mesh and shared.
+//!
+//! A mesh lives in an `Arc` and is never changed in place while it is
+//! shared, so derived data can be keyed by the `Arc` itself. The cache holds
+//! only a `Weak` to it: `Arc::make_mut` moves a mesh away from outstanding
+//! `Weak`s before changing it, so a changed mesh never meets stale data.
+//! Each item is computed the first time it is asked for.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+
+use glam::DVec3;
+
+use crate::mesh::{EdgeAnalysis, FaceMesh, ManifoldReport, Triangle};
+use crate::pick::Ray;
+use crate::scene::{Body, BodyKind, EntityId};
+
+/// Mesh Bodies draw edges between triangles meeting at more than this.
+pub const SHARP_DEGREES: f64 = 30.0;
+
+#[derive(Default)]
+struct Derived {
+    triangles: OnceLock<Vec<Triangle>>,
+    loops: OnceLock<Vec<(EntityId, Vec<DVec3>)>>,
+    /// Shared with the meshes a similarity transform made from this one.
+    edges: OnceLock<Arc<EdgeAnalysis>>,
+    bvh: OnceLock<Bvh>,
+    volume: OnceLock<f64>,
+}
+
+type Cache = HashMap<usize, (Weak<FaceMesh>, Arc<Derived>)>;
+
+fn cache() -> &'static Mutex<Cache> {
+    static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+/// The derived data of `mesh` if any was made.
+fn existing(mesh: &Arc<FaceMesh>) -> Option<Arc<Derived>> {
+    let c = cache().lock().unwrap_or_else(|e| e.into_inner());
+    let (weak, d) = c.get(&(Arc::as_ptr(mesh) as usize))?;
+    weak.upgrade()
+        .is_some_and(|m| Arc::ptr_eq(&m, mesh))
+        .then(|| d.clone())
+}
+
+/// Lets `to` share the edge analysis of `from`, if that was made. Only for
+/// a `to` with the same Faces as `from`, placed by a transform that keeps
+/// angles (rigid, mirrored or uniformly scaled): the Manifold report and the
+/// sharp and problem edges are then the same.
+pub(crate) fn carry_edges(from: &Arc<FaceMesh>, to: &Arc<FaceMesh>) {
+    if let Some(e) = existing(from).and_then(|d| d.edges.get().cloned()) {
+        let _ = derived(to).edges.set(e);
+    }
+}
+
+fn derived(mesh: &Arc<FaceMesh>) -> Arc<Derived> {
+    let key = Arc::as_ptr(mesh) as usize;
+    let mut c = cache().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((weak, d)) = c.get(&key)
+        && weak.upgrade().is_some_and(|m| Arc::ptr_eq(&m, mesh))
+    {
+        return d.clone();
+    }
+    c.retain(|_, (w, _)| w.strong_count() > 0);
+    let d = Arc::new(Derived::default());
+    c.insert(key, (Arc::downgrade(mesh), d.clone()));
+    d
+}
+
+/// Warms the caches of `bodies` ([`Cached::warm`]) on another thread, so
+/// that a large mesh is ready to draw and pick by the time it is needed.
+/// Whoever asks for an item still being computed waits for it; nothing is
+/// computed twice. The handle (`None` if there was nothing to do) may be
+/// dropped.
+pub fn warm_in_background(bodies: Vec<Body>) -> Option<std::thread::JoinHandle<()>> {
+    let cold: Vec<Body> = bodies
+        .into_iter()
+        .filter(|b| !b.cached().is_warm())
+        .collect();
+    if cold.is_empty() {
+        return None;
+    }
+    let thread = std::thread::Builder::new()
+        .name("cadget cache warm-up".into())
+        .spawn(move || {
+            for b in cold {
+                b.cached().warm();
+            }
+        })
+        .expect("spawn a thread");
+    Some(thread)
+}
+
+impl crate::Scene {
+    /// The Bodies whose meshes `before` does not have: new or changed ones,
+    /// whose caches are still cold.
+    pub fn bodies_changed_since(&self, before: &crate::Scene) -> Vec<Body> {
+        let old: std::collections::HashSet<*const FaceMesh> =
+            before.bodies.iter().map(|b| Arc::as_ptr(&b.mesh)).collect();
+        self.bodies
+            .iter()
+            .filter(|b| !old.contains(&Arc::as_ptr(&b.mesh)))
+            .cloned()
+            .collect()
+    }
+}
+
+/// A Body's mesh together with its cached derived data.
+pub struct Cached<'a> {
+    mesh: &'a FaceMesh,
+    kind: BodyKind,
+    d: Arc<Derived>,
+}
+
+impl Body {
+    pub fn cached(&self) -> Cached<'_> {
+        Cached {
+            mesh: &self.mesh,
+            kind: self.kind,
+            d: derived(&self.mesh),
+        }
+    }
+}
+
+impl Cached<'_> {
+    /// Every Face's triangles, Face by Face.
+    pub fn triangles(&self) -> &[Triangle] {
+        self.d.triangles.get_or_init(|| self.mesh.triangles())
+    }
+
+    /// Every loop (outline or hole) of every Face as points, with the Face's
+    /// id. Empty for a Mesh Body, whose loops are just its triangles.
+    pub fn loops(&self) -> &[(EntityId, Vec<DVec3>)] {
+        self.d.loops.get_or_init(|| match self.kind {
+            BodyKind::Mesh => Vec::new(),
+            BodyKind::Editable => self
+                .mesh
+                .faces
+                .iter()
+                .flat_map(|f| f.loops().map(|l| (f.id, self.mesh.loop_points(l))))
+                .collect(),
+        })
+    }
+
+    fn edges(&self) -> &EdgeAnalysis {
+        self.d
+            .edges
+            .get_or_init(|| Arc::new(self.mesh.edge_analysis(SHARP_DEGREES)))
+    }
+
+    pub fn report(&self) -> ManifoldReport {
+        self.edges().report
+    }
+
+    /// Sharp edges (over [`SHARP_DEGREES`]) and problem edges.
+    pub fn feature_edges(&self) -> (&[[u32; 2]], &[[u32; 2]]) {
+        let e = self.edges();
+        (&e.sharp, &e.problems)
+    }
+
+    pub fn volume(&self) -> f64 {
+        *self.d.volume.get_or_init(|| {
+            self.triangles()
+                .iter()
+                .map(|t| {
+                    let [a, b, c] = t.v.map(|i| self.mesh.vertices[i as usize]);
+                    a.dot(b.cross(c)) / 6.0
+                })
+                .sum()
+        })
+    }
+
+    fn bvh(&self) -> &Bvh {
+        let tris = self.triangles();
+        self.d
+            .bvh
+            .get_or_init(|| Bvh::build(&self.mesh.vertices, tris))
+    }
+
+    /// The nearest triangle `ray` hits: ray parameter and triangle.
+    pub fn pick(&self, ray: &Ray) -> Option<(f64, Triangle)> {
+        let tris = self.triangles();
+        self.bvh()
+            .pick(ray, &self.mesh.vertices, tris)
+            .map(|(t, i)| (t, tris[i]))
+    }
+
+    /// Computes what drawing and picking need: triangles, edges and the BVH.
+    pub fn warm(&self) {
+        self.edges();
+        self.bvh();
+    }
+
+    /// True once [`Self::warm`] has nothing left to do.
+    pub fn is_warm(&self) -> bool {
+        self.d.triangles.get().is_some()
+            && self.d.edges.get().is_some()
+            && self.d.bvh.get().is_some()
+    }
+}
+
+/// What building a [`Bvh`] reads.
+struct Builder<'a> {
+    vertices: &'a [DVec3],
+    tris: &'a [Triangle],
+    centroids: &'a [DVec3],
+}
+
+impl Builder<'_> {
+    /// Bounds of `items` and of their centroids.
+    fn bounds(&self, items: &[u32]) -> [DVec3; 4] {
+        let (mut lo, mut hi) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+        let (mut clo, mut chi) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+        for &i in items {
+            for k in self.tris[i as usize].v {
+                let p = self.vertices[k as usize];
+                lo = lo.min(p);
+                hi = hi.max(p);
+            }
+            clo = clo.min(self.centroids[i as usize]);
+            chi = chi.max(self.centroids[i as usize]);
+        }
+        [lo, hi, clo, chi]
+    }
+
+    /// Sorts `items` (starting at `start` in the order) into a subtree and
+    /// returns its nodes, root first, child indices relative to the root.
+    fn subtree(&self, items: &mut [u32], start: usize) -> Vec<Node> {
+        if items.len() <= PARALLEL {
+            let mut out = Vec::new();
+            self.sequential(items, start, &mut out);
+            return out;
+        }
+        let [lo, hi, clo, chi] = self.bounds(items);
+        let mid = self.split(items, clo, chi);
+        let (a, b) = items.split_at_mut(mid);
+        let (left, right) = rayon::join(|| self.subtree(a, start), || self.subtree(b, start + mid));
+        let mut out = Vec::with_capacity(1 + left.len() + right.len());
+        let r = 1 + left.len() as u32;
+        out.push(Node {
+            lo,
+            hi,
+            first: 1,
+            count: 0,
+            right: r,
+        });
+        for (shift, nodes) in [(1, left), (r, right)] {
+            out.extend(nodes.into_iter().map(|mut n| {
+                if n.count == 0 {
+                    n.first += shift;
+                    n.right += shift;
+                }
+                n
+            }));
+        }
+        out
+    }
+
+    /// Like [`Self::subtree`], appending to `out`; indices are into `out`.
+    fn sequential(&self, items: &mut [u32], start: usize, out: &mut Vec<Node>) {
+        let [lo, hi, clo, chi] = self.bounds(items);
+        let n = out.len();
+        out.push(Node {
+            lo,
+            hi,
+            first: start as u32,
+            count: items.len() as u32,
+            right: 0,
+        });
+        if items.len() <= LEAF || (chi - clo).max_element() <= 0.0 {
+            return;
+        }
+        let mid = self.split(items, clo, chi);
+        let (a, b) = items.split_at_mut(mid);
+        out[n].count = 0;
+        out[n].first = out.len() as u32;
+        self.sequential(a, start, out);
+        out[n].right = out.len() as u32;
+        self.sequential(b, start + mid, out);
+    }
+
+    /// Splits `items` at the median centroid along the longest axis of the
+    /// centroid bounds; returns where the right half starts.
+    fn split(&self, items: &mut [u32], clo: DVec3, chi: DVec3) -> usize {
+        let axis = (chi - clo).max_position();
+        let mid = items.len() / 2;
+        items.select_nth_unstable_by(mid, |&a, &b| {
+            self.centroids[a as usize][axis].total_cmp(&self.centroids[b as usize][axis])
+        });
+        mid
+    }
+}
+
+/// Bounding volume hierarchy over triangles, for picking.
+struct Bvh {
+    nodes: Vec<Node>,
+    /// Triangle indices, grouped by leaf.
+    order: Vec<u32>,
+}
+
+struct Node {
+    lo: DVec3,
+    hi: DVec3,
+    /// Leaf: first index into `order`. Inner: the left child.
+    first: u32,
+    /// Leaf: number of triangles. Inner: 0.
+    count: u32,
+    /// Inner: the right child.
+    right: u32,
+}
+
+const LEAF: usize = 8;
+
+/// Subtrees with more triangles than this are built in parallel.
+const PARALLEL: usize = 32 * 1024;
+
+impl Bvh {
+    fn build(vertices: &[DVec3], tris: &[Triangle]) -> Bvh {
+        use rayon::prelude::*;
+        let centroids: Vec<DVec3> = tris
+            .par_iter()
+            .map(|t| {
+                let [a, b, c] = t.v.map(|i| vertices[i as usize]);
+                (a + b + c) / 3.0
+            })
+            .collect();
+        let mut order: Vec<u32> = (0..tris.len() as u32).collect();
+        let nodes = if tris.is_empty() {
+            Vec::new()
+        } else {
+            let b = Builder {
+                vertices,
+                tris,
+                centroids: &centroids,
+            };
+            b.subtree(&mut order, 0)
+        };
+        Bvh { nodes, order }
+    }
+    /// Ray parameter where `ray` enters the box, if it does before `max`.
+    fn enters(lo: DVec3, hi: DVec3, ray: &Ray, max: f64) -> Option<f64> {
+        let (mut near, mut far) = (0.0f64, max);
+        for k in 0..3 {
+            let (o, d) = (ray.origin[k], ray.dir[k]);
+            if d == 0.0 {
+                // Parallel to this slab: inside it (its faces included) or never.
+                if o < lo[k] || o > hi[k] {
+                    return None;
+                }
+                continue;
+            }
+            let (t1, t2) = ((lo[k] - o) / d, (hi[k] - o) / d);
+            near = near.max(t1.min(t2));
+            far = far.min(t1.max(t2));
+        }
+        (near <= far).then_some(near)
+    }
+
+    fn pick(&self, ray: &Ray, vertices: &[DVec3], tris: &[Triangle]) -> Option<(f64, usize)> {
+        let mut best: Option<(f64, usize)> = None;
+        let mut stack = Vec::with_capacity(64);
+        if !self.nodes.is_empty() {
+            stack.push(0usize);
+        }
+        while let Some(n) = stack.pop() {
+            let node = &self.nodes[n];
+            let max = best.map_or(f64::INFINITY, |b| b.0);
+            if Self::enters(node.lo, node.hi, ray, max).is_none() {
+                continue;
+            }
+            if node.count > 0 {
+                let (f, c) = (node.first as usize, node.count as usize);
+                for &i in &self.order[f..f + c] {
+                    let [a, b, cc] = tris[i as usize].v.map(|k| vertices[k as usize]);
+                    if let Some(t) = ray.hit_triangle(a, b, cc)
+                        && best.is_none_or(|b| t < b.0)
+                    {
+                        best = Some((t, i as usize));
+                    }
+                }
+            } else {
+                stack.extend([node.first as usize, node.right as usize]);
+            }
+        }
+        best
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_large_bvh_finds_the_same_triangle_as_testing_them_all() {
+        // A wavy 200 × 200 grid: 80k triangles, so the top levels are built in parallel.
+        let n = 200u32;
+        let vertices: Vec<DVec3> = (0..=n)
+            .flat_map(|y| (0..=n).map(move |x| (x, y)))
+            .map(|(x, y)| {
+                let (x, y) = (x as f64, y as f64);
+                DVec3::new(x, y, (x * 0.3).sin() * 4.0 + (y * 0.2).cos() * 3.0)
+            })
+            .collect();
+        let at = |x: u32, y: u32| y * (n + 1) + x;
+        let mut tris = Vec::new();
+        for y in 0..n {
+            for x in 0..n {
+                let id = EntityId(tris.len() as u64);
+                tris.push(Triangle {
+                    face: id,
+                    v: [at(x, y), at(x + 1, y), at(x + 1, y + 1)],
+                });
+                tris.push(Triangle {
+                    face: id,
+                    v: [at(x, y), at(x + 1, y + 1), at(x, y + 1)],
+                });
+            }
+        }
+        assert!(tris.len() > 2 * PARALLEL);
+        let bvh = Bvh::build(&vertices, &tris);
+        for k in 0..200 {
+            let k = k as f64;
+            let ray = Ray {
+                origin: DVec3::new((k * 7.3) % 200.0, (k * 13.7) % 200.0, 50.0),
+                dir: DVec3::new((k * 0.37).sin() * 0.4, (k * 0.71).cos() * 0.4, -1.0),
+            };
+            let brute = tris
+                .iter()
+                .enumerate()
+                .filter_map(|(i, t)| {
+                    let [a, b, c] = t.v.map(|i| vertices[i as usize]);
+                    ray.hit_triangle(a, b, c).map(|d| (d, i))
+                })
+                .min_by(|x, y| x.0.total_cmp(&y.0));
+            let got = bvh.pick(&ray, &vertices, &tris);
+            assert_eq!(got.map(|g| g.0), brute.map(|b| b.0), "ray {k}");
+        }
+    }
+}

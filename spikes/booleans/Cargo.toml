@@ -1,0 +1,9 @@
+[package]
+name = "booleans"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+boolmesh = { version = "0.2.3", features = ["rayon"] }
+manifold-rust = { version = "0.19.9", features = ["parallel"] }
+manifold3d = "0.5.1"

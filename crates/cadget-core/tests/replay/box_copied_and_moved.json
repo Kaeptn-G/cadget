@@ -1,0 +1,6 @@
+[
+  { "command": "draw_rectangle", "corner": [0, 0, 0], "width": 10, "depth": 5 },
+  { "command": "push_pull", "face": 1, "distance": 2 },
+  { "command": "move", "ids": [8], "offset": [15, 0, 0], "copy": true },
+  { "command": "move", "ids": [8], "offset": [0, 0, 0.01] }
+]

@@ -1,0 +1,55 @@
+---
+source: crates/cadget-core/tests/replay.rs
+expression: doc.scene().summary()
+input_file: crates/cadget-core/tests/replay/guides_added_moved_deleted.json
+---
+{
+  "bodies": [],
+  "edges": [],
+  "guides": [
+    {
+      "direction": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "id": 1,
+      "point": [
+        0.0,
+        10.0,
+        0.0
+      ]
+    },
+    {
+      "id": 2,
+      "point": [
+        5.0,
+        5.0,
+        0.0
+      ]
+    },
+    {
+      "direction": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "id": 4,
+      "point": [
+        -10.0,
+        0.0,
+        4.0
+      ]
+    },
+    {
+      "id": 5,
+      "point": [
+        5.0,
+        5.0,
+        4.0
+      ]
+    }
+  ],
+  "sketch_faces": [],
+  "units": "mm"
+}

@@ -1,0 +1,17 @@
+[package]
+name = "cadget-render"
+description = "wgpu rendering of a Cadget scene into a texture, plus the orbit camera."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cadget-core.workspace = true
+glam.workspace = true
+egui-wgpu = "0.38"
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "0.4"
+png = "0.18"
+
+[dev-dependencies]
+cadget-io.workspace = true

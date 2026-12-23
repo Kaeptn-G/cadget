@@ -1,0 +1,89 @@
+# Development
+
+What Cadget should become is in [PRD.md](PRD.md), its words in [GLOSSARY.md](../GLOSSARY.md), the
+decisions behind it in [adr/](adr/).
+
+## Build and run
+
+The Rust toolchain is pinned in `rust-toolchain.toml`; rustup installs it on first build. On Debian
+and Ubuntu the build needs `pkg-config libwayland-dev libxkbcommon-dev`.
+
+```sh
+cargo run --release -p cadget-app -- part.cadget
+cargo test --workspace
+cargo run -p cadget-render --example render_project -- part.cadget out.png
+```
+
+On Windows `cadget` is a GUI program: the app opens no console window. Started from a terminal,
+it writes `--help` and errors there; a startup error shows in a dialog too.
+
+## Documentation site
+
+The documentation site is built from `docs/site` and also works opened from disk:
+
+```sh
+cargo run -p cadget-docs                     # writes target/site/index.html
+```
+
+Tours (`docs/site/tours/*.md`) are Markdown with one `##` section per step; a `cadget` code block
+in a step lists what the reader does (choose a tool, click a button of its card, press a key, click, type a value) and the
+commands that come of it (`crates/cadget-docs/src/tour.rs`). They run through `cadget-core` when
+the site is built, so a tour that no longer works, or whose tool or typed value does not match its
+command, fails the tests.
+
+`.github/workflows/pages.yml` publishes the site after a push to `main` that changes it;
+GitHub Pages must be set to "GitHub Actions" in its settings.
+
+## CI and releases
+
+CI (`.github/workflows/ci.yml`) runs fmt, clippy with `-D warnings` and the tests on Linux,
+Windows and macOS for each push to `main`, pull request and release tag. Before a push, run them locally. Releases are built by [cargo-dist](https://github.com/axodotdev/cargo-dist)
+(`dist-workspace.toml`, `.github/workflows/release.yml`): push a tag like `v0.1.0` and it
+builds every package and publishes the release. `dist plan` shows what a release would hold;
+after changing `dist-workspace.toml`, run `dist generate`. The MSI is defined in
+`crates/cadget-app/wix/main.wxs`; the Debian packages are made from the Linux archives by
+`packaging/linux/build-deb.sh`.
+
+## Crates
+
+`cadget-core` (geometry, commands, undo — no UI/GPU/network), `cadget-io`
+(STL, `.cadget`), `cadget-render` (wgpu, also headless), `cadget-agent` (tool layer + MCP),
+`cadget-app` (egui app, `cadget` binary), `cadget-docs` (builds the documentation site).
+
+## Agents over MCP
+
+**Live, in the running app:** the app serves MCP over HTTP on `http://127.0.0.1:7280/mcp`
+(loopback only, bearer token from `~/.config/cadget/mcp-token`, created on first start).
+*Agent → Copy Claude Code command* copies the setup command, which looks like:
+
+```sh
+claude mcp add --transport http cadget http://127.0.0.1:7280/mcp --header "Authorization: Bearer <token>"
+```
+
+You watch the agent work in the window; each agent call is one undo step.
+`--mcp-port N` changes the port, `--no-mcp` turns the server off.
+
+**Headless:** `cadget mcp --file part.cadget` serves MCP on stdio:
+
+```sh
+cargo build --release -p cadget-app
+claude mcp add cadget -- "$PWD/target/release/cadget" mcp --file "$PWD/part.cadget"
+```
+
+Tools: one per command (`draw_rectangle`, `draw_circle`, `push_pull`, `boolean`, `delete`)
+generated from the command schemas, plus `get_scene`, `run_commands` (one undo step; `"$N"` refers to ids created by
+command N), `render_view` (PNG), `undo`, `redo`, `save`, `export_stl`.
+
+## Licenses of the libraries
+
+The licenses of the libraries are in `crates/cadget-app/assets/licenses.txt` (*Help → Licenses*,
+`cadget --licenses`). After a change of dependencies run `packaging/licenses.sh`; a test fails while
+the list is out of date.
+
+## Pictures of the app
+
+`docs/images/app-*.png` are made by the app itself:
+
+```sh
+CADGET_THEME=light CADGET_SCREENSHOT=docs/images/app-light.png cargo run --release -p cadget-app -- part.cadget
+```

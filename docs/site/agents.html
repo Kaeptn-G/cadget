@@ -1,0 +1,74 @@
+<article class="page">
+<h1>Let AI build it for you</h1>
+<p class="sub">Connect an AI agent to Cadget, say what you need, and watch it being built.</p>
+
+<div class="ai">
+<div>
+<p>Cadget speaks MCP, the common way for AI programs to use other programs. The agent gets the same
+tools as you: it draws, pulls, measures, looks at the result from any side and corrects itself.</p>
+<p>Cadget contains no AI and sends nothing anywhere by itself. You bring an agent you already use, for
+example Claude Code. What the agent reads about your model goes to the company that runs its AI.</p>
+</div>
+<!-- agent example -->
+</div>
+
+<h2 id="choose">Two ways to connect</h2>
+<table class="compare">
+<tr><th></th><th>In the open window</th><th>Without a window</th></tr>
+<tr><th>What happens</th><td>The agent works in the project you have open.</td><td>The agent starts Cadget itself, in the background, on one file.</td></tr>
+<tr><th>Good for</th><td>Working together: you watch, take over, undo.</td><td>Letting it work alone, in scripts or on a computer without a screen.</td></tr>
+<tr><th>You need</th><td>Cadget running while the agent works.</td><td>Only the file name.</td></tr>
+<tr><th>Saving</th><td>You save as usual, or ask the agent to.</td><td>The agent has to save. Tell it to.</td></tr>
+</table>
+<p>If you are not sure, take the window.</p>
+
+<h2 id="window">In the open window</h2>
+<ol>
+<li>Start Cadget. At the top right it says <b>Agent ready</b>.</li>
+<li>Click that and choose <b>Copy Claude Code command</b>. Your token is already in it: a password that
+Cadget made for you when it first started.</li>
+<li>Paste the command into a terminal, in the folder where you use Claude Code, and run it. It looks like this:
+<pre><code>claude mcp add --transport http cadget http://127.0.0.1:7280/mcp --header "Authorization: Bearer &lt;your token&gt;"</code></pre>
+Copy it from Cadget, not from here, so that the real token is in it.</li>
+<li>Start Claude Code there and ask for a part.</li>
+</ol>
+<p>You do this once; the token stays the same when you restart Cadget. For another agent, enter the
+address <code>http://127.0.0.1:7280/mcp</code> as a server of the type HTTP, with the header
+<code>Authorization: Bearer</code> and the token. You get it with <b>Copy token</b> in the same menu.</p>
+<p>Each call of the agent is one step for undo. A list of commands it sends together is one step too.</p>
+
+<h2 id="background">Without a window</h2>
+<p>For Claude Code, run this once in a terminal, with your own file name:</p>
+<pre><code>claude mcp add cadget-file -- cadget mcp --file /path/to/part.cadget</code></pre>
+<p>Many other programs take the same thing as an entry in their settings:</p>
+<pre><code>{
+  "mcpServers": {
+    "cadget-file": {
+      "command": "cadget",
+      "args": ["mcp", "--file", "/path/to/part.cadget"]
+    }
+  }
+}</code></pre>
+<p>If the program does not find <code>cadget</code>, write its full path. A file that does not exist yet is
+made when the agent saves. Do not have the same file open in the window meanwhile: neither side
+sees what the other one changes.</p>
+
+<h2 id="ask">How to ask</h2>
+<ul>
+<li>Give sizes in millimetres, and say what the part has to fit: “a hook for a 25 mm pipe”.</li>
+<li>Say how you want to print it, for example flat and without supports.</li>
+<li>Ask it to look at the result from several sides before it says it is done.</li>
+<li>Measure what matters yourself. An agent can be wrong about a size and sound sure of it.</li>
+</ul>
+
+<h2 id="safe">What an agent can do</h2>
+<p>It can change the open project, and import, save and export files at any path it names. It cannot
+delete files, but saving can overwrite one. Most agents ask you before they use a tool.</p>
+<p>The connection to the window works only on your own computer and only with the token. <b>New token</b> in
+the menu locks out every agent that has the old one. To turn the connection off, start Cadget with
+<code>cadget --no-mcp</code>; <code>--mcp-port</code> picks another port.</p>
+
+<h2 id="tools">All tools for agents</h2>
+<p>Agents get this list, with every detail, when they connect. You only need it if you write scripts.</p>
+<!-- agent tools -->
+</article>

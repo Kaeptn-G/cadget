@@ -1,0 +1,22 @@
+[package]
+name = "cadget-docs"
+description = "Builds the documentation site; runs its tours through the modeling core."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# A tool for this repository, not part of a release.
+[package.metadata.dist]
+dist = false
+
+[dependencies]
+cadget-agent.workspace = true
+cadget-core.workspace = true
+cadget-render.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+
+[dev-dependencies]
+tempfile = "3"

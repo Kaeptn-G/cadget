@@ -1,0 +1,33 @@
+//! Cadget core: geometry, scene, commands and undo.
+//!
+//! Every change to a [`Document`] goes through [`Document::execute`] with a
+//! [`Command`] (ADR 0003). UI tools, scripts, MCP and chat all use this path.
+
+pub mod arrange;
+pub mod boolean;
+pub mod cache;
+pub mod command;
+pub mod document;
+pub mod draw;
+mod edges;
+pub mod import;
+pub mod inference;
+pub mod measure;
+pub mod mesh;
+pub mod pick;
+pub mod pins;
+pub mod scene;
+pub mod section;
+pub mod select;
+pub mod sketch;
+mod taper;
+pub mod tolerance;
+pub mod triangulate;
+
+pub use command::{Command, CommandError, CommandSpec, Outcome};
+pub use document::{Document, Transform};
+pub use glam;
+pub use glam::DVec3;
+pub use mesh::{Face, FaceMesh, Ring, Triangle};
+pub use pick::{Hit, Ray};
+pub use scene::{Body, BodyKind, EntityId, Group, Guide, Scene, SketchEdge, SketchFace};

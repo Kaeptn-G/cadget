@@ -1,0 +1,58 @@
+name: Pages
+
+# Builds the documentation site and publishes it on GitHub Pages.
+on:
+  push:
+    branches: [main]
+    # The site and what it is made with: tours run through the core.
+    paths:
+      - "docs/site/**"
+      - "crates/cadget-docs/**"
+      - "crates/cadget-core/**"
+      - "crates/cadget-render/**"
+      - "crates/cadget-agent/**"
+      - "crates/cadget-io/**"
+      - "crates/cadget-app/assets/cadget.svg"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Linux packages
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo run --locked -p cadget-docs -- target/site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

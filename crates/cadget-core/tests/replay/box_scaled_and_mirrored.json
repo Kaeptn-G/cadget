@@ -1,0 +1,6 @@
+[
+  { "command": "draw_rectangle", "corner": [0, 0, 0], "width": 10, "depth": 4 },
+  { "command": "push_pull", "face": 1, "distance": 2 },
+  { "command": "scale", "ids": [8], "center": [0, 0, 0], "factors": [-1, 1, 1], "copy": true },
+  { "command": "scale", "ids": [8], "center": [0, 0, 0], "factors": [0.5, 0.5, 2] }
+]

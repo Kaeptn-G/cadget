@@ -1,0 +1,88 @@
+<?xml version='1.0' encoding='windows-1252'?>
+<!--
+  The Windows installer, built by dist with WiX 3. Written by hand
+  (`allow-dirty` in dist-workspace.toml keeps dist from replacing it).
+  dist sets Version and CargoTargetBinDir. The two fixed GUIDs must never change.
+-->
+<?define Here = "$(sys.SOURCEFILEDIR)" ?>
+<Wix xmlns='http://schemas.microsoft.com/wix/2006/wi'>
+    <Product
+        Id='*'
+        Name='Cadget'
+        UpgradeCode='C4CC7AD3-D7B6-429F-B6CE-5AFC189C187A'
+        Manufacturer='Kaeptn-G'
+        Language='1033'
+        Codepage='1252'
+        Version='$(var.Version)'>
+
+        <Package Id='*'
+            Keywords='Installer'
+            Description='CAD for 3D printing'
+            Manufacturer='Kaeptn-G'
+            InstallerVersion='450'
+            Languages='1033'
+            Compressed='yes'
+            InstallScope='perMachine'
+            SummaryCodepage='1252'/>
+
+        <MajorUpgrade
+            Schedule='afterInstallInitialize'
+            DowngradeErrorMessage='A newer version of [ProductName] is already installed.'/>
+        <Media Id='1' Cabinet='media1.cab' EmbedCab='yes'/>
+
+        <Icon Id='cadget.ico' SourceFile='$(var.Here)..\assets\cadget.ico'/>
+        <Property Id='ARPPRODUCTICON' Value='cadget.ico'/>
+        <Property Id='ARPHELPLINK' Value='https://github.com/Kaeptn-G/cadget'/>
+        <SetProperty Id='ARPINSTALLLOCATION' Value='[APPLICATIONFOLDER]' After='CostFinalize'/>
+
+        <Directory Id='TARGETDIR' Name='SourceDir'>
+            <Directory Id='ProgramMenuFolder'/>
+            <Directory Id='ProgramFiles64Folder'>
+                <Directory Id='APPLICATIONFOLDER' Name='Cadget'>
+                    <Component Id='License' Guid='*' Win64='yes'>
+                        <File Id='LicenseFile' Name='LICENSE.txt' Source='$(var.Here)..\..\..\LICENSE' KeyPath='yes'/>
+                    </Component>
+                    <Component Id='Notice' Guid='*' Win64='yes'>
+                        <File Id='NoticeFile' Name='NOTICE.txt' Source='$(var.Here)..\..\..\NOTICE' KeyPath='yes'/>
+                    </Component>
+                    <Component Id='Libraries' Guid='*' Win64='yes'>
+                        <File Id='LibrariesFile' Name='LICENSES-LIBRARIES.txt' Source='$(var.Here)..\assets\licenses.txt' KeyPath='yes'/>
+                    </Component>
+                    <Directory Id='Bin' Name='bin'>
+                        <!-- So that agents and terminals find `cadget`. -->
+                        <Component Id='Path' Guid='F83665C9-F269-4023-96B3-9870BA46BDF4' KeyPath='yes' Win64='yes'>
+                            <Environment Id='PATH' Name='PATH' Value='[Bin]' Permanent='no' Part='last' Action='set' System='yes'/>
+                        </Component>
+                        <Component Id='Program' Guid='*' Win64='yes'>
+                            <File Id='CadgetExe' Name='cadget.exe' Source='$(var.CargoTargetBinDir)\cadget.exe' KeyPath='yes'>
+                                <Shortcut Id='StartMenu' Name='Cadget' Directory='ProgramMenuFolder'
+                                    WorkingDirectory='Bin' Icon='cadget.ico' Advertise='yes'/>
+                            </File>
+                            <ProgId Id='Cadget.Project' Description='Cadget project' Icon='CadgetExe' IconIndex='0'>
+                                <Extension Id='cadget'>
+                                    <Verb Id='open' Command='Open' TargetFile='CadgetExe' Argument='"%1"'/>
+                                </Extension>
+                            </ProgId>
+                        </Component>
+                    </Directory>
+                </Directory>
+            </Directory>
+        </Directory>
+
+        <Feature Id='Cadget' Title='Cadget' Level='1' ConfigurableDirectory='APPLICATIONFOLDER' Absent='disallow'>
+            <ComponentRef Id='License'/>
+            <ComponentRef Id='Notice'/>
+            <ComponentRef Id='Libraries'/>
+            <ComponentRef Id='Path'/>
+            <ComponentRef Id='Program'/>
+        </Feature>
+
+        <!-- Welcome, folder, install: without the page for a license to accept. -->
+        <Property Id='WIXUI_INSTALLDIR' Value='APPLICATIONFOLDER'/>
+        <UI>
+            <UIRef Id='WixUI_InstallDir'/>
+            <Publish Dialog='WelcomeDlg' Control='Next' Event='NewDialog' Value='InstallDirDlg' Order='99'>1</Publish>
+            <Publish Dialog='InstallDirDlg' Control='Back' Event='NewDialog' Value='WelcomeDlg' Order='99'>1</Publish>
+        </UI>
+    </Product>
+</Wix>

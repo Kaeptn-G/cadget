@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Cadget
+GenericName=CAD
+Comment=CAD for 3D printing
+Comment[de]=CAD für den 3D-Druck
+Exec=cadget %f
+Icon=cadget
+Terminal=false
+Categories=Graphics;3DGraphics;Engineering;
+Keywords=CAD;3D;printing;STL;
+MimeType=application/x-cadget;
+StartupWMClass=cadget

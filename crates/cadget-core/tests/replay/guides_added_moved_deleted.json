@@ -1,0 +1,8 @@
+[
+  { "command": "add_guide", "point": [0, 10, 0], "direction": [1, 0, 0] },
+  { "command": "add_guide", "point": [5, 5, 0] },
+  { "command": "add_guide", "point": [0, 0, 0], "direction": [0, 0, 3] },
+  { "command": "move", "ids": [1, 2], "offset": [0, 0, 4], "copy": true },
+  { "command": "rotate", "ids": [4], "center": [0, 0, 0], "axis": [0, 0, 1], "angle": 90 },
+  { "command": "delete", "id": 3 }
+]

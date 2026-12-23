@@ -1,0 +1,24 @@
+[package]
+name = "cadget-agent"
+description = "Agent access to Cadget: transport-independent tools, MCP server (stdio and local HTTP), later chat providers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cadget-core.workspace = true
+cadget-io.workspace = true
+cadget-render.workspace = true
+glam.workspace = true
+base64 = "0.23"
+serde.workspace = true
+serde_json.workspace = true
+rmcp = { version = "3.16", features = ["server", "transport-io", "transport-streamable-http-server"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std", "sync", "net"] }
+tokio-util = "0.7"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+getrandom = "0.4"
+
+[dev-dependencies]
+rmcp = { version = "3.16", features = ["client", "transport-streamable-http-client-reqwest"] }
+tempfile = "3"

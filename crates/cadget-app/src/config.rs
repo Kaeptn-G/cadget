@@ -1,0 +1,164 @@
+//! The config directory (OS convention, e.g. `~/.config/cadget/`) and the
+//! settings the app needs from it so far.
+
+use std::path::PathBuf;
+
+use cadget_core::pins::PinSize;
+
+use crate::theme::ThemeChoice;
+
+/// Default port of the local MCP server.
+pub const DEFAULT_MCP_PORT: u16 = 7280;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct McpOptions {
+    pub enabled: bool,
+    pub port: u16,
+}
+
+impl Default for McpOptions {
+    fn default() -> Self {
+        McpOptions {
+            enabled: true,
+            port: DEFAULT_MCP_PORT,
+        }
+    }
+}
+
+pub fn config_dir() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("cadget"))
+}
+
+/// The MCP bearer token, kept in the config directory so agent setups survive
+/// restarts. Created on first use or when `renew` is set. Readable only by
+/// the user on Unix.
+pub fn mcp_token(renew: bool) -> std::io::Result<String> {
+    let dir = config_dir().ok_or_else(|| std::io::Error::other("no config directory"))?;
+    let path = dir.join("mcp-token");
+    if !renew
+        && let Ok(t) = std::fs::read_to_string(&path)
+        && t.trim().len() >= 32
+    {
+        return Ok(t.trim().to_string());
+    }
+    std::fs::create_dir_all(&dir)?;
+    let token = cadget_agent::http::generate_token();
+    write_private(&path, &token)?;
+    Ok(token)
+}
+
+#[cfg(unix)]
+fn write_private(path: &std::path::Path, content: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    f.write_all(content.as_bytes())
+}
+
+#[cfg(not(unix))]
+fn write_private(path: &std::path::Path, content: &str) -> std::io::Result<()> {
+    // On Windows the per-user AppData directory is already private to the user.
+    std::fs::write(path, content)
+}
+
+/// UI settings remembered in `settings.json` in the config directory.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Settings {
+    pub auto_snap: bool,
+    pub theme: ThemeChoice,
+    /// Sizes of the pins set when cutting.
+    pub pins: PinSize,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            auto_snap: true,
+            theme: ThemeChoice::System,
+            pins: PinSize::default(),
+        }
+    }
+}
+
+impl Settings {
+    fn from_json(v: &serde_json::Value) -> Self {
+        let d = Settings::default();
+        Settings {
+            auto_snap: v["auto_snap"].as_bool().unwrap_or(d.auto_snap),
+            theme: v["theme"]
+                .as_str()
+                .and_then(ThemeChoice::parse)
+                .unwrap_or(d.theme),
+            pins: {
+                let get = |key: &str, default| v["pins"][key].as_f64().unwrap_or(default);
+                let pins = PinSize {
+                    diameter: get("diameter", d.pins.diameter),
+                    depth: get("depth", d.pins.depth),
+                    clearance: get("clearance", d.pins.clearance),
+                };
+                match pins.check() {
+                    Ok(()) => pins,
+                    Err(_) => d.pins,
+                }
+            },
+        }
+    }
+
+    /// Reads the settings; missing or unreadable values fall back to defaults.
+    pub fn load() -> Self {
+        config_dir()
+            .and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .map(|v| Self::from_json(&v))
+            .unwrap_or_default()
+    }
+
+    /// Writes the settings, keeping keys this version does not know.
+    pub fn save(&self) -> std::io::Result<()> {
+        let dir = config_dir().ok_or_else(|| std::io::Error::other("no config directory"))?;
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join("settings.json");
+        let mut v: serde_json::Value = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| serde_json::json!({}));
+        v["auto_snap"] = self.auto_snap.into();
+        v["theme"] = self.theme.as_str().into();
+        v["pins"] = serde_json::json!({
+            "diameter": self.pins.diameter,
+            "depth": self.pins.depth,
+            "clearance": self.pins.clearance,
+        });
+        std::fs::write(path, serde_json::to_string_pretty(&v)? + "\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_fall_back_to_defaults() {
+        assert_eq!(
+            Settings::from_json(&serde_json::json!({})),
+            Settings::default()
+        );
+        let off = Settings::from_json(&serde_json::json!({ "auto_snap": false }));
+        assert!(!off.auto_snap);
+        let dark = Settings::from_json(&serde_json::json!({ "theme": "dark" }));
+        assert_eq!(dark.theme, ThemeChoice::Dark);
+        let odd = Settings::from_json(&serde_json::json!({ "theme": 3 }));
+        assert_eq!(odd.theme, ThemeChoice::System);
+        let pins = Settings::from_json(&serde_json::json!({ "pins": { "diameter": 3 } })).pins;
+        assert_eq!((pins.diameter, pins.depth), (3.0, 8.0));
+        let bad = Settings::from_json(&serde_json::json!({ "pins": { "diameter": -3 } }));
+        assert_eq!(bad.pins, PinSize::default());
+    }
+}

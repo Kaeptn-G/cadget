@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-cadget">
+    <comment>Cadget project</comment>
+    <comment xml:lang="de">Cadget-Projekt</comment>
+    <icon name="cadget"/>
+    <glob pattern="*.cadget"/>
+  </mime-type>
+</mime-info>

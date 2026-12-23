@@ -1,0 +1,441 @@
+use cadget_agent::{Session, call_tool, tool_defs};
+use serde_json::{Value, json};
+
+fn call(s: &mut Session, name: &str, args: Value) -> Value {
+    call_tool(s, name, args)
+        .unwrap_or_else(|e| panic!("{name} failed: {e}"))
+        .json()
+}
+
+#[test]
+fn every_tool_has_an_object_schema_and_description() {
+    let defs = tool_defs();
+    for name in [
+        "draw_rectangle",
+        "draw_circle",
+        "draw_sphere",
+        "draw_line",
+        "push_pull",
+        "boolean",
+        "delete",
+        "move",
+        "rotate",
+        "scale",
+        "place_on_plane",
+        "add_guide",
+        "group",
+        "ungroup",
+        "set_group",
+        "rename",
+        "set_visible",
+        "import_mesh",
+        "convert_body",
+        "repair",
+        "import_stl",
+        "get_scene",
+        "measure",
+        "run_commands",
+        "undo",
+        "redo",
+        "save",
+        "export_stl",
+    ] {
+        let t = defs
+            .iter()
+            .find(|t| t.name == name)
+            .unwrap_or_else(|| panic!("missing tool {name}"));
+        assert_eq!(t.input_schema["type"], "object", "{name}");
+        assert!(!t.description.is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn agent_flow_draw_pull_refine_export_save_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::default();
+    let sketch = call(
+        &mut s,
+        "draw_rectangle",
+        json!({"corner": [0, 0, 0], "width": 30, "depth": 20}),
+    )["created"][0]
+        .clone();
+    let body =
+        call(&mut s, "push_pull", json!({"face": sketch, "distance": 10}))["created"][0].clone();
+
+    let scene = call(&mut s, "get_scene", json!({}));
+    let b = &scene["bodies"][0];
+    assert_eq!(b["id"], body);
+    assert_eq!(b["manifold"], true);
+    let top = b["faces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["normal"][2] == 1.0)
+        .unwrap()["id"]
+        .clone();
+    call(&mut s, "push_pull", json!({"face": top, "distance": 0.01}));
+
+    let stl = dir.path().join("part.stl");
+    let r = call(&mut s, "export_stl", json!({"path": stl}));
+    assert_eq!(r["triangles"], 12);
+    let back = cadget_io::read_stl(std::fs::File::open(&stl).unwrap()).unwrap();
+    assert!((back.volume() - 30.0 * 20.0 * 10.01).abs() < 1e-2);
+
+    let proj = dir.path().join("part.cadget");
+    call(&mut s, "save", json!({"path": proj}));
+    let reopened = Session::open_or_new(proj).unwrap();
+    assert_eq!(reopened.doc.scene(), s.doc.scene());
+}
+
+#[test]
+fn run_commands_is_one_undo_step_and_atomic() {
+    let mut s = Session::default();
+    let r = call(
+        &mut s,
+        "run_commands",
+        json!({"commands": [
+            {"command": "draw_rectangle", "corner": [0, 0, 0], "width": 5, "depth": 5},
+            {"command": "push_pull", "face": 1, "distance": 2}
+        ]}),
+    );
+    assert_eq!(r["outcomes"].as_array().unwrap().len(), 2);
+    assert_eq!(s.doc.scene().bodies.len(), 1);
+    call(&mut s, "undo", json!({}));
+    assert!(s.doc.scene().bodies.is_empty() && s.doc.scene().sketch.is_empty());
+
+    let before = s.doc.scene().clone();
+    let err = call_tool(
+        &mut s,
+        "run_commands",
+        json!({"commands": [
+            {"command": "draw_rectangle", "corner": [0, 0, 0], "width": 5, "depth": 5},
+            {"command": "push_pull", "face": 999, "distance": 2}
+        ]}),
+    )
+    .unwrap_err();
+    assert!(err.contains("command 1"), "{err}");
+    assert_eq!(s.doc.scene(), &before);
+}
+
+#[test]
+fn errors_are_messages_not_panics() {
+    let mut s = Session::default();
+    assert!(
+        call_tool(&mut s, "push_pull", json!({"face": 1, "distance": 1}))
+            .unwrap_err()
+            .contains("no entity")
+    );
+    assert!(
+        call_tool(&mut s, "nope", json!({}))
+            .unwrap_err()
+            .contains("unknown command")
+    );
+    assert!(
+        call_tool(&mut s, "export_stl", json!({"path": "/tmp/x.stl"}))
+            .unwrap_err()
+            .contains("nothing to export")
+    );
+}
+
+#[test]
+fn render_view_returns_a_png_or_a_clear_gpu_error() {
+    let mut s = Session::default();
+    call(
+        &mut s,
+        "run_commands",
+        json!({"commands": [
+            {"command": "draw_rectangle", "corner": [0, 0, 0], "width": 5, "depth": 5},
+            {"command": "push_pull", "face": 1, "distance": 2}
+        ]}),
+    );
+    match call_tool(
+        &mut s,
+        "render_view",
+        json!({"view": "front", "width": 128, "height": 96}),
+    ) {
+        Ok(cadget_agent::ToolOutput::Png(png)) => assert_eq!(&png[1..4], b"PNG"),
+        Ok(other) => panic!("expected png, got {other:?}"),
+        Err(e) => assert!(
+            e.contains("GPU") || e.contains("adapter"),
+            "unexpected error: {e}"
+        ),
+    }
+    assert!(
+        call_tool(&mut s, "render_view", json!({"view": "sideways"}))
+            .unwrap_err()
+            .contains("unknown view")
+    );
+    assert!(
+        call_tool(&mut s, "render_view", json!({"transparent": "yes"}))
+            .unwrap_err()
+            .contains("transparent")
+    );
+    for section in [
+        json!({}),
+        json!({"point": [0, 0]}),
+        json!({"point": [0, 0, 5], "normal": [0, 0, 0]}),
+    ] {
+        assert!(
+            call_tool(&mut s, "render_view", json!({ "section": section }))
+                .unwrap_err()
+                .contains("must"),
+        );
+    }
+}
+
+#[test]
+fn run_commands_resolves_references_to_earlier_results() {
+    let mut s = Session::default();
+    call(
+        &mut s,
+        "run_commands",
+        json!({"commands": [
+            {"command": "draw_rectangle", "corner": [0, 0, 0], "width": 5, "depth": 5}
+        ]}),
+    );
+    let r = call(
+        &mut s,
+        "run_commands",
+        json!({"commands": [
+            {"command": "draw_rectangle", "corner": [10, 0, 0], "width": 4, "depth": 4},
+            {"command": "push_pull", "face": "$0", "distance": 3}
+        ]}),
+    );
+    let body = r["outcomes"][1]["created"][0].as_u64().unwrap();
+    let scene = call(&mut s, "get_scene", json!({}));
+    assert_eq!(scene["bodies"][0]["id"], body);
+    assert_eq!(scene["bodies"][0]["volume_mm3"], 48.0);
+
+    let err = call_tool(
+        &mut s,
+        "run_commands",
+        json!({"commands": [
+            {"command": "push_pull", "face": "$3", "distance": 3}
+        ]}),
+    )
+    .unwrap_err();
+    assert!(err.contains("not run yet"), "{err}");
+}
+
+/// A mounting plate: screw hole and pocket drawn on the top face, a second
+/// body subtracted as a notch, all in one undo step.
+#[test]
+fn agent_draws_on_faces_and_uses_booleans_in_one_transaction() {
+    let mut s = Session::default();
+    let r = call(
+        &mut s,
+        "run_commands",
+        json!({"commands": [
+            {"command": "draw_rectangle", "corner": [0, 0, 0], "width": 40, "depth": 30},
+            {"command": "push_pull", "face": "$0", "distance": 5},
+            {"command": "draw_circle", "center": [8, 8, 5], "radius": 1.6, "normal": [0, 0, 1]},
+            {"command": "push_pull", "face": "$2", "distance": -5},
+            {"command": "draw_rectangle", "corner": [20, 10, 5], "width": 12, "depth": 10, "normal": [0, 0, 1]},
+            {"command": "push_pull", "face": "$4", "distance": -2},
+            {"command": "draw_rectangle", "corner": [-1, 25, 0], "width": 42, "depth": 6},
+            {"command": "push_pull", "face": "$6", "distance": 3},
+            {"command": "boolean", "op": "subtract", "target": "$1", "tool": "$7"}
+        ]}),
+    );
+    assert_eq!(r["outcomes"].as_array().unwrap().len(), 9);
+    let scene = call(&mut s, "get_scene", json!({}));
+    let bodies = scene["bodies"].as_array().unwrap();
+    assert_eq!(bodies.len(), 1);
+    assert_eq!(bodies[0]["manifold"], true);
+    let v = bodies[0]["volume_mm3"].as_f64().unwrap();
+    // 40×30×5 − hole − pocket 12×10×2 − notch 40×5×3
+    let n = cadget_core::draw::default_circle_segments(1.6) as f64;
+    let hole = 5.0 * 0.5 * n * 1.6 * 1.6 * (std::f64::consts::TAU / n).sin();
+    let expected = 6000.0 - 240.0 - 600.0 - hole;
+    assert!((v - expected).abs() < 1e-3, "volume {v} vs {expected}");
+    assert!(
+        bodies[0]["faces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["holes"].as_array().is_some_and(|h| !h.is_empty())),
+        "top face has holes"
+    );
+    let png = call_tool(&mut s, "render_view", json!({"view": "iso"})).unwrap();
+    if let (cadget_agent::ToolOutput::Png(bytes), Ok(dir)) =
+        (png, std::env::var("CADGET_RENDER_DIR"))
+    {
+        std::fs::write(std::path::Path::new(&dir).join("plate.png"), bytes).unwrap();
+    }
+    assert_eq!(call(&mut s, "undo", json!({}))["undone"], true);
+    assert_eq!(call(&mut s, "get_scene", json!({}))["bodies"], json!([]));
+}
+
+#[test]
+fn measure_gives_distance_and_delta_and_changes_nothing() {
+    let mut s = Session::default();
+    let r = call(
+        &mut s,
+        "measure",
+        json!({"from": [1, 2, 3], "to": [4, 6, 3]}),
+    );
+    assert_eq!(r["distance"], 5.0);
+    assert_eq!(r["delta"], json!([3.0, 4.0, 0.0]));
+    assert!(!s.doc.can_undo());
+    for bad in [
+        json!({"from": [0, 0, 0]}),
+        json!({"from": [0, 0], "to": [1, 1, 1]}),
+    ] {
+        assert!(call_tool(&mut s, "measure", bad).is_err());
+    }
+}
+
+#[test]
+fn guides_are_added_and_listed_for_agents() {
+    let mut s = Session::default();
+    let id = call(
+        &mut s,
+        "add_guide",
+        json!({"point": [0, 10, 0], "direction": [2, 0, 0]}),
+    )["created"][0]
+        .clone();
+    let scene = call(&mut s, "get_scene", json!({}));
+    assert_eq!(scene["guides"][0]["id"], id);
+    assert_eq!(scene["guides"][0]["direction"], json!([1.0, 0.0, 0.0]));
+}
+
+#[test]
+fn agents_group_with_references_and_see_the_tree() {
+    let mut s = Session::default();
+    let r = call(
+        &mut s,
+        "run_commands",
+        json!({"commands": [
+            {"command": "draw_rectangle", "corner": [0, 0, 0], "width": 10, "depth": 10},
+            {"command": "push_pull", "face": "$0", "distance": 5},
+            {"command": "group", "ids": ["$1"], "name": "Base"},
+            {"command": "set_visible", "ids": ["$2"], "visible": false}
+        ]}),
+    );
+    let group = r["outcomes"][2]["created"][0].clone();
+    let scene = call(&mut s, "get_scene", json!({}));
+    assert_eq!(scene["groups"][0]["id"], group);
+    assert_eq!(scene["groups"][0]["name"], "Base");
+    assert_eq!(scene["groups"][0]["hidden"], true);
+    assert_eq!(scene["bodies"][0]["group"], group);
+}
+
+#[test]
+fn agents_import_stl_files_and_export_non_manifold_bodies_only_with_force() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::default();
+    let sketch = call(
+        &mut s,
+        "draw_rectangle",
+        json!({"corner": [0, 0, 0], "width": 10, "depth": 10}),
+    )["created"][0]
+        .clone();
+    call(&mut s, "push_pull", json!({"face": sketch, "distance": 10}));
+    let stl = dir.path().join("cube.stl");
+    call(&mut s, "export_stl", json!({"path": stl}));
+
+    let r = call(&mut s, "import_stl", json!({"path": stl}));
+    let id = r["created"][0].clone();
+    let scene = call(&mut s, "get_scene", json!({}));
+    let body = scene["bodies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["id"] == id)
+        .unwrap()
+        .clone();
+    assert_eq!(body["name"], "cube");
+    assert_eq!(body["bounds"]["min"], json!([-5.0, -5.0, 0.0]));
+    assert!(body.get("kind").is_none(), "a cube is Editable");
+
+    let r = call(
+        &mut s,
+        "import_stl",
+        json!({"path": stl, "kind": "mesh", "keep_position": true, "name": "raw"}),
+    );
+    let raw = r["created"][0].clone();
+    // Break the mesh: a lone triangle body is open.
+    call(
+        &mut s,
+        "import_mesh",
+        json!({"vertices": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], "triangles": [[0, 1, 2]], "name": "flap"}),
+    );
+    let out = dir.path().join("all.stl");
+    let err = call_tool(&mut s, "export_stl", json!({"path": out})).unwrap_err();
+    assert!(err.contains("flap") && err.contains("force"), "{err}");
+    let r = call(&mut s, "export_stl", json!({"path": out, "force": true}));
+    assert_eq!(r["warnings"][0]["body"], "flap");
+    let scene = call(&mut s, "get_scene", json!({}));
+    assert!(
+        scene["bodies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["id"] == raw && b["kind"] == "mesh")
+    );
+}
+
+fn rectangle(s: &mut Session, x: f64) -> Value {
+    call(
+        s,
+        "draw_rectangle",
+        json!({ "corner": [x, 0.0, 0.0], "width": 10.0, "depth": 10.0 }),
+    )
+}
+
+#[test]
+fn detached_calls_work_on_a_copy_and_install_it() {
+    let session = std::sync::Mutex::new(Session::default());
+    let out = cadget_agent::run_detached(&session, |s| {
+        let face = rectangle(s, 0.0)["created"][0].clone();
+        call(s, "push_pull", json!({ "face": face, "distance": 5.0 }))
+    });
+    let s = session.lock().unwrap();
+    let body = out["created"][0].as_u64().unwrap();
+    let b = s.doc.scene().body(cadget_core::EntityId(body)).unwrap();
+    assert!(b.cached().is_warm(), "new meshes come warm");
+    // The history came along: rectangle and push/pull.
+    let mut d = s.doc.clone();
+    assert!(d.undo() && d.undo() && !d.undo());
+}
+
+#[test]
+fn a_detached_call_runs_again_if_the_session_changed_meanwhile() {
+    let session = std::sync::Mutex::new(Session::default());
+    let mut calls = 0;
+    run_and_interfere(&session, &mut calls);
+    assert_eq!(calls, 2, "the first result was stale");
+    let s = session.lock().unwrap();
+    assert_eq!(s.doc.scene().sketch.len(), 2, "both changes are kept");
+}
+
+fn run_and_interfere(session: &std::sync::Mutex<Session>, calls: &mut usize) {
+    cadget_agent::run_detached(session, |s| {
+        *calls += 1;
+        if *calls == 1 {
+            // Someone else changes the session while this call works on its copy.
+            rectangle(&mut session.lock().unwrap(), 50.0);
+        }
+        rectangle(s, 0.0)
+    });
+}
+
+#[test]
+fn detached_calls_take_turns() {
+    // A client sends a change and then a read without waiting in between:
+    // the read must see the change, as it did when calls held the lock.
+    let session = std::sync::Arc::new(std::sync::Mutex::new(Session::default()));
+    let (started, wait) = std::sync::mpsc::channel();
+    let s2 = session.clone();
+    let writer = std::thread::spawn(move || {
+        cadget_agent::run_detached(&s2, |s| {
+            started.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            rectangle(s, 0.0)
+        })
+    });
+    wait.recv().unwrap();
+    let seen = cadget_agent::run_detached(&session, |s| s.doc.scene().sketch.len());
+    writer.join().unwrap();
+    assert_eq!(seen, 1);
+}

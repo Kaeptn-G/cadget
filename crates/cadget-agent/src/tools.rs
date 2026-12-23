@@ -1,0 +1,425 @@
+//! Transport-independent agent tools.
+//!
+//! Every Command becomes a tool with the Command's own schema. Extra tools
+//! read the scene, undo/redo, run several Commands as one Transaction, and
+//! save or export files.
+
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
+
+use cadget_core::{Command, Document, Scene};
+use serde_json::{Value, json};
+
+/// The document an agent (and the app) works on, plus the file it belongs to.
+#[derive(Clone, Default)]
+pub struct Session {
+    pub doc: Document,
+    pub path: Option<PathBuf>,
+    /// The Document revision last saved or opened, for unsaved-changes tracking.
+    pub saved: u64,
+}
+
+impl Session {
+    /// A session on an already loaded scene from `path`.
+    pub fn opened(scene: Scene, path: Option<PathBuf>) -> Self {
+        Session {
+            saved: 0,
+            doc: Document::from_scene(scene),
+            path,
+        }
+    }
+
+    /// True if the scene differs from the last saved or opened one.
+    pub fn is_dirty(&self) -> bool {
+        self.doc.revision() != self.saved
+    }
+
+    /// Saves to `path`, or to the session's own file if `None`.
+    pub fn save(&mut self, path: Option<PathBuf>) -> Result<PathBuf, String> {
+        let path = path
+            .or_else(|| self.path.clone())
+            .ok_or("no path given and the session has no file")?;
+        let f = File::create(&path).map_err(|e| e.to_string())?;
+        cadget_io::save_project(self.doc.scene(), BufWriter::new(f)).map_err(|e| e.to_string())?;
+        self.saved = self.doc.revision();
+        self.path = Some(path.clone());
+        Ok(path)
+    }
+
+    /// Opens `path` if it exists, otherwise starts empty and saves there later.
+    pub fn open_or_new(path: PathBuf) -> Result<Self, String> {
+        let scene = if path.exists() {
+            let f = File::open(&path).map_err(|e| e.to_string())?;
+            cadget_io::load_project(f).map_err(|e| e.to_string())?
+        } else {
+            Scene::default()
+        };
+        Ok(Session::opened(scene, Some(path)))
+    }
+}
+
+/// What a tool returns: JSON for the agent, or an image to look at.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToolOutput {
+    Json(Value),
+    Png(Vec<u8>),
+}
+
+impl ToolOutput {
+    /// The JSON payload; panics for images. Convenient in tests.
+    pub fn json(self) -> Value {
+        match self {
+            ToolOutput::Json(v) => v,
+            ToolOutput::Png(_) => panic!("tool returned an image"),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ToolDef {
+    pub name: String,
+    pub description: String,
+    pub input_schema: Value,
+}
+
+fn tool(name: &str, description: &str, input_schema: Value) -> ToolDef {
+    ToolDef {
+        name: name.into(),
+        description: description.into(),
+        input_schema,
+    }
+}
+
+pub fn tool_defs() -> Vec<ToolDef> {
+    let mut out: Vec<ToolDef> = Command::specs()
+        .into_iter()
+        .map(|s| ToolDef {
+            name: s.name.into(),
+            description: s.description,
+            input_schema: s.params_schema,
+        })
+        .collect();
+    let commands_item = json!({
+        "type": "object",
+        "description": "A command: {\"command\": <tool name>, ...its arguments}",
+        "properties": { "command": { "type": "string", "enum": Command::specs().iter().map(|s| s.name).collect::<Vec<_>>() } },
+        "required": ["command"]
+    });
+    out.extend([
+        tool(
+            "get_scene",
+            "Describe the scene: units, sketch faces, loose edges, bodies with ids, volume, bounds, manifold state and every face (id, normal, vertices), the Group a body is in and whether it is hidden, groups (id, name, children) and guides (id, point, direction for guide lines) if any. Call this before referring to ids.",
+            json!({ "type": "object", "properties": {} }),
+        ),
+        tool(
+            "measure",
+            "Measure the straight distance between two points in mm, and the difference to - from per axis. Changes nothing.",
+            json!({ "type": "object", "properties": {
+                "from": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "[x, y, z] in mm" },
+                "to": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "[x, y, z] in mm" }
+            }, "required": ["from", "to"] }),
+        ),
+        tool(
+            "run_commands",
+            "Run several commands in order as ONE undo step. If any fails, none is applied. Prefer this for multi-step changes. \
+A string \"$N\" in place of an id means the first id created by command N of this list, e.g. \
+[{\"command\":\"draw_rectangle\",...}, {\"command\":\"push_pull\",\"face\":\"$0\",\"distance\":10}].",
+            json!({ "type": "object", "properties": { "commands": { "type": "array", "items": commands_item } }, "required": ["commands"] }),
+        ),
+        tool(
+            "render_view",
+            "Render the scene to a PNG image so you can check your work visually. Edges are dark lines, the ground grid lies on z = 0 (X axis red, Y green, Z blue).",
+            json!({ "type": "object", "properties": {
+                "view": { "type": "string", "enum": ["iso", "front", "back", "left", "right", "top", "bottom"], "description": "Viewing direction (default iso)" },
+                "width": { "type": "integer", "minimum": 64, "maximum": 2048, "description": "Pixels (default 800)" },
+                "height": { "type": "integer", "minimum": 64, "maximum": 2048, "description": "Pixels (default 600)" },
+                "transparent": { "type": "boolean", "description": "See through bodies: glass faces, hidden edges faint. Shows cavities and bodies inside others (default false)" },
+                "section": { "type": "object", "description": "Show only one side of a plane: hides everything on the side the normal points to and fills the material it passes through in its own colour. Shows wall thicknesses and cavities; changes no body (use cut for that). Pick a view that looks at the cut, e.g. normal [0, -1, 0] with view front", "properties": {
+                    "point": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "[x, y, z] in mm on the plane" },
+                    "normal": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "Towards the hidden side (default [0, 0, 1])" }
+                }, "required": ["point"] }
+            } }),
+        ),
+        tool(
+            "import_stl",
+            "Import an STL file (binary or ASCII, in mm) as a new body, cleaned up like import_mesh. It is placed on the ground (lowest point at z = 0, centred on the origin in x and y) unless keep_position is true, and becomes an Editable Body for angular closed parts or a Mesh Body for organic or open meshes (kind \"mesh\" in get_scene). Returns the new body's id as created.",
+            json!({ "type": "object", "properties": {
+                "path": { "type": "string", "description": "The .stl file" },
+                "name": { "type": "string", "description": "Body name (default: the file name)" },
+                "keep_position": { "type": "boolean", "description": "Keep the file's coordinates (default false)" },
+                "kind": { "type": "string", "enum": ["auto", "editable", "mesh"], "description": "Default auto" }
+            }, "required": ["path"] }),
+        ),
+        tool("undo", "Undo the last change.", json!({ "type": "object", "properties": {} })),
+        tool("redo", "Redo the last undone change.", json!({ "type": "object", "properties": {} })),
+        tool(
+            "save",
+            "Save the project as a .cadget file. Without a path, saves to the file the session was opened with.",
+            json!({ "type": "object", "properties": { "path": { "type": "string" } } }),
+        ),
+        tool(
+            "export_stl",
+            "Export all visible bodies as an STL file in millimetres (hidden ones are left out). Fails if a visible body is not manifold, naming the problem, unless force is true; then the problems come back as warnings. Prefer repair before forcing.",
+            json!({ "type": "object", "properties": {
+                "path": { "type": "string", "description": "Target .stl path" },
+                "force": { "type": "boolean", "description": "Export even if bodies are not manifold (default false)" },
+                "ascii": { "type": "boolean", "description": "ASCII instead of binary STL (default false)" }
+            }, "required": ["path"] }),
+        ),
+    ]);
+    out
+}
+
+/// Replaces string values `"$N"` by the first id created by command N.
+fn resolve_refs(v: &Value, outcomes: &[cadget_core::Outcome]) -> Result<Value, String> {
+    Ok(match v {
+        Value::String(s) if s.starts_with('$') => {
+            let n: usize = s[1..].parse().map_err(|_| format!("bad reference '{s}'"))?;
+            let id = outcomes
+                .get(n)
+                .ok_or_else(|| format!("'{s}' refers to a command that has not run yet"))?
+                .created
+                .first()
+                .ok_or_else(|| format!("command {n} created nothing for '{s}' to refer to"))?;
+            json!(id)
+        }
+        Value::Object(o) => Value::Object(
+            o.iter()
+                .map(|(k, v)| Ok((k.clone(), resolve_refs(v, outcomes)?)))
+                .collect::<Result<_, String>>()?,
+        ),
+        Value::Array(a) => Value::Array(
+            a.iter()
+                .map(|v| resolve_refs(v, outcomes))
+                .collect::<Result<_, _>>()?,
+        ),
+        other => other.clone(),
+    })
+}
+
+/// A point argument `[x, y, z]`.
+fn point_arg(args: &Value, key: &str) -> Result<glam::DVec3, String> {
+    let p: [f64; 3] = args
+        .get(key)
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .ok_or_else(|| format!("'{key}' must be [x, y, z]"))?;
+    Ok(glam::DVec3::from_array(p))
+}
+
+fn path_arg(args: &Value, key: &str) -> Option<PathBuf> {
+    args.get(key).and_then(Value::as_str).map(PathBuf::from)
+}
+
+/// Executes one tool call. `Err` carries a message meant for the agent.
+/// Runs `f` on a copy of the session without holding its lock, so long work
+/// (an import, a boolean of large meshes) does not stall whoever else uses
+/// the session, such as the app's window. The copy, with the caches of its
+/// new meshes warmed, replaces the session if that did not change in the
+/// meantime; otherwise `f` runs again, on the session itself, under the lock.
+///
+/// Detached calls take turns (one process has one session), so a client that
+/// sends a change and then a read without waiting sees the change, as when
+/// calls held the lock throughout. Only the session's other users, such as
+/// the window, go on meanwhile. `f` must not call `run_detached` itself.
+pub fn run_detached<T>(session: &Mutex<Session>, mut f: impl FnMut(&mut Session) -> T) -> T {
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let lock = || session.lock().unwrap_or_else(|e| e.into_inner());
+    let state = |s: &Session| (s.doc.revision(), s.saved, s.path.clone());
+    let mut copy = lock().clone();
+    let base = state(&copy);
+    let before = copy.doc.scene().clone();
+    let out = f(&mut copy);
+    for b in copy.doc.scene().bodies_changed_since(&before) {
+        b.cached().warm();
+    }
+    let mut s: MutexGuard<'_, Session> = lock();
+    if state(&s) == base {
+        *s = copy;
+        return out;
+    }
+    let before = s.doc.scene().clone();
+    let out = f(&mut s);
+    cadget_core::cache::warm_in_background(s.doc.scene().bodies_changed_since(&before));
+    out
+}
+
+pub fn call_tool(session: &mut Session, name: &str, args: Value) -> Result<ToolOutput, String> {
+    if name == "render_view" {
+        return render_view(session, &args).map(ToolOutput::Png);
+    }
+    call_json_tool(session, name, args).map(ToolOutput::Json)
+}
+
+/// Renders `scene` as `render_view` would; usable without holding a session lock.
+pub fn render_scene_view(scene: &Scene, args: &Value) -> Result<Vec<u8>, String> {
+    render_view(&Session::opened(scene.clone(), None), args)
+}
+
+fn render_view(session: &Session, args: &Value) -> Result<Vec<u8>, String> {
+    use cadget_render::{Camera, StandardView};
+    let view = match args.get("view").and_then(Value::as_str).unwrap_or("iso") {
+        "iso" => StandardView::Iso,
+        "front" => StandardView::Front,
+        "back" => StandardView::Back,
+        "left" => StandardView::Left,
+        "right" => StandardView::Right,
+        "top" => StandardView::Top,
+        "bottom" => StandardView::Bottom,
+        other => return Err(format!("unknown view '{other}'")),
+    };
+    let dim = |k: &str, d: u64| {
+        args.get(k)
+            .and_then(Value::as_u64)
+            .unwrap_or(d)
+            .clamp(64, 2048) as u32
+    };
+    let transparent = match args.get("transparent") {
+        None | Some(Value::Null) => false,
+        Some(v) => v.as_bool().ok_or("'transparent' must be true or false")?,
+    };
+    let section = match args.get("section") {
+        None | Some(Value::Null) => None,
+        Some(s) => {
+            let normal = match s.get("normal") {
+                None | Some(Value::Null) => glam::DVec3::Z,
+                Some(_) => point_arg(s, "normal")?,
+            };
+            let section = cadget_core::section::Section::new(point_arg(s, "point")?, normal);
+            Some(section.ok_or("section: 'normal' must not be zero")?)
+        }
+    };
+    let scene = session.doc.scene();
+    let mut camera = Camera::default();
+    camera.set_view(view);
+    let pts = scene
+        .bodies
+        .iter()
+        .flat_map(|b| b.mesh.vertices.iter().copied())
+        .chain(scene.sketch.iter().flat_map(|s| s.outline.iter().copied()))
+        .chain(scene.edges.iter().flat_map(|e| [e.a, e.b]));
+    let (mut lo, mut hi) = (glam::DVec3::INFINITY, glam::DVec3::NEG_INFINITY);
+    for p in pts {
+        lo = lo.min(p);
+        hi = hi.max(p);
+    }
+    if lo.x.is_finite() {
+        camera.frame(lo, hi);
+    }
+    cadget_render::render_png(
+        scene,
+        &camera,
+        [dim("width", 800), dim("height", 600)],
+        cadget_render::ViewOptions {
+            grid: true,
+            transparent,
+            section,
+        },
+    )
+}
+
+fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Value, String> {
+    let doc = &mut session.doc;
+    match name {
+        "get_scene" => Ok(doc.scene().summary()),
+        "measure" => {
+            let delta = point_arg(&args, "to")? - point_arg(&args, "from")?;
+            Ok(json!({ "distance": delta.length(), "delta": delta.to_array() }))
+        }
+        "undo" => Ok(json!({ "undone": doc.undo() })),
+        "redo" => Ok(json!({ "redone": doc.redo() })),
+        "run_commands" => {
+            let list = args
+                .get("commands")
+                .and_then(Value::as_array)
+                .ok_or("'commands' must be an array")?
+                .clone();
+            let outcomes = doc
+                .transaction(|d| {
+                    let mut outcomes: Vec<cadget_core::Outcome> = Vec::new();
+                    for (i, raw) in list.iter().enumerate() {
+                        let fail = |msg: String| {
+                            cadget_core::CommandError::Invalid(format!("command {i}: {msg}"))
+                        };
+                        let resolved = resolve_refs(raw, &outcomes).map_err(fail)?;
+                        let cmd: Command =
+                            serde_json::from_value(resolved).map_err(|e| fail(e.to_string()))?;
+                        outcomes.push(
+                            d.execute(&cmd)
+                                .map_err(|e| fail(format!("{} {e}", cmd.name())))?,
+                        );
+                    }
+                    Ok(outcomes)
+                })
+                .map_err(|e| e.to_string())?;
+            Ok(json!({ "outcomes": outcomes }))
+        }
+        "save" => {
+            let path = session.save(path_arg(&args, "path"))?;
+            Ok(json!({ "saved": path }))
+        }
+        "import_stl" => {
+            let path = path_arg(&args, "path").ok_or("'path' is required")?;
+            let name = match args.get("name").and_then(Value::as_str) {
+                Some(n) => n.to_string(),
+                None => path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "Imported body".into()),
+            };
+            let f = File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let mut cmd = cadget_io::import_command(std::io::BufReader::new(f), &name)
+                .map_err(|e| e.to_string())?;
+            if let Command::ImportMesh(m) = &mut cmd {
+                m.keep_position = args
+                    .get("keep_position")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if let Some(k) = args.get("kind") {
+                    m.kind = serde_json::from_value(k.clone()).map_err(|e| format!("kind: {e}"))?;
+                }
+            }
+            let outcome = doc.execute(&cmd).map_err(|e| e.to_string())?;
+            Ok(serde_json::to_value(outcome).expect("outcome serializes"))
+        }
+        "export_stl" => {
+            let path = path_arg(&args, "path").ok_or("'path' is required")?;
+            let force = args.get("force").and_then(Value::as_bool).unwrap_or(false);
+            let problems = cadget_io::export_problems(doc.scene());
+            if !force && !problems.is_empty() {
+                let list: Vec<String> = problems
+                    .iter()
+                    .map(|p| format!("'{}': {}", p.body, p.issue))
+                    .collect();
+                return Err(format!(
+                    "not manifold, would not print: {}. Use repair, or export with force: true",
+                    list.join("; ")
+                ));
+            }
+            let mesh = cadget_io::scene_to_mesh(doc.scene(), true).map_err(|e| e.to_string())?;
+            let w = BufWriter::new(File::create(&path).map_err(|e| e.to_string())?);
+            if args.get("ascii").and_then(Value::as_bool).unwrap_or(false) {
+                cadget_io::write_stl_ascii(&mesh, w)
+            } else {
+                cadget_io::write_stl_binary(&mesh, w)
+            }
+            .map_err(|e| e.to_string())?;
+            let mut out = json!({ "exported": path, "triangles": mesh.triangles.len(), "volume_mm3": mesh.volume() });
+            if !problems.is_empty() {
+                out["warnings"] = problems
+                    .iter()
+                    .map(|p| json!({ "body": p.body, "issue": p.issue }))
+                    .collect();
+            }
+            Ok(out)
+        }
+        _ => {
+            let cmd = Command::from_call(name, args).map_err(|e| e.to_string())?;
+            let outcome = doc.execute(&cmd).map_err(|e| e.to_string())?;
+            Ok(serde_json::to_value(outcome).expect("outcome serializes"))
+        }
+    }
+}

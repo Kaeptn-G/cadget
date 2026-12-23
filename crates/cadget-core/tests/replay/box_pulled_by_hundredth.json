@@ -1,0 +1,5 @@
+[
+  { "command": "draw_rectangle", "corner": [0, 0, 0], "width": 20, "depth": 10 },
+  { "command": "push_pull", "face": 1, "distance": 5 },
+  { "command": "push_pull", "face": 3, "distance": 0.01 }
+]

@@ -1,0 +1,50 @@
+<article class="page">
+<h1>How it works</h1>
+<p class="sub">A few ideas that explain why Cadget behaves the way it does.</p>
+
+<h2 id="faces">Flat first, then solid</h2>
+<p>You draw flat shapes: on the ground, or on a side of something that is already there. A closed
+shape is a <em>face</em>. Push/pull turns a face on the ground into a solid. A face you drew on a
+solid can be pulled out or pushed in, and pushed right through it leaves a hole.</p>
+<p>Straight walls lean when you scale one face: a cylinder whose top shrinks is a cone, and a round
+pocket with a smaller floor takes the head of a countersunk screw.</p>
+<p>There is no list of earlier steps to maintain. What you see is the model, and you change it by
+working on it directly. Undo takes back steps in order.</p>
+
+<h2 id="bodies">Bodies stay separate</h2>
+<p>A solid is a <em>body</em>. Two bodies may touch or even overlap, and they are still two: you can move
+one away again, and a small gap between them stays as you made it. That is what you want for a lid,
+a hinge or anything else that has to come apart.</p>
+<p>When you do want one part, use Boolean: <em>union</em> joins two bodies, <em>subtract</em> takes one away
+from the other, <em>intersect</em> keeps what they share.</p>
+
+<h2 id="precision">Sizes are exact</h2>
+<p>All sizes are millimetres, exact to 0.01 mm, which is finer than printers work. Type a size
+whenever a tool waits for one. Points come from <em>snapping</em>: near a corner, the middle of an edge,
+the center of a circle or an axis, the cursor jumps there and tells you what it found.</p>
+<p>Circles and spheres are made of short straight edges, as in every STL file. There are enough of them
+that a circle is never more than 0.01 mm off.</p>
+<p>Printed parts come out a little thicker than drawn. For two parts that slide into each other, leave
+a gap; 0.2 mm on each side is a good start.</p>
+
+<h2 id="guides">Guides help you aim</h2>
+<p>The tape measure sets dashed lines and points at an exact distance from an edge or a point. Tools
+snap to them and to where they cross. They are saved with the project but never exported.</p>
+
+<h2 id="groups">Groups keep order</h2>
+<p>A group holds bodies and other groups. Moving, hiding or deleting it acts on everything inside, and
+the bodies in it remain separate. Hidden bodies are left out of the STL file, so you can export one
+part at a time.</p>
+
+<h2 id="manifold">What makes a part printable</h2>
+<p>A slicer has to know what is inside and what is outside. That works only if the surface of a body is
+closed, without gaps or stray sides; the word for it is <em>manifold</em>. What you build in Cadget
+stays that way. Files from elsewhere may have holes: Cadget marks such a body in the outliner,
+where a right click repairs it, and warns you before it exports one.</p>
+
+<h2 id="meshes">Imported files</h2>
+<p>An STL file is only a heap of triangles. If the part has flat sides, Cadget finds them again, and you
+can go on as if you had drawn it. Rounded and organic shapes stay a <em>mesh</em>: you can move,
+scale and cut them and use them in a Boolean, but not draw on them or push and pull them.</p>
+<p>You can import several files at once, or drag them into the window. They stand side by side then.</p>
+</article>

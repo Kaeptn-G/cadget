@@ -1,0 +1,6 @@
+[
+  { "command": "draw_rectangle", "corner": [0, 0, 0], "width": 10, "depth": 4 },
+  { "command": "push_pull", "face": 1, "distance": 2 },
+  { "command": "rotate", "ids": [8], "center": [0, 0, 0], "axis": [0, 0, 1], "angle": 90, "copy": true },
+  { "command": "rotate", "ids": [8], "center": [5, 2, 0], "axis": [0, 0, 1], "angle": 30 }
+]

@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["spikes/booleans"]
+
+[workspace.package]
+version = "0.1.5"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/Kaeptn-G/cadget"
+
+[workspace.dependencies]
+cadget-core = { path = "crates/cadget-core" }
+cadget-io = { path = "crates/cadget-io" }
+cadget-render = { path = "crates/cadget-render" }
+cadget-agent = { path = "crates/cadget-agent" }
+glam = { version = "0.34", features = ["serde"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+schemars = "1"
+thiserror = "2"
+proptest = "1.12"
+insta = { version = "1.49", features = ["json", "glob"] }
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"
