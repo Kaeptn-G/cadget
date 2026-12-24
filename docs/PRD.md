@@ -154,18 +154,8 @@ Navigation, drawing tools with snapping and typed dimensions, push/pull, move/ro
 measure, booleans, Bodies and Groups, manifold check, undo/redo, STL import/export,
 `.cadget` save/load.
 
-Post-MVP order: HTML documentation (for CAD beginners, English first, on GitHub Pages; the basics
-and scrollable guided tours with 3D models that show how a model is built up) → templates (save
-part of a drawing, e.g. a thread, as a reusable template and insert it elsewhere; what they are
-good for is open, brainstormed after the documentation) →
-built-in chat → scripting & profiles → Customize Mode → 3MF →
-sweep/chamfer.
-
-## Updates (planned)
-The app needs a way to update itself; so far a new version has to be downloaded by hand.
-Open: whether the app only tells of a new version or installs it too (that differs between the MSI,
-the Debian packages and the shell installer), how a download is verified, and how the check, which
-goes online, is turned off.
+What comes after the MVP, and the decisions about it, is in the
+[issues](https://github.com/Kaeptn-G/cadget/issues).
 
 ## Quality
 - Core developed test-first.
@@ -190,7 +180,7 @@ goes online, is turned off.
 ## Conventions
 Code, commits and docs in English. UI English first, with i18n structure so German follows early.
 
-## Next steps
+## State
 Done: PRD, ADRs, glossary; boolean spike (ADR 0008); tracer bullet; booleans, Faces with holes,
 drawing on Faces (rectangle, circle); MCP over local HTTP in the running app; inference and axis
 lock (`cadget-core::inference`, markers, tooltips, dashed guides, `Shift+S`/`Alt`/`O`/arrows);
@@ -271,8 +261,7 @@ of CPU (it took about 100 ms for 82k triangles before); a warm pick under 0.1 ms
 (24 MB on the GPU instead of 157 MB), BVH 0.15 s on the first pick. A committed Move 0.08 s
 plus 0.02 s render geometry and the BVH again on the next pick.
 
-The MVP is complete. In progress: the HTML documentation, then templates (see
-Post-MVP order above).
+The MVP is complete, and so is the first version of the HTML documentation.
 
 Documentation site (`docs/site`, built by `cadget-docs`): Get started; tours (box with a lid,
 bracket with holes, hollow body cut and joined with pins); tools with an overview of the hotkeys;
