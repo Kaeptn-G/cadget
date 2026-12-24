@@ -52,7 +52,7 @@ fn wrong_typed_values_say_what_to_type_and_escape_gives_up() {
     assert!(h.app.status.starts_with("cannot read"));
     h.key(Key::Escape);
     h.point(v(5.0, 5.0, 0.0));
-    assert!(h.scene().sketch.is_empty() && h.app.measurement.is_empty());
+    assert!(h.scene().sketch.is_empty() && h.app.tools.measurement.is_empty());
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn push_pull_by_distance_and_by_mouse() {
     assert_eq!(h.bounds(id)[1], [20.0, 20.0, 12.5]);
     h.click(v(10.0, 10.0, 12.5));
     h.point(v(10.0, 10.0, 20.0));
-    assert!(matches!(h.app.preview, Some(Command::PushPull(_))));
+    assert!(matches!(h.app.tools.preview, Some(Command::PushPull(_))));
     h.click(v(10.0, 10.0, 20.0));
     assert!((h.bounds(id)[1][2] - 20.0).abs() < 0.5);
 }
@@ -139,8 +139,8 @@ fn rotate_by_degrees_but_not_by_a_length() {
     h.click(DVec3::ZERO);
     h.click(v(20.0, 0.0, 0.0));
     h.point(v(0.0, -20.0, 0.0));
-    let Some(Command::Rotate(r)) = &h.app.preview else {
-        panic!("{:?}", h.app.preview);
+    let Some(Command::Rotate(r)) = &h.app.tools.preview else {
+        panic!("{:?}", h.app.tools.preview);
     };
     assert_eq!(r.angle, -90.0);
 }
@@ -165,7 +165,7 @@ fn scale_by_factor_by_size_and_along_an_axis() {
 fn scale_a_face() {
     let (mut h, id) = with_box(ToolKind::Scale);
     h.key(Key::S);
-    assert!(h.app.scale_faces);
+    assert!(h.app.tools.scale_faces);
     h.click(v(16.0, 10.0, 10.0));
     h.enter("0.5");
     let mesh = h.scene().body(id).unwrap().mesh.clone();
@@ -195,7 +195,7 @@ fn boolean_with_two_clicks_and_another_operation() {
     let (mut h, target) = with_box(ToolKind::Boolean);
     let tool = h.boxed(v(10.0, 10.0, 5.0), v(20.0, 20.0, 10.0));
     h.key(Key::B);
-    assert_eq!(h.app.boolean_op, BooleanOp::Intersect);
+    assert_eq!(h.app.tools.boolean_op, BooleanOp::Intersect);
     h.click(v(3.0, 3.0, 10.0));
     h.click(v(25.0, 25.0, 15.0));
     assert!(h.scene().body(tool).is_none());
@@ -230,7 +230,7 @@ fn lay_a_face_flat() {
 fn section_moves_by_distance_goes_back_on_escape_and_cuts() {
     let (mut h, _) = with_box(ToolKind::Select);
     h.key(Key::X);
-    let height = |h: &Harness| h.app.section.unwrap().point.z;
+    let height = |h: &Harness| h.app.tools.section.unwrap().point.z;
     let from = height(&h);
     h.click(v(10.0, 10.0, from));
     h.enter("2");

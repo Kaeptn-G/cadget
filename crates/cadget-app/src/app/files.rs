@@ -286,6 +286,7 @@ impl CadgetApp {
 mod tests {
     use super::super::testing::Harness;
     use super::*;
+    use crate::tools::rectangle;
     use egui::ViewportCommand::{CancelClose, Close};
 
     /// An app with unsaved changes to a file, and the file.
@@ -374,7 +375,7 @@ mod tests {
     fn a_preview_follows_changes_from_elsewhere() {
         let mut h = Harness::new();
         let plane = DrawPlane::new(DVec3::Z);
-        h.app.preview = Some(rectangle(DVec3::ZERO, plane, 5.0, 5.0));
+        h.app.tools.preview = Some(rectangle(DVec3::ZERO, plane, 5.0, 5.0));
         let shown = |h: &mut Harness| {
             let ctx = h.ctx.clone();
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {

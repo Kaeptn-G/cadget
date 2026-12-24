@@ -1,6 +1,8 @@
 //! The app without a window, for tests: runs frames with made-up input.
 
 use super::*;
+use crate::tools::rectangle;
+use cadget_core::command::PushPull;
 use eframe::App as _;
 
 pub(super) struct Harness {
@@ -76,7 +78,8 @@ impl Harness {
 
     /// Where `p` is on screen.
     pub fn at(&self, p: DVec3) -> Pos2 {
-        self.app.to_screen(self.app.viewport_rect, p)
+        let at = self.app.view(self.app.viewport_rect).to_screen(p);
+        Pos2::new(at.x as f32, at.y as f32)
     }
 
     /// Moves the mouse to where `p` is on screen.

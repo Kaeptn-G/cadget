@@ -13,17 +13,15 @@ use cadget_agent::http::HttpServer;
 use cadget_agent::{Session, lock_session};
 
 use cadget_core::boolean::BooleanOp;
+use cadget_core::command::{ConvertBody, Repair};
 use cadget_core::command::{
-    AddGuide, Boolean, Cut, Delete, DrawCircle, DrawLine, DrawRectangle, DrawSphere, MakeGroup,
-    Move, Pins, PlaceOnPlane, PushPull, Rename, Rotate, Scale, ScaleFace, SetGroup, SetVisible,
+    Cut, Delete, MakeGroup, Move, Pins, PlaceOnPlane, Rename, Rotate, Scale, SetGroup, SetVisible,
     Ungroup,
 };
-use cadget_core::command::{ConvertBody, Repair};
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{
-    Axis, Constraint, Inference, InferenceKind, Query, hovered_circle_centers, infer,
+    Axis, Inference, InferenceKind, Query, hovered_circle_centers, infer,
 };
-use cadget_core::measure::{Along, ScaleValue, face_middle, scale_factors, tape_segment};
 use cadget_core::pins::CutMaterial;
 use cadget_core::section::Section;
 use cadget_core::select::{RectMode, edge_near, guide_near, select_in_rect};
@@ -37,15 +35,15 @@ use cadget_render::{Camera, Highlight, Renderer, SceneGeometry, StandardView, bo
 use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2, Rect, Sense, Vec2};
 use glam::DVec2;
 
-use crate::input::{Typed, fmt_mm, parse_typed, round_angle, round_to_zoom, signed_angle};
 use crate::outliner::{self, Outliner};
 use crate::theme::{self, ThemeChoice};
+use crate::tools::{
+    Cursor, DrawPlane, Pending, SNAP_RADIUS, SectionMode, Step, ToolKind, Tools, View, next_op,
+    op_label,
+};
 
 mod chrome;
 mod files;
-
-/// Capture radius of Inference in screen points.
-const SNAP_RADIUS: f64 = 10.0;
 
 pub fn run(file: Option<PathBuf>, mcp: McpOptions) -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -68,33 +66,6 @@ pub fn run(file: Option<PathBuf>, mcp: McpOptions) -> eframe::Result {
     )
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum ToolKind {
-    Select,
-    Line,
-    Rectangle,
-    Circle,
-    Sphere,
-    PushPull,
-    Move,
-    Rotate,
-    Scale,
-    Tape,
-    Boolean,
-    Drop,
-    LayFlat,
-    Section,
-}
-
-/// What the mouse does with the Section tool.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum SectionMode {
-    Move,
-    Tilt,
-    /// Set the pins that will join the parts of a cut.
-    Pins,
-}
-
 /// What a click with the Section tool's Pins would do.
 #[derive(Clone, Debug, PartialEq)]
 enum PinHover {
@@ -103,113 +74,6 @@ enum PinHover {
     Bad(DVec3, String),
     /// Takes away the pin with this index.
     Remove(usize),
-}
-
-/// The plane a shape is drawn on: the clicked Face's plane, or the ground.
-#[derive(Clone, Copy, Debug)]
-struct DrawPlane {
-    normal: DVec3,
-    u: DVec3,
-    v: DVec3,
-}
-
-impl DrawPlane {
-    fn new(normal: DVec3) -> Self {
-        let (u, v) = drawing_axes(normal, None).expect("face normals are non-zero");
-        DrawPlane { normal, u, v }
-    }
-
-    /// Rounds `p` to the 0.01 mm grid within the plane.
-    fn snap(&self, p: DVec3) -> DVec3 {
-        let r = p.map(|x| round_to_zoom(x, 0.0));
-        r - self.normal * self.normal.dot(r - p)
-    }
-}
-
-/// An operation in progress (after the first click).
-#[derive(Clone, Copy, Debug)]
-enum Pending {
-    Rectangle {
-        first: DVec3,
-        plane: DrawPlane,
-    },
-    Circle {
-        center: DVec3,
-        plane: DrawPlane,
-        /// A sphere of the circle's radius around `center` instead.
-        sphere: bool,
-    },
-    Boolean {
-        target: EntityId,
-    },
-    PushPull {
-        face: EntityId,
-        anchor: DVec3,
-        normal: DVec3,
-        start: Pos2,
-    },
-    Line {
-        /// Where the next Edge starts: the end of the previous one.
-        start: DVec3,
-        /// Where the chain began; clicking it again ends the chain.
-        first: DVec3,
-    },
-    /// Drop or Lay flat has just placed `CadgetApp::op_targets` (turning
-    /// `face` down, for Lay flat) onto the ground or `onto`. A click on a
-    /// Face of another Body places them there instead: if the document is
-    /// still at `revision`, that undoes this placement first, so the new one
-    /// starts from where they were and both stay one undo step.
-    Placed {
-        face: Option<EntityId>,
-        onto: Option<EntityId>,
-        /// `None` when they already lay there and nothing changed.
-        revision: Option<u64>,
-    },
-    /// Move, Rotate and Scale work on `CadgetApp::op_targets`.
-    Move {
-        /// The point picked up; it follows the cursor.
-        base: DVec3,
-    },
-    Rotate {
-        center: DVec3,
-        axis: DVec3,
-        /// Unit direction of 0°, set by the second click.
-        reference: Option<DVec3>,
-    },
-    Scale {
-        /// The point that stays in place.
-        center: DVec3,
-        /// The point that is dragged, set by the second click.
-        reference: Option<DVec3>,
-    },
-    /// Scale, set to Face.
-    ScaleFace {
-        face: EntityId,
-        /// The middle of the Face.
-        center: DVec3,
-        normal: DVec3,
-        /// Distance from `center` that is factor 1: where the Face was gripped.
-        grip: f64,
-    },
-    Tape {
-        /// Where the tape starts.
-        start: DVec3,
-        /// Direction of the Edge or guide line the tape started on: the tape
-        /// then pulls a parallel guide line.
-        along: Option<DVec3>,
-    },
-    /// The section plane follows the mouse; `CadgetApp::section` is where it is now.
-    Section {
-        /// Where it was; cancelling puts it back.
-        from: Section,
-        /// The point on it that was gripped.
-        anchor: DVec3,
-        start: Pos2,
-        /// Turn it about an axis through `anchor` instead of moving it.
-        tilt: bool,
-        /// How far it has moved (mm) or turned (degrees).
-        value: f64,
-    },
 }
 
 /// A preview Command, the scene it shows, and the Bodies it places with a
@@ -390,25 +254,13 @@ pub struct CadgetApp {
     orbit_pivot: Option<DVec3>,
     /// See through Bodies; for this run only, not a setting.
     transparent: bool,
-    /// The section view, while it is on.
-    section: Option<Section>,
-    /// Section tool: what the mouse does (Ctrl toggles move and tilt).
-    section_mode: SectionMode,
     /// What the section cuts, and the document revision it was made for.
     cut_material: Option<(u64, CutMaterial)>,
-    /// Pins for the next cut. The plane may have moved since they were set:
-    /// they go where they meet it ([`Self::pins`]).
-    section_pins: Vec<DVec3>,
     pin_hover: Option<PinHover>,
-    tool: ToolKind,
-    pending: Option<Pending>,
-    /// The Command the pending operation would execute right now.
-    preview: Option<Command>,
+    tools: Tools,
     /// The last preview Command and the scene it produces (booleans are too
     /// slow to recompute every frame).
     preview_cache: Option<PreviewCache>,
-    boolean_op: BooleanOp,
-    measurement: String,
     hover: Option<Hit>,
     /// The Body whose cut material is under the cursor, in a section view.
     hover_cut: Option<EntityId>,
@@ -418,24 +270,10 @@ pub struct CadgetApp {
     inference: Option<Inference>,
     /// Centers of the circles under the cursor, shown as markers.
     circle_centers: Vec<DVec3>,
-    /// Axis locked with the arrow keys for the pending operation.
-    axis_lock: Option<Axis>,
-    /// Direction locked by holding Shift.
-    shift_lock: Option<DVec3>,
     settings: Settings,
-    /// Scale tool: scale one Face of a Body instead of whole things (S again toggles).
-    scale_faces: bool,
-    /// Move tool: move a copy (toggled with Ctrl).
-    move_copy: bool,
     /// Ctrl is held and no other key was pressed with it (a Ctrl tap toggles
     /// `move_copy`, or `tape_guides` for the tape measure).
     ctrl_tap: Option<bool>,
-    /// Tape measure: make guides, not only measure (toggled with Ctrl).
-    tape_guides: bool,
-    /// Drop and Lay flat: place against the plane's normal (toggled with Ctrl).
-    place_back: bool,
-    /// What the pending tape measures now: from and to.
-    tape: Option<(DVec3, DVec3)>,
     /// Selected Bodies, Groups, Sketch Faces, loose Edges and guides.
     selection: Vec<EntityId>,
     /// The Group opened for editing: clicks select inside it. `None` is the top level.
@@ -449,8 +287,6 @@ pub struct CadgetApp {
     quit: bool,
     /// Whether the window with the licenses of the libraries is open.
     show_licenses: bool,
-    /// What the pending Move, Rotate or Scale works on.
-    op_targets: Vec<EntityId>,
     /// Start of a selection rectangle being dragged.
     drag_start: Option<Pos2>,
     /// Modifier keys of the current frame, for clicks.
@@ -482,32 +318,18 @@ impl CadgetApp {
             camera: Camera::default(),
             orbit_pivot: None,
             transparent: crate::devshot::transparent(),
-            section: None,
-            section_mode: SectionMode::Move,
             cut_material: None,
-            section_pins: Vec::new(),
             pin_hover: None,
-            tool: ToolKind::Rectangle,
-            pending: None,
-            preview: None,
+            tools: Tools::default(),
             preview_cache: None,
-            boolean_op: BooleanOp::Subtract,
-            measurement: String::new(),
             hover: None,
             hover_cut: None,
             hover_edge: None,
             inference: None,
             circle_centers: Vec::new(),
-            axis_lock: None,
-            shift_lock: None,
             // Tests must not depend on the settings of whoever runs them.
             settings: if cfg!(test) { Settings::default() } else { Settings::load() },
-            scale_faces: false,
-            move_copy: false,
             ctrl_tap: None,
-            tape_guides: true,
-            place_back: false,
-            tape: None,
             selection: Vec::new(),
             open_group: None,
             outliner: Outliner::default(),
@@ -515,7 +337,6 @@ impl CadgetApp {
             unsaved: None,
             quit: false,
             show_licenses: false,
-            op_targets: Vec::new(),
             drag_start: None,
             modifiers: Modifiers::NONE,
             status: "R rectangle · C circle · P push/pull · B boolean · Space select · type values + Enter · Shift+S snap".into(),
@@ -566,18 +387,6 @@ impl CadgetApp {
         result
     }
 
-    fn cancel(&mut self) {
-        if let Some(Pending::Section { from, .. }) = self.pending {
-            self.section = Some(from);
-        }
-        self.pending = None;
-        self.preview = None;
-        self.tape = None;
-        self.measurement.clear();
-        self.axis_lock = None;
-        self.shift_lock = None;
-    }
-
     fn toggle_snap(&mut self) {
         self.settings.auto_snap = !self.settings.auto_snap;
         self.status = match self.settings.save() {
@@ -616,24 +425,24 @@ impl CadgetApp {
             true => -axis.dir(),
             false => axis.dir(),
         };
-        self.section = Section::new((lo + hi) / 2.0, normal);
-        self.section_pins.clear();
+        self.tools.section = Section::new((lo + hi) / 2.0, normal);
+        self.tools.section_pins.clear();
         true
     }
 
     /// The Section tool; turns the section view on if it is off.
     fn start_section(&mut self) {
         self.cancel();
-        if self.section.is_some() || self.section_across(Axis::Z) {
+        if self.tools.section.is_some() || self.section_across(Axis::Z) {
             self.set_tool(ToolKind::Section);
         }
     }
 
     fn close_section(&mut self) {
         self.cancel();
-        self.section = None;
-        self.section_pins.clear();
-        if self.tool == ToolKind::Section {
+        self.tools.section = None;
+        self.tools.section_pins.clear();
+        if self.tools.tool == ToolKind::Section {
             self.set_tool(ToolKind::Select);
         }
         self.status = "section view off".into();
@@ -641,33 +450,11 @@ impl CadgetApp {
 
     /// `X`: the section view with its tool; with the tool active, off again.
     fn section_key(&mut self) {
-        if self.tool == ToolKind::Section && self.section.is_some() {
+        if self.tools.tool == ToolKind::Section && self.tools.section.is_some() {
             self.close_section();
         } else {
             self.start_section();
         }
-    }
-
-    fn section_hint(&self) -> String {
-        match self.section_mode {
-            SectionMode::Move => "Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Ctrl: tilt · X: off".into(),
-            SectionMode::Tilt => "Section: click and move the mouse to tilt the plane, or type degrees + Enter · arrows pick the axis · Ctrl: move · X: off".into(),
-            SectionMode::Pins => "Pins: click cut material to set a pin, click a pin to take it away · Cut makes the holes and the pins · Ctrl: move the plane".into(),
-        }
-    }
-
-    fn set_section_mode(&mut self, mode: SectionMode) {
-        self.cancel();
-        self.section_mode = mode;
-        self.status = self.section_hint();
-    }
-
-    /// The pins set for the next cut, on the plane as it is now.
-    fn pins(&self) -> Vec<DVec3> {
-        let Some(s) = self.section else {
-            return Vec::new();
-        };
-        self.section_pins.iter().map(|p| s.project(*p)).collect()
     }
 
     /// The selected Bodies and Groups: what a cut works on, if there are any.
@@ -700,8 +487,9 @@ impl CadgetApp {
     /// snap to itself.
     fn update_cut_material(&mut self) {
         let Some(section) = self
+            .tools
             .section
-            .filter(|_| !matches!(self.pending, Some(Pending::Section { .. })))
+            .filter(|_| !matches!(self.tools.pending, Some(Pending::Section { .. })))
         else {
             self.cut_material = None;
             return;
@@ -720,9 +508,9 @@ impl CadgetApp {
 
     /// What a click at `ray` does with the Section tool's Pins.
     fn pin_hover_at(&self, ray: &Ray) -> Option<PinHover> {
-        let s = self.section?;
+        let s = self.tools.section?;
         let under = ray.hit_plane(s.point, s.normal)?;
-        let pins = self.pins();
+        let pins = self.tools.pins();
         let r = self.settings.pins.hole_radius();
         if let Some(i) = pins.iter().position(|p| p.distance(under) <= r) {
             return Some(PinHover::Remove(i));
@@ -753,9 +541,9 @@ impl CadgetApp {
     /// A click with the Section tool's Pins.
     fn pin_click(&mut self) {
         match self.pin_hover.take() {
-            Some(PinHover::Add(p)) => self.section_pins.push(p),
+            Some(PinHover::Add(p)) => self.tools.section_pins.push(p),
             Some(PinHover::Remove(i)) => {
-                self.section_pins.remove(i);
+                self.tools.section_pins.remove(i);
             }
             Some(PinHover::Bad(_, why)) => {
                 self.status = format!("no pin here: {why}");
@@ -766,7 +554,7 @@ impl CadgetApp {
                 return;
             }
         }
-        self.status = match self.section_pins.len() {
+        self.status = match self.tools.section_pins.len() {
             0 => "no pins".into(),
             1 => "1 pin · Cut makes the holes and the pin".into(),
             n => format!("{n} pins · Cut makes the holes and the pins"),
@@ -776,37 +564,9 @@ impl CadgetApp {
     /// Shows the other side of the section plane.
     fn flip_section(&mut self) {
         self.cancel();
-        if let Some(s) = &mut self.section {
+        if let Some(s) = &mut self.tools.section {
             s.normal = -s.normal;
         }
-    }
-
-    /// Moves or tilts the gripped section plane to `value` from where it was.
-    fn set_section_value(&mut self, to: f64) {
-        let axis_lock = self.axis_lock;
-        let Some(Pending::Section {
-            from,
-            anchor,
-            tilt,
-            value,
-            ..
-        }) = &mut self.pending
-        else {
-            return;
-        };
-        *value = to;
-        self.section = if *tilt {
-            Section::new(*anchor, tilted(from.normal, axis_lock, to))
-        } else {
-            Section::new(*anchor + from.normal * to, from.normal)
-        };
-    }
-
-    /// Leaves the gripped section plane where it is now.
-    fn drop_section(&mut self) {
-        self.pending = None;
-        self.cancel();
-        self.status = self.section_hint();
     }
 
     /// Cuts the selected Bodies, or all visible ones, along the section
@@ -814,8 +574,8 @@ impl CadgetApp {
     /// parts become the selection.
     fn cut_at_section(&mut self) {
         self.cancel();
-        let Some(s) = self.section else { return };
-        let at: Vec<[f64; 3]> = self.pins().iter().map(|p| p.to_array()).collect();
+        let Some(s) = self.tools.section else { return };
+        let at: Vec<[f64; 3]> = self.tools.pins().iter().map(|p| p.to_array()).collect();
         let size = self.settings.pins;
         let pins = at.len();
         let cmd = Command::Cut(Cut {
@@ -846,9 +606,9 @@ impl CadgetApp {
                 }
             }
         }
-        self.section = None;
-        self.section_pins.clear();
-        self.section_mode = SectionMode::Move;
+        self.tools.section = None;
+        self.tools.section_pins.clear();
+        self.tools.section_mode = SectionMode::Move;
         self.set_tool(ToolKind::Select);
         self.selection = parts;
         let what = match out.modified.len() {
@@ -864,9 +624,9 @@ impl CadgetApp {
 
     /// Arrow keys: lock (or unlock) the pending operation to an axis.
     fn toggle_axis_lock(&mut self, axis: Axis) {
-        if self.tool == ToolKind::Section && self.section_mode != SectionMode::Tilt {
-            if self.section_mode == SectionMode::Move
-                && self.pending.is_none()
+        if self.tools.tool == ToolKind::Section && self.tools.section_mode != SectionMode::Tilt {
+            if self.tools.section_mode == SectionMode::Move
+                && self.tools.pending.is_none()
                 && self.section_across(axis)
             {
                 self.status = format!("section across the {} axis", axis_name(axis));
@@ -875,11 +635,13 @@ impl CadgetApp {
         }
         // Before the first click of Rotate, or of tilting the section, the
         // lock picks the rotation axis.
-        if self.pending.is_none() && !matches!(self.tool, ToolKind::Rotate | ToolKind::Section) {
+        if self.tools.pending.is_none()
+            && !matches!(self.tools.tool, ToolKind::Rotate | ToolKind::Section)
+        {
             return;
         }
-        self.axis_lock = (self.axis_lock != Some(axis)).then_some(axis);
-        self.status = match self.axis_lock {
+        self.tools.axis_lock = (self.tools.axis_lock != Some(axis)).then_some(axis);
+        self.status = match self.tools.axis_lock {
             Some(a) => format!(
                 "locked to the {} axis (press the arrow again to unlock)",
                 axis_name(a)
@@ -890,35 +652,10 @@ impl CadgetApp {
 
     /// `O`: uses the origin as the next point.
     fn origin_point(&mut self) {
-        let starts = self.pending.is_none()
-            && matches!(
-                self.tool,
-                ToolKind::Line
-                    | ToolKind::Rectangle
-                    | ToolKind::Circle
-                    | ToolKind::Sphere
-                    | ToolKind::Tape
-                    | ToolKind::Move
-                    | ToolKind::Rotate
-                    | ToolKind::Scale
-            );
-        let continues = matches!(
-            self.pending,
-            Some(
-                Pending::Line { .. }
-                    | Pending::Tape { .. }
-                    | Pending::Rectangle { .. }
-                    | Pending::Circle { .. }
-                    | Pending::PushPull { .. }
-                    | Pending::Move { .. }
-                    | Pending::Rotate { .. }
-                    | Pending::Scale { .. }
-            )
-        );
-        if !(starts || continues) {
+        if !self.tools.takes_point() {
             return;
         }
-        let (constraint, _) = self.constraint();
+        let (constraint, _) = self.tools.constraint();
         let point = constraint.project(DVec3::ZERO);
         self.inference = Some(Inference {
             from: (point != DVec3::ZERO).then_some(DVec3::ZERO),
@@ -929,359 +666,96 @@ impl CadgetApp {
     }
 
     fn set_tool(&mut self, tool: ToolKind) {
-        self.cancel();
-        self.tool = tool;
-        self.move_copy = false;
-        self.status = match tool {
-            ToolKind::Select => "Select: click a body (Ctrl adds, Shift toggles), drag a window → or a crossing ←, Ctrl+A all".into(),
-            ToolKind::Line => {
-                "Line: click the start point, then each next point · a closed loop becomes a face, a line across a face splits it".into()
-            }
-            ToolKind::Rectangle => {
-                "Rectangle: click the first corner on a face or the ground, then type width;depth or click".into()
-            }
-            ToolKind::Circle => {
-                "Circle: click the center on a face or the ground, then type the radius or click".into()
-            }
-            ToolKind::Sphere => {
-                "Sphere: click the center, then type the radius or click · G then drops it onto the ground".into()
-            }
-            ToolKind::Boolean => format!(
-                "Boolean ({}): click the target body, then the tool body · B again switches the operation",
-                op_label(self.boolean_op)
-            ),
-            ToolKind::PushPull => {
-                "Push/Pull: click a face, move the mouse, click or type a distance + Enter".into()
-            }
-            ToolKind::Move => {
-                "Move: click a point on a body or sketch face to pick it up · Ctrl toggles copy".into()
-            }
-            ToolKind::Scale if self.scale_faces => {
-                "Scale a face: click it, then move the mouse or type a factor or a size like 8mm · 0 makes a tip · S again: scale whole bodies".into()
-            }
-            ToolKind::Scale => {
-                "Scale: click the point that stays in place, then the point to drag · arrows scale along one axis · Ctrl toggles copy · S again: scale one face".into()
-            }
-            ToolKind::Rotate => {
-                "Rotate: click the center on a body or sketch face (arrows pick the axis, else the face's) · Ctrl toggles copy".into()
-            }
-            ToolKind::Tape => self.tape_hint(),
-            ToolKind::Section => self.section_hint(),
-            ToolKind::Drop => {
-                "Drop: click a body to put it straight onto the ground, then a face of another body to put it on that face's plane instead · Ctrl: other side".into()
-            }
-            ToolKind::LayFlat => {
-                "Lay flat: click the face of a body (or of the selection) that should lie on the ground, then optionally a face of another body · Ctrl: other side".into()
-            }
-        };
+        self.status = self.tools.set_tool(tool);
     }
 
-    fn tape_hint(&self) -> String {
-        if self.tape_guides {
-            "Tape: click an edge or guide and pull a parallel guide, or click a point and measure to a new guide point · Ctrl: measure only".into()
-        } else {
-            "Tape (measure only): click two points · Ctrl: make guides".into()
+    fn cancel(&mut self) {
+        self.tools.cancel();
+    }
+
+    /// What the cursor (`pointer`, if any) is at in the viewport `rect`.
+    fn cursor(&self, rect: Rect, pointer: Option<Pos2>) -> Cursor {
+        // Not inside the expression below, which locks the session again.
+        let scene = self.session().doc.scene().clone();
+        Cursor {
+            view: self.view(rect),
+            scene,
+            pointer: pointer.map(on_screen),
+            inference: self.inference,
+            hover: self.hover,
+            body: self.hovered_body(),
+            entity: self.hovered_entity(),
+            selection: self.selection.clone(),
         }
     }
 
-    /// Ends the pending tape at `end`: makes the guide, or reports the distance.
-    fn tape_to(&mut self, start: DVec3, along: Option<DVec3>, end: DVec3) {
-        let (from, to) = tape_segment(start, along, end);
-        let d = to - from;
-        if d.length() < 1e-6 {
-            return;
-        }
-        let distance = format!(
-            "{} (Δ {}; {}; {})",
-            fmt_mm(d.length()),
-            fmt_mm(d.x),
-            fmt_mm(d.y),
-            fmt_mm(d.z)
-        );
-        self.cancel();
-        if !self.tape_guides {
-            self.status = format!("distance {distance}");
-            return;
-        }
-        let cmd = Command::AddGuide(AddGuide {
-            point: to.to_array(),
-            direction: along.map(|d| d.to_array()),
-        });
-        if self.execute(cmd).is_some() {
-            let what = if along.is_some() {
-                "guide line"
-            } else {
-                "guide point"
-            };
-            self.status = format!("{what} ✔ at {distance}");
-        }
+    fn update_preview(&mut self, rect: Rect, pointer: Option<Pos2>) {
+        let mut cursor = self.cursor(rect, pointer);
+        self.tools.update_preview(&mut cursor);
+        self.inference = cursor.inference;
     }
 
-    /// Commits the pending operation with typed values (from the measurement box).
-    fn commit_typed(&mut self, typed: &[Typed]) {
-        if let Some(Pending::Scale { center, reference }) = self.pending {
-            return self.commit_scale(center, reference, typed);
-        }
-        if let Some(Pending::ScaleFace { face, .. }) = self.pending {
-            return self.commit_scale_face(face, typed);
-        }
-        if matches!(
-            self.pending,
-            Some(Pending::Rotate { .. } | Pending::Section { tilt: true, .. })
-        ) && typed.iter().any(|t| matches!(t, Typed::Length(_)))
-        {
-            self.status = "type the angle in degrees, without a unit".into();
-            return;
-        }
-        let values: Vec<f64> = typed.iter().map(|t| t.mm()).collect();
-        if matches!(self.pending, Some(Pending::Section { .. })) {
-            if let [v] = values[..] {
-                self.set_section_value(v);
-                self.drop_section();
-            } else {
-                self.status = "type one value: a distance, or degrees when tilting".into();
-            }
-            return;
-        }
-        if let Some(Pending::Tape { start, along }) = self.pending {
-            if !self.tape_guides {
-                self.status = "measure only: click the second point (Ctrl makes guides)".into();
-                return;
-            }
-            // A guide line moves away from its Edge the way the mouse pulls it;
-            // a guide point lies along the locked axis or the mouse direction.
-            let locked = self.shift_lock.or(self.axis_lock.map(Axis::dir));
-            let pulled = self.tape.and_then(|(a, b)| (b - a).try_normalize());
-            let dir = match along {
-                Some(_) => pulled,
-                None => locked.map(DVec3::normalize).or(pulled),
-            };
-            let end = match (values.as_slice(), along) {
-                ([d], _) => match dir {
-                    Some(dir) => start + dir * *d,
-                    None => {
-                        self.status = "move the mouse to set a direction first".into();
-                        return;
-                    }
-                },
-                ([x, y, z], None) => start + DVec3::new(*x, *y, *z),
-                _ => {
-                    self.status = match along {
-                        Some(_) => "type the distance of the guide".into(),
-                        None => "type a length, or x;y;z for the guide point".into(),
-                    };
-                    return;
-                }
-            };
-            return self.tape_to(start, along, end);
-        }
-        if let Some(Pending::Line { start, .. }) = self.pending {
-            let end = match values.as_slice() {
-                [d] => match self.move_direction() {
-                    Some(dir) => start + dir * *d,
-                    None => {
-                        self.status = "move the mouse to set a direction, or type x;y;z".into();
-                        return;
-                    }
-                },
-                [x, y, z] => start + DVec3::new(*x, *y, *z),
-                _ => {
-                    self.status = "type a length, or x;y;z for the next point".into();
-                    return;
-                }
-            };
-            self.measurement.clear();
-            return self.line_to(end);
-        }
-        let cmd = match (self.pending, values.as_slice()) {
-            (Some(Pending::Rectangle { first, plane }), [w, d]) => rectangle(first, plane, *w, *d),
-            (Some(Pending::Rectangle { first, plane }), [w]) => rectangle(first, plane, *w, *w),
-            (
-                Some(Pending::Circle {
-                    center,
-                    plane,
-                    sphere,
-                }),
-                [r],
-            ) => circle_or_sphere(center, plane, *r, sphere),
-            (Some(Pending::PushPull { face, .. }), [d]) => {
-                Command::PushPull(PushPull { face, distance: *d })
-            }
-            (Some(Pending::Move { .. }), [d]) => {
-                let Some(dir) = self.move_direction() else {
-                    self.status = "move the mouse to set a direction, or type x;y;z".into();
-                    return;
-                };
-                self.move_command(dir * *d)
-            }
-            (Some(Pending::Move { .. }), [x, y, z]) => self.move_command(DVec3::new(*x, *y, *z)),
-            (Some(Pending::Rotate { center, axis, .. }), [a]) => {
-                self.rotate_command(center, axis, *a)
-            }
-            _ => {
-                self.status =
-                    "type 'width;depth' for a rectangle, a radius for a circle, one distance for push/pull, a distance or x;y;z for move, or an angle in degrees for rotate".into();
-                return;
-            }
-        };
-        self.cancel();
-        self.commit(cmd);
+    /// A click at the current inference (`pointer` is the cursor, if any).
+    fn click(&mut self, pointer: Option<Pos2>) {
+        let cursor = self.cursor(self.viewport_rect, pointer);
+        let step = self.tools.click(&cursor);
+        self.take(step);
     }
 
-    /// Draws the next Edge of the chain to `end`. The chain ends when the
-    /// Edge closes a Face or returns to where the chain began.
-    fn line_to(&mut self, end: DVec3) {
-        let Some(Pending::Line { start, first }) = self.pending else {
-            return;
-        };
-        let cmd = Command::DrawLine(DrawLine {
-            points: vec![start.to_array(), end.to_array()],
-        });
-        self.preview = None;
-        let Some(out) = self.execute(cmd) else {
-            return;
-        };
-        let closed_face = {
-            let session = self.session();
-            let scene = session.doc.scene();
-            out.created
-                .iter()
-                .chain(&out.modified)
-                .any(|id| scene.sketch.iter().any(|s| s.id == *id))
-        };
-        if closed_face || end.distance(first) < 1e-6 {
-            self.cancel();
-            self.status = "line ✔ · click to start a new line".into();
-        } else {
-            self.pending = Some(Pending::Line { start: end, first });
-            self.axis_lock = None;
-            self.status =
-                "click the next point, or type a length or x;y;z + Enter · Esc ends the line"
-                    .into();
-        }
-    }
-
-    /// Scale with typed values: plain numbers are factors, lengths with a
-    /// unit (`25mm`) the size the targets should get. One value scales along
-    /// the locked axis, else uniformly and measured along the world axis
-    /// nearest to the dragged direction; three values scale x, y and z.
-    fn commit_scale(&mut self, center: DVec3, reference: Option<DVec3>, typed: &[Typed]) {
-        let values: Vec<ScaleValue> = typed
-            .iter()
-            .map(|t| match *t {
-                Typed::Number(f) => ScaleValue::Factor(f),
-                Typed::Length(mm) => ScaleValue::Size(mm),
-            })
-            .collect();
-        let along = match self.scale_axis() {
-            Some(axis) => Along::Axis(axis),
-            None => Along::Uniform(reference.and_then(|r| nearest_axis(r - center))),
-        };
-        let targets = self.op_targets.clone();
-        let factors = scale_factors(self.session().doc.scene(), &targets, &values, along);
-        match factors {
-            Ok(factors) => {
-                let cmd = self.scale_command(center, factors);
-                self.cancel();
-                self.commit(cmd);
-            }
-            Err(e) => self.status = e.to_string(),
-        }
-    }
-
-    /// Scale, set to Face, with a typed value: a factor, or with a unit the
-    /// size the longest side (of a circle the diameter) should get.
-    fn commit_scale_face(&mut self, face: EntityId, typed: &[Typed]) {
-        let size = face_middle(self.session().doc.scene(), face).map(|(_, size)| size);
-        let factor = match (typed, size) {
-            ([Typed::Number(f)], _) => *f,
-            ([Typed::Length(mm)], Some(size)) => mm / size,
-            _ => {
-                self.status = "type one value: a factor, or a size like 8mm".into();
-                return;
-            }
-        };
-        self.cancel();
-        self.commit(scale_face_command(face, factor));
-    }
-
-    /// Executes a tool's Command; copies made by Move, Rotate or Scale become the selection.
-    fn commit(&mut self, cmd: Command) {
+    /// Enter: the typed values.
+    fn enter(&mut self) {
+        let scene = self.session().doc.scene().clone();
+        let step = self.tools.enter(&scene);
+        // Copies made by typing become the selection.
         let copies = matches!(
-            &cmd,
-            Command::Move(Move { copy: true, .. })
-                | Command::Rotate(Rotate { copy: true, .. })
-                | Command::Scale(Scale { copy: true, .. })
+            &step,
+            Step::Run(
+                Command::Move(Move { copy: true, .. })
+                    | Command::Rotate(Rotate { copy: true, .. })
+                    | Command::Scale(Scale { copy: true, .. })
+            )
         );
-        if let Some(out) = self.execute(cmd)
+        if let Some(out) = self.take(step)
             && copies
         {
             self.selection = out.created;
         }
     }
 
-    fn move_command(&self, offset: DVec3) -> Command {
-        Command::Move(Move {
-            ids: self.op_targets.clone(),
-            offset: offset.to_array(),
-            copy: self.move_copy,
-        })
-    }
-
-    fn rotate_command(&self, center: DVec3, axis: DVec3, angle: f64) -> Command {
-        Command::Rotate(Rotate {
-            ids: self.op_targets.clone(),
-            center: center.to_array(),
-            axis: axis.to_array(),
-            angle,
-            copy: self.move_copy,
-        })
-    }
-
-    fn scale_command(&self, center: DVec3, factors: DVec3) -> Command {
-        Command::Scale(Scale {
-            ids: self.op_targets.clone(),
-            center: center.to_array(),
-            factors: factors.to_array(),
-            copy: self.move_copy,
-        })
-    }
-
-    /// The world axis Scale works along (arrow keys, or Shift on an axis), if any;
-    /// otherwise it scales uniformly.
-    fn scale_axis(&self) -> Option<Axis> {
-        self.axis_lock.or(self.shift_lock.and_then(Axis::of))
-    }
-
-    /// The rotation axis Rotate would use at `i`: the arrow-key axis, else the
-    /// normal of the Face the point lies on, else up.
-    fn rotate_axis(&self, i: &Inference) -> DVec3 {
-        self.axis_lock
-            .map(Axis::dir)
-            .unwrap_or_else(|| self.drawing_start(i).1.normal)
-    }
-
-    /// Direction of a typed move distance: the axis lock, else where the
-    /// mouse currently moves the target.
-    fn move_direction(&self) -> Option<DVec3> {
-        let locked = self.shift_lock.or(self.axis_lock.map(Axis::dir));
-        let current = match &self.preview {
-            Some(Command::Move(m)) => DVec3::from_array(m.offset).try_normalize(),
-            Some(Command::DrawLine(l)) => {
-                (DVec3::from_array(l.points[1]) - DVec3::from_array(l.points[0])).try_normalize()
+    /// Does what a tool asks for; returns the outcome of a Command it ran.
+    fn take(&mut self, step: Step) -> Option<cadget_core::Outcome> {
+        match step {
+            Step::Wait => {}
+            Step::Say(text) => self.status = text,
+            Step::Run(cmd) => return self.execute(cmd),
+            Step::Line { edge, end } => {
+                let out = self.execute(edge)?;
+                let closed = {
+                    let session = self.session();
+                    let sketch = &session.doc.scene().sketch;
+                    let mut ids = out.created.iter().chain(&out.modified);
+                    ids.any(|id| sketch.iter().any(|s| s.id == *id))
+                };
+                self.status = self.tools.line_drawn(end, closed).into();
             }
-            _ => None,
-        };
-        locked.map(DVec3::normalize).or(current)
-    }
-
-    /// What Move, Rotate and Scale work on: the selection, else what is under the cursor.
-    fn targets(&self) -> Vec<EntityId> {
-        if self.selection.is_empty() {
-            self.hovered_entity().into_iter().collect()
-        } else {
-            self.selection.clone()
+            Step::Guide { guide, done } => {
+                self.execute(guide)?;
+                self.status = done;
+            }
+            Step::Place { ids, face, onto } => self.place(ids, face, onto),
+            Step::Select => {
+                let ids: Vec<EntityId> = self.hovered_entity().into_iter().collect();
+                let m = self.modifiers;
+                if ids.is_empty() && self.open_group.is_some() && !m.command && !m.shift {
+                    // A click outside the open Group closes it.
+                    self.open(None);
+                } else {
+                    self.select(&ids, m);
+                }
+            }
+            Step::Pin => self.pin_click(),
         }
+        None
     }
 
     /// `G` and the Drop button: the Drop tool, and a selection goes
@@ -1297,7 +771,7 @@ impl CadgetApp {
     /// `place_back` picks, turning `face` down first if given. Replaces the
     /// placement just made, if nothing changed since (see [`Pending::Placed`]).
     fn place(&mut self, ids: Vec<EntityId>, face: Option<EntityId>, onto: Option<EntityId>) {
-        let replace = matches!(self.pending, Some(Pending::Placed { revision: Some(r), .. })
+        let replace = matches!(self.tools.pending, Some(Pending::Placed { revision: Some(r), .. })
             if r == self.session().doc.revision());
         if replace {
             self.session().doc.undo();
@@ -1306,7 +780,7 @@ impl CadgetApp {
             ids: ids.clone(),
             face,
             onto,
-            back: self.place_back,
+            back: self.tools.place_back,
             ..Default::default()
         });
         self.cancel();
@@ -1326,36 +800,7 @@ impl CadgetApp {
                 return;
             }
         };
-        self.op_targets = ids;
-        self.pending = Some(Pending::Placed {
-            face,
-            onto,
-            revision,
-        });
-        let side = if self.place_back { " (back side)" } else { "" };
-        self.status = match onto {
-            Some(_) => format!(
-                "on that face's plane{side} · click another face to try it · Ctrl: other side · Esc: done"
-            ),
-            None => format!(
-                "on the ground{side} · click a face of another body to put it there instead · Ctrl: other side · Esc: done"
-            ),
-        };
-    }
-
-    /// Ctrl tap in Drop and Lay flat: the other side of the plane; what was
-    /// just placed moves over at once.
-    fn toggle_place_side(&mut self) {
-        self.place_back = !self.place_back;
-        if let Some(Pending::Placed { face, onto, .. }) = self.pending {
-            self.place(self.op_targets.clone(), face, onto);
-        } else {
-            self.status = if self.place_back {
-                "back side: against the face's normal (Ctrl again: front)".into()
-            } else {
-                "front side (Ctrl again: back)".into()
-            };
-        }
+        self.status = self.tools.placed(ids, face, onto, revision);
     }
 
     fn select_all(&mut self) {
@@ -1395,7 +840,7 @@ impl CadgetApp {
             let session = self.session();
             let scene = session.doc.scene();
             let mut ids: Vec<EntityId> = Vec::new();
-            let section = self.section.as_ref();
+            let section = self.tools.section.as_ref();
             for id in select_in_rect(scene, &to_screen, a.min(b), a.max(b), mode, section) {
                 let id = if scene.body(id).is_some() {
                     scene.child_of_context(id, self.open_group)
@@ -1725,11 +1170,12 @@ impl CadgetApp {
             }
             // After Drop or Lay flat nothing waits for typed values.
             let in_progress = self
+                .tools
                 .pending
                 .is_some_and(|p| !matches!(p, Pending::Placed { .. }));
             // Once a value is being typed, letters belong to its unit
             // (`25mm`, `2in`) and no longer switch tools.
-            let typing = in_progress && !self.measurement.is_empty();
+            let typing = in_progress && !self.tools.measurement.is_empty();
             for ev in &i.events {
                 if let egui::Event::Text(t) = ev
                     && in_progress
@@ -1740,20 +1186,17 @@ impl CadgetApp {
                     })
                 {
                     let t = t.clone();
-                    actions.push(Box::new(move |s| s.measurement.push_str(&t)));
+                    actions.push(Box::new(move |s| s.tools.measurement.push_str(&t)));
                 }
             }
             if in_progress {
                 if i.consume_key(Modifiers::NONE, Key::Backspace) {
                     actions.push(Box::new(|s| {
-                        s.measurement.pop();
+                        s.tools.measurement.pop();
                     }));
                 }
                 if i.consume_key(Modifiers::NONE, Key::Enter) {
-                    actions.push(Box::new(|s| match parse_typed(&s.measurement) {
-                        Some(v) => s.commit_typed(&v),
-                        None => s.status = format!("cannot read '{}'", s.measurement),
-                    }));
+                    actions.push(Box::new(|s| s.enter()));
                 }
             } else {
                 let views = [
@@ -1796,10 +1239,12 @@ impl CadgetApp {
             ] {
                 if !typing && i.consume_key(Modifiers::NONE, key) {
                     actions.push(Box::new(move |s| {
-                        if tool == s.tool {
+                        if tool == s.tools.tool {
                             match tool {
-                                ToolKind::Boolean => s.boolean_op = next_op(s.boolean_op),
-                                ToolKind::Scale => s.scale_faces = !s.scale_faces,
+                                ToolKind::Boolean => {
+                                    s.tools.boolean_op = next_op(s.tools.boolean_op)
+                                }
+                                ToolKind::Scale => s.tools.scale_faces = !s.tools.scale_faces,
                                 _ => {}
                             }
                         }
@@ -1815,7 +1260,7 @@ impl CadgetApp {
             }
             if i.consume_key(Modifiers::NONE, Key::Escape) {
                 actions.push(Box::new(|s| {
-                    if s.pending.is_some() {
+                    if s.tools.pending.is_some() {
                         s.cancel();
                     } else if !s.selection.is_empty() {
                         s.select(&[], Modifiers::NONE);
@@ -1832,21 +1277,17 @@ impl CadgetApp {
         }
     }
 
-    /// Ray through a screen position inside `rect`.
-    fn ray_at(&self, rect: Rect, pos: Pos2) -> Ray {
-        let ndc = DVec2::new(
-            ((pos.x - rect.min.x) / rect.width() * 2.0 - 1.0) as f64,
-            (1.0 - (pos.y - rect.min.y) / rect.height() * 2.0) as f64,
-        );
-        self.camera.ray(ndc, aspect(rect))
+    /// The camera on the viewport `rect`.
+    fn view(&self, rect: Rect) -> View {
+        View {
+            camera: self.camera.clone(),
+            min: on_screen(rect.min),
+            size: on_screen(rect.size().to_pos2()),
+        }
     }
 
-    fn to_screen(&self, rect: Rect, p: DVec3) -> Pos2 {
-        let ndc = self.camera.project(p, aspect(rect));
-        Pos2::new(
-            rect.min.x + ((ndc.x + 1.0) / 2.0) as f32 * rect.width(),
-            rect.min.y + ((1.0 - ndc.y) / 2.0) as f32 * rect.height(),
-        )
+    fn ray_at(&self, rect: Rect, pos: Pos2) -> Ray {
+        self.view(rect).ray(on_screen(pos))
     }
 
     /// What the cursor at `p` shows: a point on a Body, else on the ground.
@@ -1863,7 +1304,7 @@ impl CadgetApp {
     fn pick(&self, ray: &Ray) -> (Option<Hit>, Option<(EntityId, DVec3)>) {
         let session = self.session();
         let scene = session.doc.scene();
-        let section = self.section.as_ref();
+        let section = self.tools.section.as_ref();
         let hit = scene.pick_visible(ray, &[], section);
         let cut = match (hit, section) {
             (None, Some(s)) => scene.section_hit(ray, &[], s),
@@ -1872,14 +1313,8 @@ impl CadgetApp {
         (hit, cut)
     }
 
-    /// Size of one screen pixel in mm at `p`.
     fn mm_per_px(&self, rect: Rect, p: DVec3) -> f64 {
-        let a = self.to_screen(rect, p);
-        let (u, _) = (self.camera.eye() - self.camera.target)
-            .normalize()
-            .any_orthonormal_pair();
-        let b = self.to_screen(rect, p + u);
-        1.0 / (a.distance(b) as f64).max(1e-9)
+        self.view(rect).mm_per_px(p)
     }
 
     fn viewport_ui(&mut self, ui: &mut egui::Ui) {
@@ -1942,43 +1377,16 @@ impl CadgetApp {
                 tap == Some(true)
             }
         };
-        if tapped && matches!(self.tool, ToolKind::Drop | ToolKind::LayFlat) {
-            self.toggle_place_side();
-        } else if tapped && self.tool == ToolKind::Section {
-            self.set_section_mode(match self.section_mode {
-                SectionMode::Move => SectionMode::Tilt,
-                SectionMode::Tilt | SectionMode::Pins => SectionMode::Move,
-            });
-        } else if tapped && self.tool == ToolKind::Tape {
-            self.tape_guides = !self.tape_guides;
-            if let Some(Pending::Tape {
-                start,
-                along: Some(_),
-            }) = self.pending
-            {
-                self.pending = Some(Pending::Tape { start, along: None });
-            }
-            self.status = self.tape_hint();
-        } else if tapped
-            && !(self.tool == ToolKind::Scale && self.scale_faces)
-            && matches!(
-                self.tool,
-                ToolKind::Move | ToolKind::Rotate | ToolKind::Scale
-            )
-        {
-            self.move_copy = !self.move_copy;
-            self.status = if self.move_copy {
-                "copy (Ctrl again changes the original)".into()
-            } else {
-                "original (Ctrl again makes a copy)".into()
-            };
+        if tapped {
+            let step = self.tools.ctrl_tap();
+            self.take(step);
         }
-        if shift && self.pending.is_some() {
-            if self.shift_lock.is_none() {
-                self.shift_lock = self.inference.and_then(|i| i.direction);
+        if shift && self.tools.pending.is_some() {
+            if self.tools.shift_lock.is_none() {
+                self.tools.shift_lock = self.inference.and_then(|i| i.direction);
             }
         } else {
-            self.shift_lock = None;
+            self.tools.shift_lock = None;
         }
         let (hover, cut) = pointer.map_or((None, None), |p| self.pick(&self.ray_at(rect, p)));
         self.hover = hover;
@@ -1989,22 +1397,27 @@ impl CadgetApp {
             let ray = self.ray_at(rect, p);
             let session = self.session();
             let scene = session.doc.scene();
-            let section = self.section.as_ref();
+            let section = self.tools.section.as_ref();
             edge_near(scene, &project, cursor, SNAP_RADIUS / 2.0, section)
                 .or_else(|| guide_near(scene, &ray, &project, cursor, SNAP_RADIUS / 2.0))
         });
         let snap = self.settings.auto_snap && !alt;
         self.update_cut_material();
         // The section plane only snaps while it moves.
-        let snaps = self.tool != ToolKind::Section
-            || self.section_mode == SectionMode::Pins
-            || matches!(self.pending, Some(Pending::Section { tilt: false, .. }));
+        let snaps = self.tools.tool != ToolKind::Section
+            || self.tools.section_mode == SectionMode::Pins
+            || matches!(
+                self.tools.pending,
+                Some(Pending::Section { tilt: false, .. })
+            );
         (self.inference, self.circle_centers) = match pointer {
             Some(p) if snaps => self.infer_at(rect, p, snap),
             _ => (None, Vec::new()),
         };
         self.pin_hover = pointer
-            .filter(|_| self.tool == ToolKind::Section && self.section_mode == SectionMode::Pins)
+            .filter(|_| {
+                self.tools.tool == ToolKind::Section && self.tools.section_mode == SectionMode::Pins
+            })
             .and_then(|p| self.pin_hover_at(&self.ray_at(rect, p)));
         self.update_preview(rect, pointer);
 
@@ -2014,13 +1427,13 @@ impl CadgetApp {
             self.click(pointer);
         }
         if response.double_clicked_by(PointerButton::Primary)
-            && self.tool == ToolKind::Select
+            && self.tools.tool == ToolKind::Select
             && let Some(id) = self.hovered_entity()
             && self.session().doc.scene().group(id).is_some()
         {
             self.open(Some(id));
         }
-        if self.tool == ToolKind::Select {
+        if self.tools.tool == ToolKind::Select {
             if response.drag_started_by(PointerButton::Primary) {
                 self.drag_start = ui.input(|i| i.pointer.press_origin());
             }
@@ -2036,101 +1449,9 @@ impl CadgetApp {
         self.paint(ui, rect);
     }
 
-    /// The constraint and start point the pending operation puts on the cursor.
-    fn constraint(&self) -> (Constraint, Option<DVec3>) {
-        let lock = self.shift_lock.or(self.axis_lock.map(Axis::dir));
-        match self.pending {
-            // Axes through the first corner would only give flat rectangles.
-            Some(Pending::Rectangle { first, plane }) => (
-                Constraint::Plane {
-                    point: first,
-                    normal: plane.normal,
-                },
-                None,
-            ),
-            Some(Pending::Circle { center, plane, .. }) => {
-                let c = match lock {
-                    Some(dir) if dir.dot(plane.normal).abs() < 1e-9 => {
-                        Constraint::Line { point: center, dir }
-                    }
-                    _ => Constraint::Plane {
-                        point: center,
-                        normal: plane.normal,
-                    },
-                };
-                (c, Some(center))
-            }
-            Some(Pending::PushPull { anchor, normal, .. }) => (
-                Constraint::Line {
-                    point: anchor,
-                    dir: normal,
-                },
-                Some(anchor),
-            ),
-            Some(
-                Pending::Move { base, .. }
-                | Pending::Line { start: base, .. }
-                | Pending::Tape { start: base, .. },
-            ) => match lock {
-                Some(dir) => (Constraint::Line { point: base, dir }, Some(base)),
-                None => (Constraint::None, Some(base)),
-            },
-            Some(Pending::Rotate { center, axis, .. }) => (
-                Constraint::Plane {
-                    point: center,
-                    normal: axis,
-                },
-                Some(center),
-            ),
-            Some(Pending::Scale {
-                center,
-                reference: Some(r),
-                ..
-            }) => {
-                let dir = self.scale_axis().map_or(r - center, Axis::dir);
-                (Constraint::Line { point: center, dir }, Some(center))
-            }
-            Some(Pending::Scale { center, .. }) => (Constraint::None, Some(center)),
-            Some(Pending::ScaleFace { center, normal, .. }) => (
-                Constraint::Plane {
-                    point: center,
-                    normal,
-                },
-                Some(center),
-            ),
-            Some(Pending::Section {
-                from,
-                anchor,
-                tilt: false,
-                ..
-            }) => (
-                Constraint::Line {
-                    point: anchor,
-                    dir: from.normal,
-                },
-                Some(anchor),
-            ),
-            // Pins go on the section plane; axes run through the last one.
-            None if self.tool == ToolKind::Section && self.section_mode == SectionMode::Pins => {
-                match self.section {
-                    Some(s) => (
-                        Constraint::Plane {
-                            point: s.point,
-                            normal: s.normal,
-                        },
-                        self.pins().last().copied(),
-                    ),
-                    None => (Constraint::None, None),
-                }
-            }
-            Some(Pending::Boolean { .. } | Pending::Placed { .. } | Pending::Section { .. })
-            | None => (Constraint::None, None),
-        }
-    }
-
     /// World point to screen position inside `rect`; `None` behind the camera.
     fn projector(&self, rect: Rect) -> impl Fn(DVec3) -> Option<DVec2> + use<> {
-        let m = self.camera.view_proj(aspect(rect));
+        let m = self.camera.view_proj(self.view(rect).aspect());
         move |p| {
             let c = m * p.extend(1.0);
             (c.w > 1e-12).then(|| {
@@ -2144,12 +1465,12 @@ impl CadgetApp {
 
     /// The inference at `pos` and the centers of the circles under it.
     fn infer_at(&self, rect: Rect, pos: Pos2, snap: bool) -> (Option<Inference>, Vec<DVec3>) {
-        let (constraint, start) = self.constraint();
+        let (constraint, start) = self.tools.constraint();
         let to_screen = self.projector(rect);
         // What is being moved is not there to snap to, unless a copy leaves it in place.
-        let exclude: Vec<EntityId> = match self.pending {
-            Some(Pending::Move { .. }) if !self.move_copy => {
-                self.with_members(self.op_targets.clone())
+        let exclude: Vec<EntityId> = match self.tools.pending {
+            Some(Pending::Move { .. }) if !self.tools.copy => {
+                self.with_members(self.tools.targets.clone())
             }
             // The hidden Edges at the back of the Body lie behind the Face on
             // screen; snapping to them would hold the Face at its old size.
@@ -2169,524 +1490,12 @@ impl CadgetApp {
             constraint,
             snap,
             exclude: &exclude,
-            section: self.section.as_ref(),
+            section: self.tools.section.as_ref(),
             cut: self.cut_material.as_ref().map(|(_, m)| m),
         };
         let session = self.session();
         let scene = session.doc.scene();
         (infer(scene, &q), hovered_circle_centers(scene, &q))
-    }
-
-    /// How far the mouse, pressed at `start`, has pulled `anchor` along
-    /// `normal`: to an exact inference, else rounded to the zoom.
-    fn pulled_distance(
-        &mut self,
-        rect: Rect,
-        pointer: Option<Pos2>,
-        (anchor, normal, start): (DVec3, DVec3, Pos2),
-    ) -> Option<f64> {
-        match (self.inference, pointer) {
-            (Some(i), _) if i.kind.is_exact() => Some((i.point - anchor).dot(normal)),
-            // Free movement follows the mouse along the normal on screen,
-            // which stays stable when the normal points at the viewer.
-            (_, Some(p)) => {
-                let (a, b) = (
-                    self.to_screen(rect, anchor),
-                    self.to_screen(rect, anchor + normal),
-                );
-                let dir = b - a; // screen pixels per mm along the normal
-                let delta = p - start;
-                let distance = if dir.length() > 0.05 {
-                    delta.dot(dir) / dir.length_sq()
-                } else {
-                    -delta.y * self.mm_per_px(rect, anchor) as f32
-                } as f64;
-                let d = round_to_zoom(distance, self.mm_per_px(rect, anchor));
-                if let Some(i) = &mut self.inference {
-                    i.point = anchor + normal * d;
-                }
-                Some(d)
-            }
-            _ => None,
-        }
-    }
-
-    /// The Command the pending operation would execute at the current inference.
-    /// Values from geometry snaps stay exact; free values are rounded to the zoom.
-    fn update_preview(&mut self, rect: Rect, pointer: Option<Pos2>) {
-        self.preview = None;
-        let inf = self.inference;
-        let round = |s: &Self, v: f64, at: DVec3, exact: bool| {
-            if exact {
-                v
-            } else {
-                round_to_zoom(v, s.mm_per_px(rect, at))
-            }
-        };
-        match self.pending {
-            Some(Pending::Rectangle { first, plane }) => {
-                if let Some(i) = inf {
-                    let d = i.point - first;
-                    let exact = i.kind.is_exact();
-                    let w = round(self, d.dot(plane.u), i.point, exact);
-                    let h = round(self, d.dot(plane.v), i.point, exact);
-                    self.preview = Some(rectangle(first, plane, w, h));
-                }
-            }
-            Some(Pending::Circle {
-                center,
-                plane,
-                sphere,
-            }) => {
-                if let Some(i) = inf {
-                    let d = i.point - center;
-                    let r = (d - plane.normal * d.dot(plane.normal)).length();
-                    let r = round(self, r, i.point, i.kind.is_exact());
-                    self.preview = Some(circle_or_sphere(center, plane, r, sphere));
-                }
-            }
-            Some(Pending::Boolean { target }) => {
-                if let Some(tool) = self.hovered_body()
-                    && tool != target
-                {
-                    self.preview = Some(Command::Boolean(Boolean {
-                        op: self.boolean_op,
-                        target,
-                        tool,
-                        keep_tool: false,
-                    }));
-                }
-            }
-            Some(Pending::PushPull {
-                face,
-                anchor,
-                normal,
-                start,
-            }) => {
-                if let Some(distance) = self.pulled_distance(rect, pointer, (anchor, normal, start))
-                {
-                    self.preview = Some(Command::PushPull(PushPull { face, distance }));
-                }
-            }
-            Some(Pending::Section {
-                from,
-                anchor,
-                start,
-                tilt,
-                ..
-            }) => {
-                let value = if tilt {
-                    // Right or up turns it one way, left or down the other.
-                    pointer.map(|p| round_angle(((p.x - start.x) - (p.y - start.y)) as f64 * 0.4))
-                } else {
-                    self.pulled_distance(rect, pointer, (anchor, from.normal, start))
-                };
-                if let Some(v) = value {
-                    self.set_section_value(v);
-                }
-            }
-            Some(Pending::Line { start, .. }) => {
-                if let Some(i) = inf {
-                    let offset = i.point - start;
-                    let offset = match (i.kind.is_exact(), self.constraint().0) {
-                        (true, _) => offset,
-                        (false, Constraint::Line { dir, .. }) => {
-                            let dir = dir.normalize();
-                            dir * round(self, offset.dot(dir), i.point, false)
-                        }
-                        (false, _) => offset.map(|c| round(self, c, i.point, false)),
-                    };
-                    self.preview = (offset.length() > 1e-6).then(|| {
-                        Command::DrawLine(DrawLine {
-                            points: vec![start.to_array(), (start + offset).to_array()],
-                        })
-                    });
-                }
-            }
-            Some(Pending::Tape { start, along }) => {
-                self.tape = None;
-                if let Some(i) = inf {
-                    let (from, to) = tape_segment(start, along, i.point);
-                    let d = to - from;
-                    let len = d.length();
-                    if len < 1e-6 {
-                        return;
-                    }
-                    let len = round(self, len, i.point, i.kind.is_exact());
-                    let to = from + d / d.length() * len;
-                    self.tape = Some((from, to));
-                    if self.tape_guides {
-                        self.preview = Some(Command::AddGuide(AddGuide {
-                            point: to.to_array(),
-                            direction: along.map(|d| d.to_array()),
-                        }));
-                    }
-                }
-            }
-            Some(Pending::Move { base }) => {
-                if let Some(i) = inf {
-                    let offset = i.point - base;
-                    let offset = match (i.kind.is_exact(), self.constraint().0) {
-                        (true, _) => offset,
-                        // Along a locked line, round the distance so the point stays on it.
-                        (false, Constraint::Line { dir, .. }) => {
-                            let dir = dir.normalize();
-                            dir * round(self, offset.dot(dir), i.point, false)
-                        }
-                        (false, _) => offset.map(|c| round(self, c, i.point, false)),
-                    };
-                    self.preview = Some(self.move_command(offset));
-                }
-            }
-            Some(Pending::Rotate {
-                center,
-                axis,
-                reference: Some(reference),
-            }) => {
-                if let Some(i) = inf {
-                    let v = i.point - center;
-                    let v = v - axis * v.dot(axis);
-                    if v.length() > 1e-9 {
-                        let angle = signed_angle(reference, v, axis);
-                        let angle = if i.kind.is_exact() {
-                            angle
-                        } else {
-                            round_angle(angle)
-                        };
-                        self.preview = Some(self.rotate_command(center, axis, angle));
-                    }
-                }
-            }
-            Some(Pending::Rotate { .. }) => {}
-            Some(Pending::Scale {
-                center,
-                reference: Some(r),
-            }) => {
-                if let Some(i) = inf {
-                    let axis = self.scale_axis();
-                    let dir = axis.map_or(r - center, Axis::dir).normalize();
-                    let from = (r - center).dot(dir);
-                    let to = (i.point - center).dot(dir);
-                    let to = round(self, to, i.point, i.kind.is_exact());
-                    if from.abs() > 1e-6 {
-                        let f = to / from;
-                        let factors = match axis {
-                            Some(a) => DVec3::ONE + a.dir() * (f - 1.0),
-                            None => DVec3::splat(f),
-                        };
-                        self.preview = Some(self.scale_command(center, factors));
-                    }
-                }
-            }
-            Some(Pending::Scale { .. }) => {}
-            Some(Pending::ScaleFace {
-                face, center, grip, ..
-            }) => {
-                if let Some(i) = inf {
-                    let to = i.point.distance(center);
-                    // At the middle it snaps to a tip.
-                    let to = if to < SNAP_RADIUS * self.mm_per_px(rect, center) {
-                        0.0
-                    } else {
-                        round(self, to, i.point, i.kind.is_exact())
-                    };
-                    self.preview = Some(scale_face_command(face, to / grip));
-                }
-            }
-            Some(Pending::Placed { .. }) => {}
-            None => {}
-        }
-    }
-
-    /// A click with Drop or Lay flat: on a Face of another Body after a
-    /// placement it moves what was placed there; otherwise it places what
-    /// was clicked (the selection, if it holds that Body) onto the ground.
-    fn place_click(&mut self) {
-        let Some((face, body)) = self.hover.and_then(|h| Some((h.face, h.body?))) else {
-            if self.pending.is_some() {
-                self.cancel();
-                self.status = "done".into();
-            } else {
-                self.status = "click a body".into();
-            }
-            return;
-        };
-        let (placed, in_selection) = {
-            let session = self.session();
-            let scene = session.doc.scene();
-            (
-                scene.bodies_in(&self.op_targets).contains(&body),
-                scene.bodies_in(&self.selection).contains(&body),
-            )
-        };
-        if let Some(Pending::Placed { face: turned, .. }) = self.pending {
-            if !placed {
-                return self.place(self.op_targets.clone(), turned, Some(face));
-            }
-            if self.tool == ToolKind::Drop {
-                self.status =
-                    "already placed · click a face of another body to put it there".into();
-                return;
-            }
-            // Lay flat on what was placed: another Face down, from where it was.
-            return self.place(self.op_targets.clone(), Some(face), None);
-        }
-        let targets = if in_selection {
-            self.selection.clone()
-        } else {
-            self.hovered_entity().into_iter().collect()
-        };
-        if targets.is_empty() {
-            return;
-        }
-        let face = (self.tool == ToolKind::LayFlat).then_some(face);
-        self.place(targets, face, None);
-    }
-
-    /// A click at the current inference (`pointer` is the cursor, if any).
-    fn click(&mut self, pointer: Option<Pos2>) {
-        match (self.tool, self.pending) {
-            (ToolKind::Select, _) => {
-                let ids: Vec<EntityId> = self.hovered_entity().into_iter().collect();
-                let m = self.modifiers;
-                if ids.is_empty() && self.open_group.is_some() && !m.command && !m.shift {
-                    // A click outside the open Group closes it.
-                    self.open(None);
-                } else {
-                    self.select(&ids, m);
-                }
-            }
-            (ToolKind::Rectangle | ToolKind::Circle | ToolKind::Sphere, None) => {
-                if let Some(i) = self.inference {
-                    let (first, plane) = self.drawing_start(&i);
-                    if self.tool == ToolKind::Rectangle {
-                        self.pending = Some(Pending::Rectangle { first, plane });
-                        self.status = "second corner, or type width;depth + Enter".into();
-                    } else {
-                        self.pending = Some(Pending::Circle {
-                            center: first,
-                            plane,
-                            sphere: self.tool == ToolKind::Sphere,
-                        });
-                        self.status = "click the radius, or type it + Enter".into();
-                    }
-                }
-            }
-            (ToolKind::Boolean, None) => {
-                if let Some(target) = self.hovered_body() {
-                    self.pending = Some(Pending::Boolean { target });
-                    self.status = format!(
-                        "{}: now click the tool body (B switches the operation)",
-                        op_label(self.boolean_op)
-                    );
-                }
-            }
-            (ToolKind::PushPull, None) => {
-                let mesh_body = self.hover.and_then(|h| h.body).is_some_and(|b| {
-                    self.session()
-                        .doc
-                        .scene()
-                        .body(b)
-                        .is_some_and(|b| b.kind == BodyKind::Mesh)
-                });
-                if mesh_body {
-                    self.status = "a Mesh Body cannot be push/pulled · right click it in the outliner → Convert to Editable Body".into();
-                } else if let (Some(h), Some(p)) = (self.hover, pointer) {
-                    let normal = self.face_normal(h.face).unwrap_or(h.normal);
-                    self.pending = Some(Pending::PushPull {
-                        face: h.face,
-                        anchor: h.point,
-                        normal,
-                        start: p,
-                    });
-                    self.status = "move the mouse, click, or type a distance + Enter".into();
-                }
-            }
-            (ToolKind::Line, None) => {
-                if let Some(i) = self.inference {
-                    self.pending = Some(Pending::Line {
-                        start: i.point,
-                        first: i.point,
-                    });
-                    self.status = "click the next point, or type a length or x;y;z + Enter · arrows lock an axis".into();
-                }
-            }
-            (ToolKind::Tape, None) => {
-                if let Some(i) = self.inference {
-                    let along = i.direction.filter(|_| {
-                        self.tape_guides
-                            && matches!(i.kind, InferenceKind::OnEdge | InferenceKind::OnGuide)
-                    });
-                    self.pending = Some(Pending::Tape {
-                        start: i.point,
-                        along,
-                    });
-                    self.status = match along {
-                        Some(_) => "pull the guide to its place, click or type the distance + Enter".into(),
-                        None if self.tape_guides => "click the second point, or type a length or x;y;z + Enter · arrows lock an axis".into(),
-                        None => "click the second point".into(),
-                    };
-                }
-            }
-            (_, Some(Pending::Tape { start, along })) => {
-                // `tape` is already the snapped and rounded segment.
-                if let Some((_, to)) = self.tape {
-                    self.tape_to(start, along, to);
-                }
-            }
-            (_, Some(Pending::Line { start, .. })) => {
-                let end = match &self.preview {
-                    Some(Command::DrawLine(l)) => Some(DVec3::from_array(l.points[1])),
-                    _ => self.inference.map(|i| i.point),
-                };
-                if let Some(end) = end.filter(|e| e.distance(start) > 1e-6) {
-                    self.line_to(end);
-                }
-            }
-            (ToolKind::Drop | ToolKind::LayFlat, None | Some(Pending::Placed { .. })) => {
-                self.place_click();
-            }
-            (ToolKind::Section, None) if self.section_mode == SectionMode::Pins => self.pin_click(),
-            (ToolKind::Section, None) => {
-                if let (Some(from), Some(p)) = (self.section, pointer) {
-                    // Far away, near its horizon, the plane would fly off.
-                    let anchor = self
-                        .ray_at(self.viewport_rect, p)
-                        .hit_plane(from.point, from.normal)
-                        .filter(|a| a.distance(from.point) < self.camera.distance)
-                        .unwrap_or(from.point);
-                    self.pending = Some(Pending::Section {
-                        from,
-                        anchor,
-                        start: p,
-                        tilt: self.section_mode == SectionMode::Tilt,
-                        value: 0.0,
-                    });
-                    self.status = if self.section_mode == SectionMode::Tilt {
-                        "move the mouse and click, or type degrees + Enter · arrows pick the axis"
-                            .into()
-                    } else {
-                        "move the mouse and click, or type a distance + Enter".into()
-                    };
-                }
-            }
-            (_, Some(Pending::Section { .. })) => self.drop_section(),
-            (ToolKind::Move, None) => {
-                let targets = self.targets();
-                if let (false, Some(i)) = (targets.is_empty(), self.inference) {
-                    self.op_targets = targets;
-                    self.pending = Some(Pending::Move { base: i.point });
-                    self.status = "click the destination, or type a distance or x;y;z + Enter · arrows lock an axis · Ctrl toggles copy".into();
-                }
-            }
-            (ToolKind::Rotate, None) => {
-                let targets = self.targets();
-                if let (false, Some(i)) = (targets.is_empty(), self.inference) {
-                    let (center, _) = self.drawing_start(&i);
-                    self.op_targets = targets;
-                    self.pending = Some(Pending::Rotate {
-                        center,
-                        axis: self.rotate_axis(&i).normalize(),
-                        reference: None,
-                    });
-                    self.status = "click where the angle starts, or type degrees + Enter".into();
-                }
-            }
-            (ToolKind::Scale, None) if self.scale_faces => {
-                let grabbed = self.hover.and_then(|h| {
-                    let middle = face_middle(self.session().doc.scene(), h.face)?;
-                    Some((h, self.face_normal(h.face)?, middle))
-                });
-                if let Some((h, normal, (center, size))) = grabbed {
-                    let gripped = h.point.distance(center);
-                    // Near the middle a small move would scale far too much.
-                    let grip = if gripped > size / 4.0 {
-                        gripped
-                    } else {
-                        size / 2.0
-                    };
-                    self.pending = Some(Pending::ScaleFace {
-                        face: h.face,
-                        center,
-                        normal,
-                        grip,
-                    });
-                    self.status = "move towards the middle or away and click, or type a factor or a size like 8mm + Enter · 0 makes a tip".into();
-                }
-            }
-            (ToolKind::Scale, None) => {
-                let targets = self.targets();
-                if let (false, Some(i)) = (targets.is_empty(), self.inference) {
-                    self.op_targets = targets;
-                    self.pending = Some(Pending::Scale {
-                        center: i.point,
-                        reference: None,
-                    });
-                    self.status = "click the point to drag (e.g. a corner), or type a factor, a size like 25mm, or x;y;z + Enter".into();
-                }
-            }
-            (
-                _,
-                Some(Pending::Scale {
-                    center,
-                    reference: None,
-                }),
-            ) => {
-                if let Some(i) = self.inference
-                    && i.point.distance(center) > 1e-6
-                {
-                    self.pending = Some(Pending::Scale {
-                        center,
-                        reference: Some(i.point),
-                    });
-                    self.status = "click where it goes, or type a factor or a size like 25mm + Enter · arrows scale along one axis · Ctrl toggles copy".into();
-                }
-            }
-            (
-                _,
-                Some(Pending::Rotate {
-                    center,
-                    axis,
-                    reference: None,
-                }),
-            ) => {
-                let v = self.inference.map(|i| i.point - center);
-                if let Some(r) = v.and_then(|v| (v - axis * v.dot(axis)).try_normalize()) {
-                    self.pending = Some(Pending::Rotate {
-                        center,
-                        axis,
-                        reference: Some(r),
-                    });
-                    self.status =
-                        "click where the angle ends, or type degrees + Enter · Ctrl toggles copy"
-                            .into();
-                }
-            }
-            (_, Some(_)) => {
-                if let Some(cmd) = self.preview.take() {
-                    self.cancel();
-                    self.execute(cmd);
-                }
-            }
-        }
-    }
-
-    /// Where a drawing starts: the inferred point, on the plane of the Face
-    /// it lies on, else on a horizontal plane through it.
-    fn drawing_start(&self, i: &Inference) -> (DVec3, DrawPlane) {
-        let normal = i
-            .face
-            .or(self.hover)
-            .map(|h| (h, self.face_normal(h.face).unwrap_or(h.normal)))
-            .filter(|(h, n)| n.dot(i.point - h.point).abs() < 1e-6)
-            .map_or(DVec3::Z, |(_, n)| n);
-        let plane = DrawPlane::new(normal);
-        let point = if i.kind.is_exact() {
-            i.point
-        } else {
-            plane.snap(i.point)
-        };
-        (point, plane)
     }
 
     /// Deletes the selection as one undo step.
@@ -2768,19 +1577,8 @@ impl CadgetApp {
         }
     }
 
-    fn face_normal(&self, face: EntityId) -> Option<DVec3> {
-        let session = self.session();
-        let scene = session.doc.scene();
-        if let Some(s) = scene.sketch.iter().find(|s| s.id == face) {
-            return Some(s.normal);
-        }
-        let body = scene.body_of_face(face)?;
-        let f = &body.mesh.faces[body.mesh.face_index(face)?];
-        Some(body.mesh.face_normal(f))
-    }
-
     fn paint(&mut self, ui: &mut egui::Ui, rect: Rect) {
-        let (shown_scene, placed) = match &self.preview {
+        let (shown_scene, placed) = match &self.tools.preview {
             Some(cmd) => {
                 let session = lock_session(&self.session);
                 let cached = self
@@ -2795,24 +1593,24 @@ impl CadgetApp {
             None => (self.session().doc.scene().clone(), None),
         };
         let mut highlight = Highlight {
-            hovered: match self.tool {
+            hovered: match self.tools.tool {
                 ToolKind::PushPull => self.hover.map(|h| h.face),
-                ToolKind::Scale if self.scale_faces => self.hover.map(|h| h.face),
+                ToolKind::Scale if self.tools.scale_faces => self.hover.map(|h| h.face),
                 ToolKind::LayFlat => self.hover.filter(|h| h.body.is_some()).map(|h| h.face),
-                ToolKind::Drop if self.pending.is_some() => {
+                ToolKind::Drop if self.tools.pending.is_some() => {
                     self.hover.filter(|h| h.body.is_some()).map(|h| h.face)
                 }
                 _ => None,
             },
-            selected: match self.pending {
+            selected: match self.tools.pending {
                 Some(Pending::PushPull { face, .. } | Pending::ScaleFace { face, .. }) => {
                     Some(face)
                 }
                 Some(Pending::Placed { face, .. }) => face,
                 _ => None,
             },
-            hovered_entities: match (self.tool, &self.preview, self.pending) {
-                (ToolKind::Scale, ..) if self.scale_faces => Vec::new(),
+            hovered_entities: match (self.tools.tool, &self.tools.preview, self.tools.pending) {
+                (ToolKind::Scale, ..) if self.tools.scale_faces => Vec::new(),
                 (ToolKind::Boolean, None, _) => self.hovered_body().into_iter().collect(),
                 (
                     ToolKind::Select
@@ -2822,19 +1620,19 @@ impl CadgetApp {
                     | ToolKind::Drop,
                     _,
                     None,
-                ) if self.selection.is_empty() || self.tool == ToolKind::Select => {
+                ) if self.selection.is_empty() || self.tools.tool == ToolKind::Select => {
                     self.hovered_entity().into_iter().collect()
                 }
                 _ => Vec::new(),
             },
-            selected_entities: match self.pending {
-                Some(Pending::Boolean { target }) if self.preview.is_none() => vec![target],
+            selected_entities: match self.tools.pending {
+                Some(Pending::Boolean { target }) if self.tools.preview.is_none() => vec![target],
                 Some(
                     Pending::Move { .. }
                     | Pending::Rotate { .. }
                     | Pending::Scale { .. }
                     | Pending::Placed { .. },
-                ) => self.op_targets.clone(),
+                ) => self.tools.targets.clone(),
                 _ => self.selection.clone(),
             },
         };
@@ -2882,9 +1680,11 @@ impl CadgetApp {
             &palette,
         );
         // The Section tool shows its plane as a frame around the model.
-        if let (ToolKind::Section, Some(s), Some((lo, hi))) =
-            (self.tool, self.section, Self::visible_bounds(&shown_scene))
-        {
+        if let (ToolKind::Section, Some(s), Some((lo, hi))) = (
+            self.tools.tool,
+            self.tools.section,
+            Self::visible_bounds(&shown_scene),
+        ) {
             let [r, g, b, _] = palette.select;
             geometry.add_loop(&section_frame(&s, lo, hi), [r, g, b, 1.0]);
         }
@@ -2909,7 +1709,7 @@ impl CadgetApp {
         ];
         vp.renderer.set_palette(palette);
         vp.renderer.set_transparent(self.transparent);
-        vp.renderer.set_section(self.section);
+        vp.renderer.set_section(self.tools.section);
         vp.renderer.set_scene(&shown_scene, &draws, &geometry);
         let recreated = vp.renderer.render(&self.camera, size);
         if recreated || vp.texture.is_none() {
@@ -2966,49 +1766,9 @@ impl CadgetApp {
 
         // Live dimension next to the cursor
         let colors = theme::Colors::of(ui.ctx().theme());
-        if let (Some((from, to)), Some(p)) = (self.tape, ui.input(|i| i.pointer.hover_pos())) {
-            value_chip(
-                ui,
-                &colors,
-                p + Vec2::new(14.0, 14.0),
-                fmt_mm(from.distance(to)),
-            );
-        } else if let (Some(Pending::Section { tilt, value, .. }), Some(p)) =
-            (self.pending, ui.input(|i| i.pointer.hover_pos()))
-        {
-            let label = if tilt {
-                format!("{value:.1}°")
-            } else {
-                fmt_mm(value)
-            };
+        let cursor = ui.input(|i| i.pointer.hover_pos());
+        if let (Some(label), Some(p)) = (self.tools.label(), cursor) {
             value_chip(ui, &colors, p + Vec2::new(14.0, 14.0), label);
-        } else if let (Some(cmd), Some(p)) = (&self.preview, ui.input(|i| i.pointer.hover_pos())) {
-            let label = match cmd {
-                Command::DrawRectangle(r) => {
-                    format!("{} × {}", fmt_mm(r.width.abs()), fmt_mm(r.depth.abs()))
-                }
-                Command::DrawCircle(c) => format!("r {}", fmt_mm(c.radius)),
-                Command::DrawSphere(c) => format!("r {}", fmt_mm(c.radius)),
-                Command::PushPull(pp) => fmt_mm(pp.distance),
-                Command::Move(m) => {
-                    let d = fmt_mm(DVec3::from_array(m.offset).length());
-                    if m.copy { format!("{d} (copy)") } else { d }
-                }
-                Command::Rotate(r) => {
-                    let a = format!("{:.1}°", r.angle);
-                    if r.copy { format!("{a} (copy)") } else { a }
-                }
-                Command::Scale(sc) => {
-                    let f = fmt_factors(sc.factors);
-                    if sc.copy { format!("{f} (copy)") } else { f }
-                }
-                Command::ScaleFace(s) => fmt_factors([s.factor; 3]),
-                Command::Boolean(b) => op_label(b.op).to_string(),
-                _ => String::new(),
-            };
-            if !label.is_empty() {
-                value_chip(ui, &colors, p + Vec2::new(14.0, 14.0), label);
-            }
         }
         // Input repaints at once; this only picks up changes from elsewhere
         // (agents over MCP, the chat) without drawing every frame.
@@ -3022,7 +1782,7 @@ impl CadgetApp {
     /// 0° direction once set, and a line to the cursor.
     fn paint_protractor(&self, ui: &egui::Ui, rect: Rect) {
         use egui::{Shape, Stroke};
-        let (center, axis, reference) = match (self.pending, self.inference) {
+        let (center, axis, reference) = match (self.tools.pending, self.inference) {
             (
                 Some(Pending::Rotate {
                     center,
@@ -3032,8 +1792,9 @@ impl CadgetApp {
                 }),
                 _,
             ) => (center, axis, reference),
-            (None, Some(i)) if self.tool == ToolKind::Rotate => {
-                (self.drawing_start(&i).0, self.rotate_axis(&i), None)
+            (None, Some(i)) if self.tools.tool == ToolKind::Rotate => {
+                let (center, plane) = self.cursor(rect, None).drawing_start(&i);
+                (center, self.tools.rotate_axis(plane.normal), None)
             }
             _ => return,
         };
@@ -3081,7 +1842,11 @@ impl CadgetApp {
     /// one does not fit, and what a click would do.
     fn paint_pins(&self, ui: &egui::Ui, rect: Rect) {
         use egui::{Shape, Stroke};
-        let Some(s) = self.section.filter(|_| self.tool == ToolKind::Section) else {
+        let Some(s) = self
+            .tools
+            .section
+            .filter(|_| self.tools.tool == ToolKind::Section)
+        else {
             return;
         };
         let colors = theme::Colors::of(ui.ctx().theme());
@@ -3107,7 +1872,7 @@ impl CadgetApp {
                 ));
             }
         };
-        let pins = self.pins();
+        let pins = self.tools.pins();
         for (i, p) in pins.iter().enumerate() {
             let mut others = pins.clone();
             others.remove(i);
@@ -3126,7 +1891,9 @@ impl CadgetApp {
     /// Tape measure: a line from where it starts to where it measures.
     fn paint_tape(&self, ui: &egui::Ui, rect: Rect) {
         use egui::Stroke;
-        let Some((from, to)) = self.tape else { return };
+        let Some((from, to)) = self.tools.tape else {
+            return;
+        };
         let to_screen = self.projector(rect);
         let pos = |p: DVec3| to_screen(p).map(|s| Pos2::new(s.x as f32, s.y as f32));
         if let (Some(a), Some(b)) = (pos(from), pos(to)) {
@@ -3142,7 +1909,7 @@ impl CadgetApp {
         use egui::{Color32, Stroke};
         let Some(Pending::Scale {
             center, reference, ..
-        }) = self.pending
+        }) = self.tools.pending
         else {
             return;
         };
@@ -3177,7 +1944,7 @@ impl CadgetApp {
                 ));
             }
         };
-        let (_, start) = self.constraint();
+        let (_, start) = self.tools.constraint();
         match i.kind {
             InferenceKind::OnAxis { axis, from_start } => {
                 let origin = start.filter(|_| from_start).unwrap_or(DVec3::ZERO);
@@ -3271,25 +2038,6 @@ fn value_chip(ui: &egui::Ui, colors: &theme::Colors, at: Pos2, text: String) {
     painter.galley(at, galley, colors.on_accent);
 }
 
-/// "×1.50" for uniform factors, else "×(2.00, 1.00, 1.00)".
-/// The world axis `dir` is closest to; `None` for a zero vector.
-fn nearest_axis(dir: DVec3) -> Option<Axis> {
-    let a = dir.abs();
-    (a.max_element() > 1e-9).then(|| match a.max_position() {
-        0 => Axis::X,
-        1 => Axis::Y,
-        _ => Axis::Z,
-    })
-}
-
-fn fmt_factors(f: [f64; 3]) -> String {
-    if f[0] == f[1] && f[1] == f[2] {
-        format!("×{:.2}", f[0])
-    } else {
-        format!("×({:.2}, {:.2}, {:.2})", f[0], f[1], f[2])
-    }
-}
-
 fn axis_color(axis: Axis) -> egui::Color32 {
     match axis {
         Axis::X => egui::Color32::from_rgb(220, 30, 30),
@@ -3320,17 +2068,6 @@ fn is_modifier(key: Key) -> bool {
             | Key::SuperLeft
             | Key::SuperRight
     )
-}
-
-/// `normal` turned by `degrees` about the `locked` axis, else about the red
-/// one. An axis along `normal` would turn nothing; then another one is used.
-fn tilted(normal: DVec3, locked: Option<Axis>, degrees: f64) -> DVec3 {
-    let axis = [locked.unwrap_or(Axis::X), Axis::X, Axis::Y]
-        .into_iter()
-        .map(Axis::dir)
-        .find(|a| a.dot(normal).abs() < 0.999)
-        .expect("X and Y are not parallel");
-    glam::DQuat::from_axis_angle(axis, degrees.to_radians()) * normal
 }
 
 /// A rectangle on the section plane, a little larger than the box `lo`–`hi`.
@@ -3375,64 +2112,9 @@ fn add_box(geometry: &mut SceneGeometry, lo: DVec3, hi: DVec3, margin: f64) {
     }
 }
 
-fn rectangle(first: DVec3, plane: DrawPlane, width: f64, depth: f64) -> Command {
-    Command::DrawRectangle(DrawRectangle {
-        corner: first.to_array(),
-        width,
-        depth,
-        normal: Some(plane.normal.to_array()),
-        x_axis: Some(plane.u.to_array()),
-    })
-}
-
-/// A circle on `plane`, or a sphere around `center` with `sphere`.
-fn circle_or_sphere(center: DVec3, plane: DrawPlane, radius: f64, sphere: bool) -> Command {
-    if sphere {
-        Command::DrawSphere(DrawSphere {
-            center: center.to_array(),
-            radius,
-            segments: None,
-        })
-    } else {
-        circle(center, plane, radius)
-    }
-}
-
-fn circle(center: DVec3, plane: DrawPlane, radius: f64) -> Command {
-    Command::DrawCircle(DrawCircle {
-        center: center.to_array(),
-        radius,
-        normal: Some(plane.normal.to_array()),
-        segments: None,
-    })
-}
-
-fn op_label(op: BooleanOp) -> &'static str {
-    match op {
-        BooleanOp::Union => "Union",
-        BooleanOp::Subtract => "Subtract",
-        BooleanOp::Intersect => "Intersect",
-    }
-}
-
-fn next_op(op: BooleanOp) -> BooleanOp {
-    match op {
-        BooleanOp::Union => BooleanOp::Subtract,
-        BooleanOp::Subtract => BooleanOp::Intersect,
-        BooleanOp::Intersect => BooleanOp::Union,
-    }
-}
-
-fn scale_face_command(face: EntityId, factor: f64) -> Command {
-    Command::ScaleFace(ScaleFace {
-        face,
-        factor,
-        center: None,
-    })
-}
-
-fn aspect(rect: Rect) -> f64 {
-    (rect.width() / rect.height().max(1.0)) as f64
+/// A position on screen as the tools take it.
+fn on_screen(p: Pos2) -> DVec2 {
+    DVec2::new(p.x as f64, p.y as f64)
 }
 
 impl eframe::App for CadgetApp {
@@ -3488,6 +2170,7 @@ mod tests {
             include_str!("dialog.rs"),
             include_str!("import.rs"),
             include_str!("outliner.rs"),
+            include_str!("tools.rs"),
         ];
         let ctx = egui::Context::default();
         ctx.set_fonts(theme::fonts());
@@ -3508,16 +2191,6 @@ mod tests {
                 .collect()
         });
         assert!(missing.is_empty(), "{missing:?}");
-    }
-
-    #[test]
-    fn tilting_turns_about_the_locked_axis_or_one_that_does_something() {
-        let near = |a: DVec3, b: DVec3| a.abs_diff_eq(b, 1e-12);
-        assert!(near(tilted(DVec3::Z, None, 90.0), DVec3::NEG_Y));
-        assert!(near(tilted(DVec3::Z, Some(Axis::Y), 90.0), DVec3::X));
-        // About the normal itself nothing would turn.
-        assert!(near(tilted(DVec3::Z, Some(Axis::Z), 90.0), DVec3::NEG_Y));
-        assert!(near(tilted(DVec3::X, None, 90.0), DVec3::NEG_Z));
     }
 
     #[test]

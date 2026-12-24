@@ -1,0 +1,1690 @@
+//! What the tools do, without a window: a [`Cursor`] and clicks, keys or typed
+//! values go in; a preview, a [`Step`] for the app and what to tell the user
+//! come out. Nothing here changes the scene (ADR 0003).
+
+use cadget_core::boolean::BooleanOp;
+use cadget_core::command::{
+    AddGuide, Boolean, DrawCircle, DrawLine, DrawRectangle, DrawSphere, Move, PushPull, Rotate,
+    Scale, ScaleFace,
+};
+use cadget_core::draw::drawing_axes;
+use cadget_core::inference::{Axis, Constraint, Inference, InferenceKind};
+use cadget_core::measure::{Along, ScaleValue, face_middle, scale_factors, tape_segment};
+use cadget_core::section::Section;
+use cadget_core::{BodyKind, Command, DVec3, EntityId, Hit, Ray, Scene};
+use cadget_render::Camera;
+use glam::DVec2;
+
+use crate::input::{Typed, fmt_mm, parse_typed, round_angle, round_to_zoom, signed_angle};
+
+/// Capture radius of Inference in screen points.
+pub const SNAP_RADIUS: f64 = 10.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ToolKind {
+    Select,
+    Line,
+    Rectangle,
+    Circle,
+    Sphere,
+    PushPull,
+    Move,
+    Rotate,
+    Scale,
+    Tape,
+    Boolean,
+    Drop,
+    LayFlat,
+    Section,
+}
+
+/// What the mouse does with the Section tool.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SectionMode {
+    Move,
+    Tilt,
+    /// Set the pins that will join the parts of a cut.
+    Pins,
+}
+
+/// The plane a shape is drawn on: the clicked Face's plane, or the ground.
+#[derive(Clone, Copy, Debug)]
+pub struct DrawPlane {
+    pub normal: DVec3,
+    pub u: DVec3,
+    pub v: DVec3,
+}
+
+impl DrawPlane {
+    pub fn new(normal: DVec3) -> Self {
+        let (u, v) = drawing_axes(normal, None).expect("face normals are non-zero");
+        DrawPlane { normal, u, v }
+    }
+
+    /// Rounds `p` to the 0.01 mm grid within the plane.
+    pub fn snap(&self, p: DVec3) -> DVec3 {
+        let r = p.map(|x| round_to_zoom(x, 0.0));
+        r - self.normal * self.normal.dot(r - p)
+    }
+}
+
+/// An operation in progress (after the first click).
+#[derive(Clone, Copy, Debug)]
+pub enum Pending {
+    Rectangle {
+        first: DVec3,
+        plane: DrawPlane,
+    },
+    Circle {
+        center: DVec3,
+        plane: DrawPlane,
+        /// A sphere of the circle's radius around `center` instead.
+        sphere: bool,
+    },
+    Boolean {
+        target: EntityId,
+    },
+    PushPull {
+        face: EntityId,
+        anchor: DVec3,
+        normal: DVec3,
+        /// Where on screen it was gripped.
+        start: DVec2,
+    },
+    Line {
+        /// Where the next Edge starts: the end of the previous one.
+        start: DVec3,
+        /// Where the chain began; clicking it again ends the chain.
+        first: DVec3,
+    },
+    /// Drop or Lay flat has just placed [`Tools::targets`] (turning
+    /// `face` down, for Lay flat) onto the ground or `onto`. A click on a
+    /// Face of another Body places them there instead: if the document is
+    /// still at `revision`, that undoes this placement first, so the new one
+    /// starts from where they were and both stay one undo step.
+    Placed {
+        face: Option<EntityId>,
+        onto: Option<EntityId>,
+        /// `None` when they already lay there and nothing changed.
+        revision: Option<u64>,
+    },
+    /// Move, Rotate and Scale work on [`Tools::targets`].
+    Move {
+        /// The point picked up; it follows the cursor.
+        base: DVec3,
+    },
+    Rotate {
+        center: DVec3,
+        axis: DVec3,
+        /// Unit direction of 0°, set by the second click.
+        reference: Option<DVec3>,
+    },
+    Scale {
+        /// The point that stays in place.
+        center: DVec3,
+        /// The point that is dragged, set by the second click.
+        reference: Option<DVec3>,
+    },
+    /// Scale, set to Face.
+    ScaleFace {
+        face: EntityId,
+        /// The middle of the Face.
+        center: DVec3,
+        normal: DVec3,
+        /// Distance from `center` that is factor 1: where the Face was gripped.
+        grip: f64,
+    },
+    Tape {
+        /// Where the tape starts.
+        start: DVec3,
+        /// Direction of the Edge or guide line the tape started on: the tape
+        /// then pulls a parallel guide line.
+        along: Option<DVec3>,
+    },
+    /// The section plane follows the mouse; [`Tools::section`] is where it is now.
+    Section {
+        /// Where it was; cancelling puts it back.
+        from: Section,
+        /// The point on it that was gripped.
+        anchor: DVec3,
+        /// Where on screen it was gripped.
+        start: DVec2,
+        /// Turn it about an axis through `anchor` instead of moving it.
+        tilt: bool,
+        /// How far it has moved (mm) or turned (degrees).
+        value: f64,
+    },
+}
+
+/// The tool in use, its options and the operation in progress.
+#[derive(Clone, Debug)]
+pub struct Tools {
+    pub tool: ToolKind,
+    pub pending: Option<Pending>,
+    /// The Command the pending operation would execute right now.
+    pub preview: Option<Command>,
+    /// What the pending tape measures now: from and to.
+    pub tape: Option<(DVec3, DVec3)>,
+    /// What is typed into the measurement box.
+    pub measurement: String,
+    /// What the pending Move, Rotate or Scale works on.
+    pub targets: Vec<EntityId>,
+    /// Axis locked with the arrow keys for the pending operation.
+    pub axis_lock: Option<Axis>,
+    /// Direction locked by holding Shift.
+    pub shift_lock: Option<DVec3>,
+    pub boolean_op: BooleanOp,
+    /// Scale tool: scale one Face of a Body instead of whole things (S again toggles).
+    pub scale_faces: bool,
+    /// Move, Rotate and Scale: make a copy (toggled with Ctrl).
+    pub copy: bool,
+    /// Tape measure: make guides, not only measure (toggled with Ctrl).
+    pub tape_guides: bool,
+    /// Drop and Lay flat: place against the plane's normal (toggled with Ctrl).
+    pub place_back: bool,
+    /// The section view, while it is on.
+    pub section: Option<Section>,
+    /// Section tool: what the mouse does (Ctrl toggles move and tilt).
+    pub section_mode: SectionMode,
+    /// Pins for the next cut. The plane may have moved since they were set:
+    /// they go where they meet it ([`Self::pins`]).
+    pub section_pins: Vec<DVec3>,
+}
+
+impl Default for Tools {
+    fn default() -> Self {
+        Tools {
+            tool: ToolKind::Rectangle,
+            pending: None,
+            preview: None,
+            tape: None,
+            measurement: String::new(),
+            targets: Vec::new(),
+            axis_lock: None,
+            shift_lock: None,
+            boolean_op: BooleanOp::Subtract,
+            scale_faces: false,
+            copy: false,
+            tape_guides: true,
+            place_back: false,
+            section: None,
+            section_mode: SectionMode::Move,
+            section_pins: Vec::new(),
+        }
+    }
+}
+
+/// What the app does after a click, a key or typed values.
+#[derive(Clone, Debug, PartialEq)]
+#[must_use]
+pub enum Step {
+    /// Nothing.
+    Wait,
+    /// Tell the user this.
+    Say(String),
+    /// Execute this; the operation is over.
+    Run(Command),
+    /// Execute this Edge of a chain and report to [`Tools::line_drawn`].
+    Line { edge: Command, end: DVec3 },
+    /// Execute this, then tell the user `done`.
+    Guide { guide: Command, done: String },
+    /// Place `ids` on the ground or `onto` the plane of a Face, turning
+    /// `face` down first; see [`Pending::Placed`].
+    Place {
+        ids: Vec<EntityId>,
+        face: Option<EntityId>,
+        onto: Option<EntityId>,
+    },
+    /// Select what is under the cursor.
+    Select,
+    /// Set or take away the pin under the cursor.
+    Pin,
+}
+
+fn say(text: &str) -> Step {
+    Step::Say(text.into())
+}
+
+/// Where the camera stands and the part of the screen it fills.
+#[derive(Clone, Debug)]
+pub struct View {
+    pub camera: Camera,
+    pub min: DVec2,
+    pub size: DVec2,
+}
+
+impl View {
+    pub fn aspect(&self) -> f64 {
+        self.size.x / self.size.y.max(1.0)
+    }
+
+    /// The ray through a screen position.
+    pub fn ray(&self, pos: DVec2) -> Ray {
+        let at = (pos - self.min) / self.size * 2.0;
+        let ndc = DVec2::new(at.x - 1.0, 1.0 - at.y);
+        self.camera.ray(ndc, self.aspect())
+    }
+
+    pub fn to_screen(&self, p: DVec3) -> DVec2 {
+        let ndc = self.camera.project(p, self.aspect());
+        self.min + DVec2::new(ndc.x + 1.0, 1.0 - ndc.y) / 2.0 * self.size
+    }
+
+    /// Size of one screen pixel in mm at `p`.
+    pub fn mm_per_px(&self, p: DVec3) -> f64 {
+        let (u, _) = (self.camera.eye() - self.camera.target)
+            .normalize()
+            .any_orthonormal_pair();
+        1.0 / self.to_screen(p).distance(self.to_screen(p + u)).max(1e-9)
+    }
+}
+
+/// What the cursor is at.
+#[derive(Clone, Debug)]
+pub struct Cursor {
+    pub view: View,
+    pub scene: Scene,
+    /// Where it is on screen; `None` for a point a key names.
+    pub pointer: Option<DVec2>,
+    /// Where it snaps to.
+    pub inference: Option<Inference>,
+    /// The Face under it.
+    pub hover: Option<Hit>,
+    /// The Body under it.
+    pub body: Option<EntityId>,
+    /// What a click there selects.
+    pub entity: Option<EntityId>,
+    pub selection: Vec<EntityId>,
+}
+
+impl Cursor {
+    /// What Move, Rotate and Scale work on: the selection, else what is under the cursor.
+    fn targets(&self) -> Vec<EntityId> {
+        if self.selection.is_empty() {
+            self.entity.into_iter().collect()
+        } else {
+            self.selection.clone()
+        }
+    }
+
+    /// Where a drawing starts: the inferred point, on the plane of the Face
+    /// it lies on, else on a horizontal plane through it.
+    pub fn drawing_start(&self, i: &Inference) -> (DVec3, DrawPlane) {
+        let normal = i
+            .face
+            .or(self.hover)
+            .map(|h| (h, face_normal(&self.scene, h.face).unwrap_or(h.normal)))
+            .filter(|(h, n)| n.dot(i.point - h.point).abs() < 1e-6)
+            .map_or(DVec3::Z, |(_, n)| n);
+        let plane = DrawPlane::new(normal);
+        let point = if i.kind.is_exact() {
+            i.point
+        } else {
+            plane.snap(i.point)
+        };
+        (point, plane)
+    }
+
+    /// How far the mouse, pressed at `start`, has pulled `anchor` along
+    /// `normal`: to an exact inference, else rounded to the zoom. The
+    /// inference then lies where the anchor is pulled to.
+    fn pulled_distance(&mut self, (anchor, normal, start): (DVec3, DVec3, DVec2)) -> Option<f64> {
+        match (&mut self.inference, self.pointer) {
+            (Some(i), _) if i.kind.is_exact() => Some((i.point - anchor).dot(normal)),
+            // Free movement follows the mouse along the normal on screen,
+            // which stays stable when the normal points at the viewer.
+            (inference, Some(p)) => {
+                // Screen pixels per mm along the normal.
+                let dir = self.view.to_screen(anchor + normal) - self.view.to_screen(anchor);
+                let delta = p - start;
+                let mm_per_px = self.view.mm_per_px(anchor);
+                let distance = if dir.length() > 0.05 {
+                    delta.dot(dir) / dir.length_squared()
+                } else {
+                    -delta.y * mm_per_px
+                };
+                let d = round_to_zoom(distance, mm_per_px);
+                if let Some(i) = inference {
+                    i.point = anchor + normal * d;
+                }
+                Some(d)
+            }
+            _ => None,
+        }
+    }
+}
+
+impl Tools {
+    pub fn cancel(&mut self) {
+        if let Some(Pending::Section { from, .. }) = self.pending {
+            self.section = Some(from);
+        }
+        self.pending = None;
+        self.preview = None;
+        self.tape = None;
+        self.measurement.clear();
+        self.axis_lock = None;
+        self.shift_lock = None;
+    }
+
+    /// Takes up `tool`; returns how it works.
+    pub fn set_tool(&mut self, tool: ToolKind) -> String {
+        self.cancel();
+        self.tool = tool;
+        self.copy = false;
+        self.hint()
+    }
+
+    /// How the tool works.
+    fn hint(&self) -> String {
+        match self.tool {
+            ToolKind::Select => "Select: click a body (Ctrl adds, Shift toggles), drag a window → or a crossing ←, Ctrl+A all".into(),
+            ToolKind::Line => {
+                "Line: click the start point, then each next point · a closed loop becomes a face, a line across a face splits it".into()
+            }
+            ToolKind::Rectangle => {
+                "Rectangle: click the first corner on a face or the ground, then type width;depth or click".into()
+            }
+            ToolKind::Circle => {
+                "Circle: click the center on a face or the ground, then type the radius or click".into()
+            }
+            ToolKind::Sphere => {
+                "Sphere: click the center, then type the radius or click · G then drops it onto the ground".into()
+            }
+            ToolKind::Boolean => format!(
+                "Boolean ({}): click the target body, then the tool body · B again switches the operation",
+                op_label(self.boolean_op)
+            ),
+            ToolKind::PushPull => {
+                "Push/Pull: click a face, move the mouse, click or type a distance + Enter".into()
+            }
+            ToolKind::Move => {
+                "Move: click a point on a body or sketch face to pick it up · Ctrl toggles copy".into()
+            }
+            ToolKind::Scale if self.scale_faces => {
+                "Scale a face: click it, then move the mouse or type a factor or a size like 8mm · 0 makes a tip · S again: scale whole bodies".into()
+            }
+            ToolKind::Scale => {
+                "Scale: click the point that stays in place, then the point to drag · arrows scale along one axis · Ctrl toggles copy · S again: scale one face".into()
+            }
+            ToolKind::Rotate => {
+                "Rotate: click the center on a body or sketch face (arrows pick the axis, else the face's) · Ctrl toggles copy".into()
+            }
+            ToolKind::Tape => self.tape_hint(),
+            ToolKind::Section => self.section_hint(),
+            ToolKind::Drop => {
+                "Drop: click a body to put it straight onto the ground, then a face of another body to put it on that face's plane instead · Ctrl: other side".into()
+            }
+            ToolKind::LayFlat => {
+                "Lay flat: click the face of a body (or of the selection) that should lie on the ground, then optionally a face of another body · Ctrl: other side".into()
+            }
+        }
+    }
+
+    fn tape_hint(&self) -> String {
+        if self.tape_guides {
+            "Tape: click an edge or guide and pull a parallel guide, or click a point and measure to a new guide point · Ctrl: measure only".into()
+        } else {
+            "Tape (measure only): click two points · Ctrl: make guides".into()
+        }
+    }
+
+    pub fn section_hint(&self) -> String {
+        match self.section_mode {
+            SectionMode::Move => "Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Ctrl: tilt · X: off".into(),
+            SectionMode::Tilt => "Section: click and move the mouse to tilt the plane, or type degrees + Enter · arrows pick the axis · Ctrl: move · X: off".into(),
+            SectionMode::Pins => "Pins: click cut material to set a pin, click a pin to take it away · Cut makes the holes and the pins · Ctrl: move the plane".into(),
+        }
+    }
+
+    /// What the mouse does with the section plane from now on.
+    pub fn set_section_mode(&mut self, mode: SectionMode) -> Step {
+        self.cancel();
+        self.section_mode = mode;
+        Step::Say(self.section_hint())
+    }
+
+    /// The pins set for the next cut, on the plane as it is now.
+    pub fn pins(&self) -> Vec<DVec3> {
+        let Some(s) = self.section else {
+            return Vec::new();
+        };
+        self.section_pins.iter().map(|p| s.project(*p)).collect()
+    }
+
+    /// Moves or tilts the gripped section plane to `value` from where it was.
+    fn set_section_value(&mut self, to: f64) {
+        let axis_lock = self.axis_lock;
+        let Some(Pending::Section {
+            from,
+            anchor,
+            tilt,
+            value,
+            ..
+        }) = &mut self.pending
+        else {
+            return;
+        };
+        *value = to;
+        self.section = if *tilt {
+            Section::new(*anchor, tilted(from.normal, axis_lock, to))
+        } else {
+            Section::new(*anchor + from.normal * to, from.normal)
+        };
+    }
+
+    /// Leaves the gripped section plane where it is now.
+    fn drop_section(&mut self) -> Step {
+        self.pending = None;
+        self.cancel();
+        Step::Say(self.section_hint())
+    }
+
+    fn move_command(&self, offset: DVec3) -> Command {
+        Command::Move(Move {
+            ids: self.targets.clone(),
+            offset: offset.to_array(),
+            copy: self.copy,
+        })
+    }
+
+    fn rotate_command(&self, center: DVec3, axis: DVec3, angle: f64) -> Command {
+        Command::Rotate(Rotate {
+            ids: self.targets.clone(),
+            center: center.to_array(),
+            axis: axis.to_array(),
+            angle,
+            copy: self.copy,
+        })
+    }
+
+    fn scale_command(&self, center: DVec3, factors: DVec3) -> Command {
+        Command::Scale(Scale {
+            ids: self.targets.clone(),
+            center: center.to_array(),
+            factors: factors.to_array(),
+            copy: self.copy,
+        })
+    }
+
+    /// The world axis Scale works along (arrow keys, or Shift on an axis), if any;
+    /// otherwise it scales uniformly.
+    pub fn scale_axis(&self) -> Option<Axis> {
+        self.axis_lock.or(self.shift_lock.and_then(Axis::of))
+    }
+
+    /// The rotation axis Rotate would use on a Face with `normal`: the
+    /// arrow-key axis if one is locked.
+    pub fn rotate_axis(&self, normal: DVec3) -> DVec3 {
+        self.axis_lock.map_or(normal, Axis::dir)
+    }
+
+    /// Direction of a typed move distance: the axis lock, else where the
+    /// mouse currently moves the target.
+    fn move_direction(&self) -> Option<DVec3> {
+        let current = match &self.preview {
+            Some(Command::Move(m)) => DVec3::from_array(m.offset).try_normalize(),
+            Some(Command::DrawLine(l)) => {
+                (DVec3::from_array(l.points[1]) - DVec3::from_array(l.points[0])).try_normalize()
+            }
+            _ => None,
+        };
+        self.locked().map(DVec3::normalize).or(current)
+    }
+
+    /// The direction locked with Shift or the arrow keys.
+    fn locked(&self) -> Option<DVec3> {
+        self.shift_lock.or(self.axis_lock.map(Axis::dir))
+    }
+
+    /// The constraint and start point the pending operation puts on the cursor.
+    pub fn constraint(&self) -> (Constraint, Option<DVec3>) {
+        let lock = self.locked();
+        match self.pending {
+            // Axes through the first corner would only give flat rectangles.
+            Some(Pending::Rectangle { first, plane }) => (
+                Constraint::Plane {
+                    point: first,
+                    normal: plane.normal,
+                },
+                None,
+            ),
+            Some(Pending::Circle { center, plane, .. }) => {
+                let c = match lock {
+                    Some(dir) if dir.dot(plane.normal).abs() < 1e-9 => {
+                        Constraint::Line { point: center, dir }
+                    }
+                    _ => Constraint::Plane {
+                        point: center,
+                        normal: plane.normal,
+                    },
+                };
+                (c, Some(center))
+            }
+            Some(Pending::PushPull { anchor, normal, .. }) => (
+                Constraint::Line {
+                    point: anchor,
+                    dir: normal,
+                },
+                Some(anchor),
+            ),
+            Some(
+                Pending::Move { base, .. }
+                | Pending::Line { start: base, .. }
+                | Pending::Tape { start: base, .. },
+            ) => match lock {
+                Some(dir) => (Constraint::Line { point: base, dir }, Some(base)),
+                None => (Constraint::None, Some(base)),
+            },
+            Some(Pending::Rotate { center, axis, .. }) => (
+                Constraint::Plane {
+                    point: center,
+                    normal: axis,
+                },
+                Some(center),
+            ),
+            Some(Pending::Scale {
+                center,
+                reference: Some(r),
+                ..
+            }) => {
+                let dir = self.scale_axis().map_or(r - center, Axis::dir);
+                (Constraint::Line { point: center, dir }, Some(center))
+            }
+            Some(Pending::Scale { center, .. }) => (Constraint::None, Some(center)),
+            Some(Pending::ScaleFace { center, normal, .. }) => (
+                Constraint::Plane {
+                    point: center,
+                    normal,
+                },
+                Some(center),
+            ),
+            Some(Pending::Section {
+                from,
+                anchor,
+                tilt: false,
+                ..
+            }) => (
+                Constraint::Line {
+                    point: anchor,
+                    dir: from.normal,
+                },
+                Some(anchor),
+            ),
+            // Pins go on the section plane; axes run through the last one.
+            None if self.tool == ToolKind::Section && self.section_mode == SectionMode::Pins => {
+                match self.section {
+                    Some(s) => (
+                        Constraint::Plane {
+                            point: s.point,
+                            normal: s.normal,
+                        },
+                        self.pins().last().copied(),
+                    ),
+                    None => (Constraint::None, None),
+                }
+            }
+            Some(Pending::Boolean { .. } | Pending::Placed { .. } | Pending::Section { .. })
+            | None => (Constraint::None, None),
+        }
+    }
+
+    /// Whether the tool takes a point next, such as the origin with `O`.
+    pub fn takes_point(&self) -> bool {
+        match self.pending {
+            None => matches!(
+                self.tool,
+                ToolKind::Line
+                    | ToolKind::Rectangle
+                    | ToolKind::Circle
+                    | ToolKind::Sphere
+                    | ToolKind::Tape
+                    | ToolKind::Move
+                    | ToolKind::Rotate
+                    | ToolKind::Scale
+            ),
+            Some(p) => matches!(
+                p,
+                Pending::Line { .. }
+                    | Pending::Tape { .. }
+                    | Pending::Rectangle { .. }
+                    | Pending::Circle { .. }
+                    | Pending::PushPull { .. }
+                    | Pending::Move { .. }
+                    | Pending::Rotate { .. }
+                    | Pending::Scale { .. }
+            ),
+        }
+    }
+
+    /// Ctrl pressed and released on its own: the tool's other way to work.
+    pub fn ctrl_tap(&mut self) -> Step {
+        match self.tool {
+            ToolKind::Drop | ToolKind::LayFlat => self.toggle_place_side(),
+            ToolKind::Section => self.set_section_mode(match self.section_mode {
+                SectionMode::Move => SectionMode::Tilt,
+                SectionMode::Tilt | SectionMode::Pins => SectionMode::Move,
+            }),
+            ToolKind::Tape => {
+                self.tape_guides = !self.tape_guides;
+                if let Some(Pending::Tape { along, .. }) = &mut self.pending {
+                    *along = None;
+                }
+                Step::Say(self.tape_hint())
+            }
+            ToolKind::Scale if self.scale_faces => Step::Wait,
+            ToolKind::Move | ToolKind::Rotate | ToolKind::Scale => {
+                self.copy = !self.copy;
+                say(if self.copy {
+                    "copy (Ctrl again changes the original)"
+                } else {
+                    "original (Ctrl again makes a copy)"
+                })
+            }
+            _ => Step::Wait,
+        }
+    }
+
+    /// Drop and Lay flat: the other side of the plane; what was just placed
+    /// moves over at once.
+    pub fn toggle_place_side(&mut self) -> Step {
+        self.place_back = !self.place_back;
+        if let Some(Pending::Placed { face, onto, .. }) = self.pending {
+            return Step::Place {
+                ids: self.targets.clone(),
+                face,
+                onto,
+            };
+        }
+        say(if self.place_back {
+            "back side: against the face's normal (Ctrl again: front)"
+        } else {
+            "front side (Ctrl again: back)"
+        })
+    }
+
+    /// `ids` were placed (see [`Pending::Placed`]); returns what to tell the user.
+    pub fn placed(
+        &mut self,
+        ids: Vec<EntityId>,
+        face: Option<EntityId>,
+        onto: Option<EntityId>,
+        revision: Option<u64>,
+    ) -> String {
+        self.targets = ids;
+        self.pending = Some(Pending::Placed {
+            face,
+            onto,
+            revision,
+        });
+        let side = if self.place_back { " (back side)" } else { "" };
+        match onto {
+            Some(_) => format!(
+                "on that face's plane{side} · click another face to try it · Ctrl: other side · Esc: done"
+            ),
+            None => format!(
+                "on the ground{side} · click a face of another body to put it there instead · Ctrl: other side · Esc: done"
+            ),
+        }
+    }
+
+    /// A click with Drop or Lay flat: on a Face of another Body after a
+    /// placement it moves what was placed there; otherwise it places what
+    /// was clicked (the selection, if it holds that Body) onto the ground.
+    fn place_click(&mut self, at: &Cursor) -> Step {
+        let Some((face, body)) = at.hover.and_then(|h| Some((h.face, h.body?))) else {
+            if self.pending.is_some() {
+                self.cancel();
+                return say("done");
+            }
+            return say("click a body");
+        };
+        if let Some(Pending::Placed { face: turned, .. }) = self.pending {
+            let ids = self.targets.clone();
+            if !at.scene.bodies_in(&ids).contains(&body) {
+                return Step::Place {
+                    ids,
+                    face: turned,
+                    onto: Some(face),
+                };
+            }
+            if self.tool == ToolKind::Drop {
+                return say("already placed · click a face of another body to put it there");
+            }
+            // Lay flat on what was placed: another Face down, from where it was.
+            return Step::Place {
+                ids,
+                face: Some(face),
+                onto: None,
+            };
+        }
+        let ids = if at.scene.bodies_in(&at.selection).contains(&body) {
+            at.selection.clone()
+        } else {
+            at.entity.into_iter().collect()
+        };
+        if ids.is_empty() {
+            return Step::Wait;
+        }
+        Step::Place {
+            ids,
+            face: (self.tool == ToolKind::LayFlat).then_some(face),
+            onto: None,
+        }
+    }
+
+    /// A click where `at` is; the preview must be up to date with it.
+    pub fn click(&mut self, at: &Cursor) -> Step {
+        match self.pending {
+            None => self.first_click(at),
+            Some(pending) => self.next_click(pending, at),
+        }
+    }
+
+    /// Starts an operation.
+    fn first_click(&mut self, at: &Cursor) -> Step {
+        let (pending, hint) = match self.tool {
+            ToolKind::Select => return Step::Select,
+            ToolKind::Drop | ToolKind::LayFlat => return self.place_click(at),
+            ToolKind::Section if self.section_mode == SectionMode::Pins => return Step::Pin,
+            ToolKind::Rectangle => {
+                let Some(i) = at.inference else {
+                    return Step::Wait;
+                };
+                let (first, plane) = at.drawing_start(&i);
+                (
+                    Pending::Rectangle { first, plane },
+                    "second corner, or type width;depth + Enter",
+                )
+            }
+            ToolKind::Circle | ToolKind::Sphere => {
+                let Some(i) = at.inference else {
+                    return Step::Wait;
+                };
+                let (center, plane) = at.drawing_start(&i);
+                (
+                    Pending::Circle {
+                        center,
+                        plane,
+                        sphere: self.tool == ToolKind::Sphere,
+                    },
+                    "click the radius, or type it + Enter",
+                )
+            }
+            ToolKind::Boolean => {
+                let Some(target) = at.body else {
+                    return Step::Wait;
+                };
+                self.pending = Some(Pending::Boolean { target });
+                return Step::Say(format!(
+                    "{}: now click the tool body (B switches the operation)",
+                    op_label(self.boolean_op)
+                ));
+            }
+            ToolKind::PushPull => {
+                let body = at.hover.and_then(|h| h.body);
+                let body = body.and_then(|b| at.scene.body(b));
+                if body.is_some_and(|b| b.kind == BodyKind::Mesh) {
+                    return say(
+                        "a Mesh Body cannot be push/pulled · right click it in the outliner → Convert to Editable Body",
+                    );
+                }
+                let (Some(h), Some(start)) = (at.hover, at.pointer) else {
+                    return Step::Wait;
+                };
+                (
+                    Pending::PushPull {
+                        face: h.face,
+                        anchor: h.point,
+                        normal: face_normal(&at.scene, h.face).unwrap_or(h.normal),
+                        start,
+                    },
+                    "move the mouse, click, or type a distance + Enter",
+                )
+            }
+            ToolKind::Line => {
+                let Some(i) = at.inference else {
+                    return Step::Wait;
+                };
+                (
+                    Pending::Line {
+                        start: i.point,
+                        first: i.point,
+                    },
+                    "click the next point, or type a length or x;y;z + Enter · arrows lock an axis",
+                )
+            }
+            ToolKind::Tape => {
+                let Some(i) = at.inference else {
+                    return Step::Wait;
+                };
+                let along = i.direction.filter(|_| {
+                    self.tape_guides
+                        && matches!(i.kind, InferenceKind::OnEdge | InferenceKind::OnGuide)
+                });
+                let hint = match along {
+                    Some(_) => "pull the guide to its place, click or type the distance + Enter",
+                    None if self.tape_guides => {
+                        "click the second point, or type a length or x;y;z + Enter · arrows lock an axis"
+                    }
+                    None => "click the second point",
+                };
+                let start = i.point;
+                (Pending::Tape { start, along }, hint)
+            }
+            ToolKind::Section => {
+                let (Some(from), Some(p)) = (self.section, at.pointer) else {
+                    return Step::Wait;
+                };
+                // Far away, near its horizon, the plane would fly off.
+                let anchor = at
+                    .view
+                    .ray(p)
+                    .hit_plane(from.point, from.normal)
+                    .filter(|a| a.distance(from.point) < at.view.camera.distance)
+                    .unwrap_or(from.point);
+                let tilt = self.section_mode == SectionMode::Tilt;
+                (
+                    Pending::Section {
+                        from,
+                        anchor,
+                        start: p,
+                        tilt,
+                        value: 0.0,
+                    },
+                    if tilt {
+                        "move the mouse and click, or type degrees + Enter · arrows pick the axis"
+                    } else {
+                        "move the mouse and click, or type a distance + Enter"
+                    },
+                )
+            }
+            ToolKind::Scale if self.scale_faces => {
+                let grabbed = at.hover.and_then(|h| {
+                    let middle = face_middle(&at.scene, h.face)?;
+                    Some((h, face_normal(&at.scene, h.face)?, middle))
+                });
+                let Some((h, normal, (center, size))) = grabbed else {
+                    return Step::Wait;
+                };
+                let gripped = h.point.distance(center);
+                // Near the middle a small move would scale far too much.
+                let grip = if gripped > size / 4.0 {
+                    gripped
+                } else {
+                    size / 2.0
+                };
+                (
+                    Pending::ScaleFace {
+                        face: h.face,
+                        center,
+                        normal,
+                        grip,
+                    },
+                    "move towards the middle or away and click, or type a factor or a size like 8mm + Enter · 0 makes a tip",
+                )
+            }
+            ToolKind::Move | ToolKind::Rotate | ToolKind::Scale => {
+                let targets = at.targets();
+                let (false, Some(i)) = (targets.is_empty(), at.inference) else {
+                    return Step::Wait;
+                };
+                self.targets = targets;
+                match self.tool {
+                    ToolKind::Move => (
+                        Pending::Move { base: i.point },
+                        "click the destination, or type a distance or x;y;z + Enter · arrows lock an axis · Ctrl toggles copy",
+                    ),
+                    ToolKind::Rotate => {
+                        let (center, plane) = at.drawing_start(&i);
+                        (
+                            Pending::Rotate {
+                                center,
+                                axis: self.rotate_axis(plane.normal).normalize(),
+                                reference: None,
+                            },
+                            "click where the angle starts, or type degrees + Enter",
+                        )
+                    }
+                    _ => (
+                        Pending::Scale {
+                            center: i.point,
+                            reference: None,
+                        },
+                        "click the point to drag (e.g. a corner), or type a factor, a size like 25mm, or x;y;z + Enter",
+                    ),
+                }
+            }
+        };
+        self.pending = Some(pending);
+        say(hint)
+    }
+
+    /// Goes on with the `pending` operation, or ends it.
+    fn next_click(&mut self, pending: Pending, at: &Cursor) -> Step {
+        match pending {
+            Pending::Placed { .. } => self.place_click(at),
+            Pending::Section { .. } => self.drop_section(),
+            // `tape` is already the snapped and rounded segment.
+            Pending::Tape { start, along } => match self.tape {
+                Some((_, to)) => self.tape_to(start, along, to),
+                None => Step::Wait,
+            },
+            Pending::Line { start, .. } => {
+                let end = match &self.preview {
+                    Some(Command::DrawLine(l)) => Some(DVec3::from_array(l.points[1])),
+                    _ => at.inference.map(|i| i.point),
+                };
+                match end.filter(|e| e.distance(start) > 1e-6) {
+                    Some(end) => self.line_to(start, end),
+                    None => Step::Wait,
+                }
+            }
+            Pending::Scale {
+                center,
+                reference: None,
+            } => match at.inference {
+                Some(i) if i.point.distance(center) > 1e-6 => {
+                    self.pending = Some(Pending::Scale {
+                        center,
+                        reference: Some(i.point),
+                    });
+                    say(
+                        "click where it goes, or type a factor or a size like 25mm + Enter · arrows scale along one axis · Ctrl toggles copy",
+                    )
+                }
+                _ => Step::Wait,
+            },
+            Pending::Rotate {
+                center,
+                axis,
+                reference: None,
+            } => {
+                let v = at.inference.map(|i| i.point - center);
+                let reference = v.and_then(|v| (v - axis * v.dot(axis)).try_normalize());
+                if reference.is_none() {
+                    return Step::Wait;
+                }
+                self.pending = Some(Pending::Rotate {
+                    center,
+                    axis,
+                    reference,
+                });
+                say("click where the angle ends, or type degrees + Enter · Ctrl toggles copy")
+            }
+            Pending::Rectangle { .. }
+            | Pending::Circle { .. }
+            | Pending::Boolean { .. }
+            | Pending::PushPull { .. }
+            | Pending::Move { .. }
+            | Pending::Rotate { .. }
+            | Pending::Scale { .. }
+            | Pending::ScaleFace { .. } => match self.preview.take() {
+                Some(cmd) => self.run(cmd),
+                None => Step::Wait,
+            },
+        }
+    }
+
+    /// Ends the operation with `cmd`.
+    fn run(&mut self, cmd: Command) -> Step {
+        self.cancel();
+        Step::Run(cmd)
+    }
+
+    /// The next Edge of the chain, to `end`.
+    fn line_to(&mut self, start: DVec3, end: DVec3) -> Step {
+        self.preview = None;
+        let edge = Command::DrawLine(DrawLine {
+            points: vec![start.to_array(), end.to_array()],
+        });
+        Step::Line { edge, end }
+    }
+
+    /// The Edge to `end` was drawn. The chain ends when it `closed` a Face or
+    /// returns to where the chain began. Returns what to tell the user.
+    pub fn line_drawn(&mut self, end: DVec3, closed: bool) -> &'static str {
+        match self.pending {
+            Some(Pending::Line { first, .. }) if !closed && end.distance(first) >= 1e-6 => {
+                self.pending = Some(Pending::Line { start: end, first });
+                self.axis_lock = None;
+                "click the next point, or type a length or x;y;z + Enter · Esc ends the line"
+            }
+            _ => {
+                self.cancel();
+                "line ✔ · click to start a new line"
+            }
+        }
+    }
+
+    /// Ends the pending tape at `end`: makes the guide, or reports the distance.
+    fn tape_to(&mut self, start: DVec3, along: Option<DVec3>, end: DVec3) -> Step {
+        let (from, to) = tape_segment(start, along, end);
+        let d = to - from;
+        if d.length() < 1e-6 {
+            return Step::Wait;
+        }
+        let distance = format!(
+            "{} (Δ {}; {}; {})",
+            fmt_mm(d.length()),
+            fmt_mm(d.x),
+            fmt_mm(d.y),
+            fmt_mm(d.z)
+        );
+        self.cancel();
+        if !self.tape_guides {
+            return Step::Say(format!("distance {distance}"));
+        }
+        let what = match along {
+            Some(_) => "guide line",
+            None => "guide point",
+        };
+        Step::Guide {
+            guide: guide(to, along),
+            done: format!("{what} ✔ at {distance}"),
+        }
+    }
+
+    /// Enter: ends the pending operation with the typed values.
+    pub fn enter(&mut self, scene: &Scene) -> Step {
+        let Some(typed) = parse_typed(&self.measurement) else {
+            return Step::Say(format!("cannot read '{}'", self.measurement));
+        };
+        let Some(pending) = self.pending else {
+            return Step::Wait;
+        };
+        let values: Vec<f64> = typed.iter().map(|t| t.mm()).collect();
+        let degrees = matches!(
+            pending,
+            Pending::Rotate { .. } | Pending::Section { tilt: true, .. }
+        );
+        if degrees && typed.iter().any(|t| matches!(t, Typed::Length(_))) {
+            return say("type the angle in degrees, without a unit");
+        }
+        let cmd = match (pending, values.as_slice()) {
+            (Pending::Scale { center, reference }, _) => {
+                return self.enter_scale(scene, center, reference, &typed);
+            }
+            (Pending::ScaleFace { face, .. }, _) => {
+                return self.enter_scale_face(scene, face, &typed);
+            }
+            (Pending::Tape { start, along }, values) => {
+                return self.enter_tape(start, along, values);
+            }
+            (Pending::Section { .. }, [v]) => {
+                self.set_section_value(*v);
+                return self.drop_section();
+            }
+            (Pending::Section { .. }, _) => {
+                return say("type one value: a distance, or degrees when tilting");
+            }
+            (Pending::Line { start, .. }, values) => {
+                let end = match values {
+                    [d] => match self.move_direction() {
+                        Some(dir) => start + dir * *d,
+                        None => {
+                            return say("move the mouse to set a direction, or type x;y;z");
+                        }
+                    },
+                    [x, y, z] => start + DVec3::new(*x, *y, *z),
+                    _ => return say("type a length, or x;y;z for the next point"),
+                };
+                self.measurement.clear();
+                return self.line_to(start, end);
+            }
+            (Pending::Rectangle { first, plane }, [w, d]) => rectangle(first, plane, *w, *d),
+            (Pending::Rectangle { first, plane }, [w]) => rectangle(first, plane, *w, *w),
+            (
+                Pending::Circle {
+                    center,
+                    plane,
+                    sphere,
+                },
+                [r],
+            ) => circle_or_sphere(center, plane, *r, sphere),
+            (Pending::PushPull { face, .. }, [d]) => {
+                Command::PushPull(PushPull { face, distance: *d })
+            }
+            (Pending::Move { .. }, [d]) => match self.move_direction() {
+                Some(dir) => self.move_command(dir * *d),
+                None => return say("move the mouse to set a direction, or type x;y;z"),
+            },
+            (Pending::Move { .. }, [x, y, z]) => self.move_command(DVec3::new(*x, *y, *z)),
+            (Pending::Rotate { center, axis, .. }, [a]) => self.rotate_command(center, axis, *a),
+            _ => {
+                return say(
+                    "type 'width;depth' for a rectangle, a radius for a circle, one distance for push/pull, a distance or x;y;z for move, or an angle in degrees for rotate",
+                );
+            }
+        };
+        self.run(cmd)
+    }
+
+    fn enter_tape(&mut self, start: DVec3, along: Option<DVec3>, values: &[f64]) -> Step {
+        if !self.tape_guides {
+            return say("measure only: click the second point (Ctrl makes guides)");
+        }
+        // A guide line moves away from its Edge the way the mouse pulls it;
+        // a guide point lies along the locked axis or the mouse direction.
+        let pulled = self.tape.and_then(|(a, b)| (b - a).try_normalize());
+        let dir = match along {
+            Some(_) => pulled,
+            None => self.locked().map(DVec3::normalize).or(pulled),
+        };
+        let end = match (values, along) {
+            ([d], _) => match dir {
+                Some(dir) => start + dir * *d,
+                None => return say("move the mouse to set a direction first"),
+            },
+            ([x, y, z], None) => start + DVec3::new(*x, *y, *z),
+            (_, Some(_)) => return say("type the distance of the guide"),
+            (_, None) => return say("type a length, or x;y;z for the guide point"),
+        };
+        self.tape_to(start, along, end)
+    }
+
+    /// Scale with typed values: plain numbers are factors, lengths with a
+    /// unit (`25mm`) the size the targets should get. One value scales along
+    /// the locked axis, else uniformly and measured along the world axis
+    /// nearest to the dragged direction; three values scale x, y and z.
+    fn enter_scale(
+        &mut self,
+        scene: &Scene,
+        center: DVec3,
+        reference: Option<DVec3>,
+        typed: &[Typed],
+    ) -> Step {
+        let values: Vec<ScaleValue> = typed
+            .iter()
+            .map(|t| match *t {
+                Typed::Number(f) => ScaleValue::Factor(f),
+                Typed::Length(mm) => ScaleValue::Size(mm),
+            })
+            .collect();
+        let along = match self.scale_axis() {
+            Some(axis) => Along::Axis(axis),
+            None => Along::Uniform(reference.and_then(|r| nearest_axis(r - center))),
+        };
+        match scale_factors(scene, &self.targets, &values, along) {
+            Ok(factors) => self.run(self.scale_command(center, factors)),
+            Err(e) => Step::Say(e.to_string()),
+        }
+    }
+
+    /// Scale, set to Face, with a typed value: a factor, or with a unit the
+    /// size the longest side (of a circle the diameter) should get.
+    fn enter_scale_face(&mut self, scene: &Scene, face: EntityId, typed: &[Typed]) -> Step {
+        let size = face_middle(scene, face).map(|(_, size)| size);
+        let factor = match (typed, size) {
+            ([Typed::Number(f)], _) => *f,
+            ([Typed::Length(mm)], Some(size)) => mm / size,
+            _ => return say("type one value: a factor, or a size like 8mm"),
+        };
+        self.run(scale_face_command(face, factor))
+    }
+
+    /// The Command the pending operation would execute at the current inference.
+    /// Values from geometry snaps stay exact; free values are rounded to the zoom.
+    pub fn update_preview(&mut self, at: &mut Cursor) {
+        self.preview = None;
+        let inf = at.inference;
+        let view = at.view.clone();
+        let round = |v: f64, at: DVec3, exact: bool| {
+            if exact {
+                v
+            } else {
+                round_to_zoom(v, view.mm_per_px(at))
+            }
+        };
+        match self.pending {
+            Some(Pending::Rectangle { first, plane }) => {
+                if let Some(i) = inf {
+                    let d = i.point - first;
+                    let exact = i.kind.is_exact();
+                    let w = round(d.dot(plane.u), i.point, exact);
+                    let h = round(d.dot(plane.v), i.point, exact);
+                    self.preview = Some(rectangle(first, plane, w, h));
+                }
+            }
+            Some(Pending::Circle {
+                center,
+                plane,
+                sphere,
+            }) => {
+                if let Some(i) = inf {
+                    let d = i.point - center;
+                    let r = (d - plane.normal * d.dot(plane.normal)).length();
+                    let r = round(r, i.point, i.kind.is_exact());
+                    self.preview = Some(circle_or_sphere(center, plane, r, sphere));
+                }
+            }
+            Some(Pending::Boolean { target }) => {
+                if let Some(tool) = at.body
+                    && tool != target
+                {
+                    self.preview = Some(Command::Boolean(Boolean {
+                        op: self.boolean_op,
+                        target,
+                        tool,
+                        keep_tool: false,
+                    }));
+                }
+            }
+            Some(Pending::PushPull {
+                face,
+                anchor,
+                normal,
+                start,
+            }) => {
+                if let Some(distance) = at.pulled_distance((anchor, normal, start)) {
+                    self.preview = Some(Command::PushPull(PushPull { face, distance }));
+                }
+            }
+            Some(Pending::Section {
+                from,
+                anchor,
+                start,
+                tilt,
+                ..
+            }) => {
+                let value = if tilt {
+                    // Right or up turns it one way, left or down the other.
+                    at.pointer
+                        .map(|p| round_angle(((p.x - start.x) - (p.y - start.y)) * 0.4))
+                } else {
+                    at.pulled_distance((anchor, from.normal, start))
+                };
+                if let Some(v) = value {
+                    self.set_section_value(v);
+                }
+            }
+            Some(Pending::Line { start, .. }) => {
+                if let Some(i) = inf {
+                    let offset = i.point - start;
+                    let offset = match (i.kind.is_exact(), self.constraint().0) {
+                        (true, _) => offset,
+                        (false, Constraint::Line { dir, .. }) => {
+                            let dir = dir.normalize();
+                            dir * round(offset.dot(dir), i.point, false)
+                        }
+                        (false, _) => offset.map(|c| round(c, i.point, false)),
+                    };
+                    self.preview = (offset.length() > 1e-6).then(|| {
+                        Command::DrawLine(DrawLine {
+                            points: vec![start.to_array(), (start + offset).to_array()],
+                        })
+                    });
+                }
+            }
+            Some(Pending::Tape { start, along }) => {
+                self.tape = None;
+                if let Some(i) = inf {
+                    let (from, to) = tape_segment(start, along, i.point);
+                    let d = to - from;
+                    let len = d.length();
+                    if len < 1e-6 {
+                        return;
+                    }
+                    let len = round(len, i.point, i.kind.is_exact());
+                    let to = from + d / d.length() * len;
+                    self.tape = Some((from, to));
+                    if self.tape_guides {
+                        self.preview = Some(guide(to, along));
+                    }
+                }
+            }
+            Some(Pending::Move { base }) => {
+                if let Some(i) = inf {
+                    let offset = i.point - base;
+                    let offset = match (i.kind.is_exact(), self.constraint().0) {
+                        (true, _) => offset,
+                        // Along a locked line, round the distance so the point stays on it.
+                        (false, Constraint::Line { dir, .. }) => {
+                            let dir = dir.normalize();
+                            dir * round(offset.dot(dir), i.point, false)
+                        }
+                        (false, _) => offset.map(|c| round(c, i.point, false)),
+                    };
+                    self.preview = Some(self.move_command(offset));
+                }
+            }
+            Some(Pending::Rotate {
+                center,
+                axis,
+                reference: Some(reference),
+            }) => {
+                if let Some(i) = inf {
+                    let v = i.point - center;
+                    let v = v - axis * v.dot(axis);
+                    if v.length() > 1e-9 {
+                        let angle = signed_angle(reference, v, axis);
+                        let angle = if i.kind.is_exact() {
+                            angle
+                        } else {
+                            round_angle(angle)
+                        };
+                        self.preview = Some(self.rotate_command(center, axis, angle));
+                    }
+                }
+            }
+            Some(Pending::Rotate { .. }) => {}
+            Some(Pending::Scale {
+                center,
+                reference: Some(r),
+            }) => {
+                if let Some(i) = inf {
+                    let axis = self.scale_axis();
+                    let dir = axis.map_or(r - center, Axis::dir).normalize();
+                    let from = (r - center).dot(dir);
+                    let to = (i.point - center).dot(dir);
+                    let to = round(to, i.point, i.kind.is_exact());
+                    if from.abs() > 1e-6 {
+                        let f = to / from;
+                        let factors = match axis {
+                            Some(a) => DVec3::ONE + a.dir() * (f - 1.0),
+                            None => DVec3::splat(f),
+                        };
+                        self.preview = Some(self.scale_command(center, factors));
+                    }
+                }
+            }
+            Some(Pending::Scale { .. }) => {}
+            Some(Pending::ScaleFace {
+                face, center, grip, ..
+            }) => {
+                if let Some(i) = inf {
+                    let to = i.point.distance(center);
+                    // At the middle it snaps to a tip.
+                    let to = if to < SNAP_RADIUS * view.mm_per_px(center) {
+                        0.0
+                    } else {
+                        round(to, i.point, i.kind.is_exact())
+                    };
+                    self.preview = Some(scale_face_command(face, to / grip));
+                }
+            }
+            Some(Pending::Placed { .. }) => {}
+            None => {}
+        }
+    }
+
+    /// The value shown next to the cursor.
+    pub fn label(&self) -> Option<String> {
+        if let Some((from, to)) = self.tape {
+            return Some(fmt_mm(from.distance(to)));
+        }
+        if let Some(Pending::Section { tilt, value, .. }) = self.pending {
+            return Some(match tilt {
+                true => format!("{value:.1}°"),
+                false => fmt_mm(value),
+            });
+        }
+        let copied = |label: String, copy| match copy {
+            true => format!("{label} (copy)"),
+            false => label,
+        };
+        Some(match self.preview.as_ref()? {
+            Command::DrawRectangle(r) => {
+                format!("{} × {}", fmt_mm(r.width.abs()), fmt_mm(r.depth.abs()))
+            }
+            Command::DrawCircle(c) => format!("r {}", fmt_mm(c.radius)),
+            Command::DrawSphere(c) => format!("r {}", fmt_mm(c.radius)),
+            Command::PushPull(pp) => fmt_mm(pp.distance),
+            Command::Move(m) => copied(fmt_mm(DVec3::from_array(m.offset).length()), m.copy),
+            Command::Rotate(r) => copied(format!("{:.1}°", r.angle), r.copy),
+            Command::Scale(sc) => copied(fmt_factors(sc.factors), sc.copy),
+            Command::ScaleFace(s) => fmt_factors([s.factor; 3]),
+            Command::Boolean(b) => op_label(b.op).to_string(),
+            _ => return None,
+        })
+    }
+
+    /// What the measurement box shows: a name and the value typed or measured.
+    pub fn readout(&self) -> (&'static str, String) {
+        let name = match (&self.preview, self.tool) {
+            (Some(Command::DrawRectangle(_)), _) | (None, ToolKind::Rectangle) => "Size",
+            (Some(Command::DrawCircle(_) | Command::DrawSphere(_)), _)
+            | (None, ToolKind::Circle | ToolKind::Sphere) => "Radius",
+            (Some(Command::Rotate(_)), _) | (None, ToolKind::Rotate) => "Angle",
+            (Some(Command::Scale(_) | Command::ScaleFace(_)), _) | (None, ToolKind::Scale) => {
+                "Scale"
+            }
+            (Some(Command::DrawLine(_)), _) | (None, ToolKind::Line | ToolKind::Tape) => "Length",
+            (None, ToolKind::Section) if self.section_mode == SectionMode::Tilt => "Angle",
+            (Some(Command::PushPull(_) | Command::Move(_)), _)
+            | (None, ToolKind::PushPull | ToolKind::Move | ToolKind::Section) => "Distance",
+            _ => "Value",
+        };
+        if !self.measurement.is_empty() {
+            return (name, self.measurement.clone());
+        }
+        if let Some(Pending::Section { tilt, value, .. }) = self.pending {
+            let unit = if tilt { "°" } else { "" };
+            return (name, format!("{value:.2}{unit}"));
+        }
+        let value = match &self.preview {
+            Some(Command::DrawRectangle(r)) => format!("{:.2}; {:.2}", r.width, r.depth),
+            Some(Command::PushPull(p)) => format!("{:.2}", p.distance),
+            Some(Command::DrawLine(l)) => format!(
+                "{:.2}",
+                DVec3::from_array(l.points[0]).distance(DVec3::from_array(l.points[1]))
+            ),
+            Some(Command::Move(m)) => format!("{:.2}", DVec3::from_array(m.offset).length()),
+            Some(Command::Rotate(r)) => format!("{:.1}°", r.angle),
+            Some(Command::Scale(sc)) => fmt_factors(sc.factors),
+            Some(Command::ScaleFace(s)) => fmt_factors([s.factor; 3]),
+            Some(Command::DrawCircle(c)) => format!("{:.2}", c.radius),
+            Some(Command::DrawSphere(c)) => format!("{:.2}", c.radius),
+            _ => match self.tape {
+                Some((a, b)) => format!("{:.2}", a.distance(b)),
+                None => String::new(),
+            },
+        };
+        (name, value)
+    }
+}
+
+/// The normal of a Sketch Face or a Face of a Body.
+fn face_normal(scene: &Scene, face: EntityId) -> Option<DVec3> {
+    if let Some(s) = scene.sketch.iter().find(|s| s.id == face) {
+        return Some(s.normal);
+    }
+    let body = scene.body_of_face(face)?;
+    let f = &body.mesh.faces[body.mesh.face_index(face)?];
+    Some(body.mesh.face_normal(f))
+}
+
+/// A guide line through `point`, or a guide point.
+fn guide(point: DVec3, along: Option<DVec3>) -> Command {
+    Command::AddGuide(AddGuide {
+        point: point.to_array(),
+        direction: along.map(|d| d.to_array()),
+    })
+}
+
+/// The world axis `dir` is closest to; `None` for a zero vector.
+fn nearest_axis(dir: DVec3) -> Option<Axis> {
+    let a = dir.abs();
+    (a.max_element() > 1e-9).then(|| match a.max_position() {
+        0 => Axis::X,
+        1 => Axis::Y,
+        _ => Axis::Z,
+    })
+}
+
+/// "×1.50" for uniform factors, else "×(2.00, 1.00, 1.00)".
+fn fmt_factors(f: [f64; 3]) -> String {
+    if f[0] == f[1] && f[1] == f[2] {
+        format!("×{:.2}", f[0])
+    } else {
+        format!("×({:.2}, {:.2}, {:.2})", f[0], f[1], f[2])
+    }
+}
+
+/// `normal` turned by `degrees` about the `locked` axis, else about the red
+/// one. An axis along `normal` would turn nothing; then another one is used.
+fn tilted(normal: DVec3, locked: Option<Axis>, degrees: f64) -> DVec3 {
+    let axis = [locked.unwrap_or(Axis::X), Axis::X, Axis::Y]
+        .into_iter()
+        .map(Axis::dir)
+        .find(|a| a.dot(normal).abs() < 0.999)
+        .expect("X and Y are not parallel");
+    glam::DQuat::from_axis_angle(axis, degrees.to_radians()) * normal
+}
+
+pub fn rectangle(first: DVec3, plane: DrawPlane, width: f64, depth: f64) -> Command {
+    Command::DrawRectangle(DrawRectangle {
+        corner: first.to_array(),
+        width,
+        depth,
+        normal: Some(plane.normal.to_array()),
+        x_axis: Some(plane.u.to_array()),
+    })
+}
+
+/// A circle on `plane`, or a sphere around `center` with `sphere`.
+fn circle_or_sphere(center: DVec3, plane: DrawPlane, radius: f64, sphere: bool) -> Command {
+    if sphere {
+        Command::DrawSphere(DrawSphere {
+            center: center.to_array(),
+            radius,
+            segments: None,
+        })
+    } else {
+        circle(center, plane, radius)
+    }
+}
+
+fn circle(center: DVec3, plane: DrawPlane, radius: f64) -> Command {
+    Command::DrawCircle(DrawCircle {
+        center: center.to_array(),
+        radius,
+        normal: Some(plane.normal.to_array()),
+        segments: None,
+    })
+}
+
+pub fn op_label(op: BooleanOp) -> &'static str {
+    match op {
+        BooleanOp::Union => "Union",
+        BooleanOp::Subtract => "Subtract",
+        BooleanOp::Intersect => "Intersect",
+    }
+}
+
+pub fn next_op(op: BooleanOp) -> BooleanOp {
+    match op {
+        BooleanOp::Union => BooleanOp::Subtract,
+        BooleanOp::Subtract => BooleanOp::Intersect,
+        BooleanOp::Intersect => BooleanOp::Union,
+    }
+}
+
+fn scale_face_command(face: EntityId, factor: f64) -> Command {
+    Command::ScaleFace(ScaleFace {
+        face,
+        factor,
+        center: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cadget_core::Document;
+
+    /// A cursor over an empty scene that snaps to `point`.
+    fn at(point: DVec3) -> Cursor {
+        Cursor {
+            view: View {
+                camera: Camera::default(),
+                min: DVec2::ZERO,
+                size: DVec2::new(800.0, 600.0),
+            },
+            scene: Scene::default(),
+            pointer: Some(DVec2::new(400.0, 300.0)),
+            inference: Some(Inference::at(point, InferenceKind::Endpoint)),
+            hover: None,
+            body: None,
+            entity: None,
+            selection: Vec::new(),
+        }
+    }
+
+    fn typed(tools: &mut Tools, text: &str) -> Step {
+        tools.measurement = text.into();
+        tools.enter(&Scene::default())
+    }
+
+    #[test]
+    fn click_type_enter_draws_a_rectangle() {
+        let mut tools = Tools::default();
+        assert!(matches!(tools.click(&at(DVec3::ZERO)), Step::Say(_)));
+        let Step::Run(Command::DrawRectangle(r)) = typed(&mut tools, "12,35;4") else {
+            panic!("no rectangle");
+        };
+        assert_eq!((r.width, r.depth), (12.35, 4.0));
+        assert!(tools.pending.is_none() && tools.measurement.is_empty());
+    }
+
+    #[test]
+    fn the_preview_is_what_a_second_click_runs() {
+        for tool in [ToolKind::Rectangle, ToolKind::Circle, ToolKind::Sphere] {
+            let mut tools = Tools::default();
+            tools.set_tool(tool);
+            let _ = tools.click(&at(DVec3::ZERO));
+            let mut second = at(DVec3::new(3.0, 4.0, 0.0));
+            tools.update_preview(&mut second);
+            let preview = tools.preview.clone().unwrap();
+            let label = match tool {
+                ToolKind::Rectangle => "3.00 mm × 4.00 mm",
+                _ => "r 5.00 mm",
+            };
+            assert_eq!(tools.label().as_deref(), Some(label));
+            assert_eq!(tools.click(&second), Step::Run(preview));
+        }
+    }
+
+    #[test]
+    fn a_line_goes_on_until_it_closes() {
+        let mut tools = Tools::default();
+        tools.set_tool(ToolKind::Line);
+        let _ = tools.click(&at(DVec3::ZERO));
+        let Step::Line { edge, end } = typed(&mut tools, "0;10;0") else {
+            panic!("no line");
+        };
+        assert_eq!(end, DVec3::Y * 10.0);
+        assert!(Document::new().execute(&edge).is_ok());
+        tools.line_drawn(end, false);
+        assert!(matches!(tools.pending, Some(Pending::Line { start, .. }) if start == end));
+        tools.line_drawn(DVec3::ZERO, false);
+        assert!(tools.pending.is_none(), "back where it began");
+    }
+
+    #[test]
+    fn nothing_under_the_cursor_starts_nothing() {
+        for tool in [
+            ToolKind::Move,
+            ToolKind::Rotate,
+            ToolKind::Scale,
+            ToolKind::Boolean,
+            ToolKind::PushPull,
+            ToolKind::Section,
+        ] {
+            let mut tools = Tools::default();
+            tools.set_tool(tool);
+            assert_eq!(tools.click(&at(DVec3::ZERO)), Step::Wait, "{tool:?}");
+            assert!(tools.pending.is_none());
+        }
+    }
+
+    #[test]
+    fn tilting_turns_about_the_locked_axis_or_one_that_does_something() {
+        let near = |a: DVec3, b: DVec3| a.abs_diff_eq(b, 1e-12);
+        assert!(near(tilted(DVec3::Z, None, 90.0), DVec3::NEG_Y));
+        assert!(near(tilted(DVec3::Z, Some(Axis::Y), 90.0), DVec3::X));
+        // About the normal itself nothing would turn.
+        assert!(near(tilted(DVec3::Z, Some(Axis::Z), 90.0), DVec3::NEG_Y));
+        assert!(near(tilted(DVec3::X, None, 90.0), DVec3::NEG_Z));
+    }
+}

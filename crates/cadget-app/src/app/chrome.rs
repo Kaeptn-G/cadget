@@ -206,7 +206,7 @@ impl CadgetApp {
             .interactable(false)
             .show(ctx, |ui| {
                 let mut text = view.to_string();
-                if self.section.is_some() {
+                if self.tools.section.is_some() {
                     text += " · section view (X)";
                 }
                 if let Some(g) = group {
@@ -297,7 +297,7 @@ impl CadgetApp {
             {
                 self.toggle_transparent();
             }
-            let mut section = self.section.is_some();
+            let mut section = self.tools.section.is_some();
             if ui.checkbox(&mut section, "Section view  X").clicked() {
                 self.toggle_section();
             }
@@ -391,7 +391,7 @@ impl CadgetApp {
                             if t.divide {
                                 divider(ui, c, 40.0);
                             }
-                            let active = self.tool == tool;
+                            let active = self.tools.tool == tool;
                             let (fg, bg) = if active {
                                 (c.accent, Some(c.accent_soft))
                             } else {
@@ -418,17 +418,17 @@ impl CadgetApp {
                 });
             });
         let below = r.response.rect.bottom() + 8.0;
-        match self.tool {
+        match self.tools.tool {
             ToolKind::Boolean => self.boolean_card(ctx, c, below),
             ToolKind::Scale => self.scale_card(ctx, c, below),
-            ToolKind::Section if self.section.is_some() => self.section_card(ctx, c, below),
+            ToolKind::Section if self.tools.section.is_some() => self.section_card(ctx, c, below),
             _ => {}
         }
     }
 
     /// Turns the section view on or off, from the View menu.
     fn toggle_section(&mut self) {
-        if self.section.is_some() {
+        if self.tools.section.is_some() {
             self.close_section();
         } else {
             self.start_section();
@@ -452,11 +452,12 @@ impl CadgetApp {
                             ),
                         ] {
                             if ui
-                                .selectable_label(self.section_mode == mode, label)
+                                .selectable_label(self.tools.section_mode == mode, label)
                                 .on_hover_text(tip)
                                 .clicked()
                             {
-                                self.set_section_mode(mode);
+                                let step = self.tools.set_section_mode(mode);
+                                self.take(step);
                             }
                         }
                         divider(ui, c, 20.0);
@@ -483,7 +484,7 @@ impl CadgetApp {
                             self.close_section();
                         }
                     });
-                    if self.section_mode == SectionMode::Pins {
+                    if self.tools.section_mode == SectionMode::Pins {
                         ui.add_space(4.0);
                         ui.horizontal(|ui| self.pin_sizes(ui, c));
                     }
@@ -525,13 +526,13 @@ impl CadgetApp {
         if done && let Err(e) = self.settings.save() {
             self.status = format!("the pin size was not saved: {e}");
         }
-        let n = self.section_pins.len();
+        let n = self.tools.section_pins.len();
         if ui
             .add_enabled(n > 0, egui::Button::new(format!("Clear {n}")))
             .on_hover_text("Take all pins away")
             .clicked()
         {
-            self.section_pins.clear();
+            self.tools.section_pins.clear();
         }
     }
 
@@ -543,10 +544,10 @@ impl CadgetApp {
                     ui.horizontal(|ui| {
                         for op in [BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect] {
                             if ui
-                                .selectable_label(self.boolean_op == op, op_label(op))
+                                .selectable_label(self.tools.boolean_op == op, op_label(op))
                                 .clicked()
                             {
-                                self.boolean_op = op;
+                                self.tools.boolean_op = op;
                                 self.set_tool(ToolKind::Boolean);
                             }
                         }
@@ -571,11 +572,11 @@ impl CadgetApp {
                             ),
                         ] {
                             if ui
-                                .selectable_label(self.scale_faces == faces, label)
+                                .selectable_label(self.tools.scale_faces == faces, label)
                                 .on_hover_text(tip)
                                 .clicked()
                             {
-                                self.scale_faces = faces;
+                                self.tools.scale_faces = faces;
                                 self.set_tool(ToolKind::Scale);
                             }
                         }
@@ -802,53 +803,9 @@ impl CadgetApp {
         })
     }
 
-    /// What the measurement box shows: a name and the value typed or measured.
-    fn measurement(&self) -> (&'static str, String) {
-        let name = match (&self.preview, self.tool) {
-            (Some(Command::DrawRectangle(_)), _) | (None, ToolKind::Rectangle) => "Size",
-            (Some(Command::DrawCircle(_) | Command::DrawSphere(_)), _)
-            | (None, ToolKind::Circle | ToolKind::Sphere) => "Radius",
-            (Some(Command::Rotate(_)), _) | (None, ToolKind::Rotate) => "Angle",
-            (Some(Command::Scale(_) | Command::ScaleFace(_)), _) | (None, ToolKind::Scale) => {
-                "Scale"
-            }
-            (Some(Command::DrawLine(_)), _) | (None, ToolKind::Line | ToolKind::Tape) => "Length",
-            (None, ToolKind::Section) if self.section_mode == SectionMode::Tilt => "Angle",
-            (Some(Command::PushPull(_) | Command::Move(_)), _)
-            | (None, ToolKind::PushPull | ToolKind::Move | ToolKind::Section) => "Distance",
-            _ => "Value",
-        };
-        if !self.measurement.is_empty() {
-            return (name, self.measurement.clone());
-        }
-        if let Some(Pending::Section { tilt, value, .. }) = self.pending {
-            let unit = if tilt { "°" } else { "" };
-            return (name, format!("{value:.2}{unit}"));
-        }
-        let value = match &self.preview {
-            Some(Command::DrawRectangle(r)) => format!("{:.2}; {:.2}", r.width, r.depth),
-            Some(Command::PushPull(p)) => format!("{:.2}", p.distance),
-            Some(Command::DrawLine(l)) => format!(
-                "{:.2}",
-                DVec3::from_array(l.points[0]).distance(DVec3::from_array(l.points[1]))
-            ),
-            Some(Command::Move(m)) => format!("{:.2}", DVec3::from_array(m.offset).length()),
-            Some(Command::Rotate(r)) => format!("{:.1}°", r.angle),
-            Some(Command::Scale(sc)) => fmt_factors(sc.factors),
-            Some(Command::ScaleFace(s)) => fmt_factors([s.factor; 3]),
-            Some(Command::DrawCircle(c)) => format!("{:.2}", c.radius),
-            Some(Command::DrawSphere(c)) => format!("{:.2}", c.radius),
-            _ => match self.tape {
-                Some((a, b)) => format!("{:.2}", a.distance(b)),
-                None => String::new(),
-            },
-        };
-        (name, value)
-    }
-
     fn measure_pill(&mut self, ctx: &egui::Context, c: &Colors) {
-        let (name, value) = self.measurement();
-        let typing = !self.measurement.is_empty();
+        let (name, value) = self.tools.readout();
+        let typing = !self.tools.measurement.is_empty();
         let live = typing || !value.is_empty();
         // Pinned to the right edge: its width changes as coordinates come
         // and go, and a centred pill would jump.
@@ -911,7 +868,7 @@ impl CadgetApp {
                                 ) {
                                     self.toggle_transparent();
                                 }
-                                let lock = match (self.axis_lock, self.shift_lock) {
+                                let lock = match (self.tools.axis_lock, self.tools.shift_lock) {
                                     (Some(a), _) => Some((
                                         format!("Lock {}", axis_name(a)),
                                         c.axes[match a {

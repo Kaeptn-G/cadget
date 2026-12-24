@@ -18,6 +18,7 @@ mod import;
 mod input;
 mod outliner;
 mod theme;
+mod tools;
 #[cfg(target_os = "linux")]
 mod wayland_drop;
 
