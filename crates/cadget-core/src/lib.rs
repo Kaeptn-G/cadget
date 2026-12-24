@@ -23,6 +23,7 @@ pub mod sketch;
 mod taper;
 pub mod tolerance;
 pub mod triangulate;
+mod validate;
 
 pub use command::{Command, CommandError, CommandSpec, Outcome};
 pub use document::{Document, Transform};

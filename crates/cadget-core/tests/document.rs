@@ -708,3 +708,20 @@ fn a_panic_inside_a_transaction_rolls_it_back() {
     assert_eq!(*doc.scene(), before);
     assert!(doc.undo(), "the transaction is closed");
 }
+
+#[test]
+fn a_kept_tool_shares_no_faces_with_the_result() {
+    let mut doc = Document::new();
+    let target = boxed(&mut doc, 0.0, 0.0, 10.0, 10.0, 10.0);
+    let tool = boxed(&mut doc, 5.0, 5.0, 10.0, 10.0, 10.0);
+    doc.execute(&Command::Boolean(Boolean {
+        op: BooleanOp::Subtract,
+        target,
+        tool,
+        keep_tool: true,
+    }))
+    .unwrap();
+    let kept = body_mesh(&doc, tool).clone();
+    let result = body_mesh(&doc, target);
+    assert!(kept.faces.iter().all(|f| result.face_index(f.id).is_none()));
+}

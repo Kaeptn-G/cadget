@@ -1,6 +1,6 @@
 //! Document: a Scene plus undo/redo, mutated only through Commands.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::boolean::BooleanOp;
@@ -163,6 +163,9 @@ impl Drop for OpenTransaction<'_> {
 fn apply(scene: &mut Scene, cmd: &Command) -> Result<Outcome, CommandError> {
     let outcome = apply_command(scene, cmd)?;
     scene.prune_groups();
+    scene
+        .validate()
+        .unwrap_or_else(|e| panic!("VALIDATE {cmd:?}: {e}"));
     Ok(outcome)
 }
 
@@ -687,6 +690,12 @@ fn boolean(scene: &mut Scene, c: &Boolean) -> Result<Outcome, CommandError> {
         .map_err(CommandError::Invalid)?;
     if scene.bodies[ti].kind == BodyKind::Mesh {
         mesh = TriMesh::from_faces(&mesh).triangle_faces(|| scene.alloc_id());
+    } else if c.keep_tool {
+        // The tool keeps its Faces, so those the target got from it need new ids.
+        let kept: HashSet<EntityId> = b.faces.iter().map(|f| f.id).collect();
+        for f in mesh.faces.iter_mut().filter(|f| kept.contains(&f.id)) {
+            f.id = scene.alloc_id();
+        }
     }
     scene.bodies[ti].mesh = Arc::new(mesh);
     let mut outcome = Outcome {

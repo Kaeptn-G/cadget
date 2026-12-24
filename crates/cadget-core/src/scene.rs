@@ -129,6 +129,11 @@ impl Scene {
         EntityId(self.next_id)
     }
 
+    /// The last id handed out.
+    pub(crate) fn last_id(&self) -> u64 {
+        self.next_id
+    }
+
     pub fn body(&self, id: EntityId) -> Option<&Body> {
         self.bodies.iter().find(|b| b.id == id)
     }
