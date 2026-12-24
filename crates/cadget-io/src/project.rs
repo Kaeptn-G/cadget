@@ -28,7 +28,7 @@ pub fn save_project(scene: &Scene, w: impl Write + Seek) -> Result<(), IoError> 
     serde_json::to_writer_pretty(&mut zip, &meta).map_err(json_err)?;
     zip.start_file("scene.json", opts).map_err(zip_err)?;
     serde_json::to_writer(&mut zip, scene).map_err(json_err)?;
-    zip.finish().map_err(zip_err)?;
+    zip.finish().map_err(zip_err)?.flush()?;
     Ok(())
 }
 

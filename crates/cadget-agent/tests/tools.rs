@@ -439,3 +439,24 @@ fn detached_calls_take_turns() {
     writer.join().unwrap();
     assert_eq!(seen, 1);
 }
+
+/// Writing to `/dev/full` fails as on a full disk.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_disk_is_reported_by_export_and_save() {
+    let mut s = Session::default();
+    call(
+        &mut s,
+        "run_commands",
+        json!({"commands": [
+            {"command": "draw_rectangle", "corner": [0, 0, 0], "width": 5, "depth": 5},
+            {"command": "push_pull", "face": "$0", "distance": 2}
+        ]}),
+    );
+    for ascii in [false, true] {
+        let args = json!({"path": "/dev/full", "ascii": ascii});
+        assert!(call_tool(&mut s, "export_stl", args).is_err());
+    }
+    assert!(call_tool(&mut s, "save", json!({"path": "/dev/full"})).is_err());
+    assert!(s.is_dirty() && s.path.is_none());
+}

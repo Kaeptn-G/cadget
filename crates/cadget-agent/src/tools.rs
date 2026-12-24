@@ -5,7 +5,6 @@
 //! save or export files.
 
 use std::fs::File;
-use std::io::BufWriter;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
@@ -41,8 +40,8 @@ impl Session {
         let path = path
             .or_else(|| self.path.clone())
             .ok_or("no path given and the session has no file")?;
-        let f = File::create(&path).map_err(|e| e.to_string())?;
-        cadget_io::save_project(self.doc.scene(), BufWriter::new(f)).map_err(|e| e.to_string())?;
+        cadget_io::write_file(&path, |w| cadget_io::save_project(self.doc.scene(), w))
+            .map_err(|e| e.to_string())?;
         self.saved = self.doc.revision();
         self.path = Some(path.clone());
         Ok(path)
@@ -400,12 +399,11 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
                 ));
             }
             let mesh = cadget_io::scene_to_mesh(doc.scene(), true).map_err(|e| e.to_string())?;
-            let w = BufWriter::new(File::create(&path).map_err(|e| e.to_string())?);
-            if args.get("ascii").and_then(Value::as_bool).unwrap_or(false) {
-                cadget_io::write_stl_ascii(&mesh, w)
-            } else {
-                cadget_io::write_stl_binary(&mesh, w)
-            }
+            let ascii = args.get("ascii").and_then(Value::as_bool).unwrap_or(false);
+            cadget_io::write_file(&path, |w| match ascii {
+                true => cadget_io::write_stl_ascii(&mesh, w),
+                false => cadget_io::write_stl_binary(&mesh, w),
+            })
             .map_err(|e| e.to_string())?;
             let mut out = json!({ "exported": path, "triangles": mesh.triangles.len(), "volume_mm3": mesh.volume() });
             if !problems.is_empty() {

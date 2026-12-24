@@ -5,7 +5,9 @@ use std::io::{self, Read, Seek, Write};
 use cadget_core::command::{ImportKind, ImportMesh};
 use cadget_core::{Command, DVec3, Scene};
 
+mod file;
 mod project;
+pub use file::write_file;
 pub use project::{FORMAT_VERSION, load_project, save_project};
 
 #[derive(Debug, thiserror::Error)]
@@ -99,7 +101,7 @@ pub fn write_stl_binary(m: &TriangleMesh, mut w: impl Write) -> io::Result<()> {
         }
         w.write_all(&[0, 0])?;
     }
-    Ok(())
+    w.flush()
 }
 
 pub fn write_stl_ascii(m: &TriangleMesh, mut w: impl Write) -> io::Result<()> {
@@ -119,7 +121,8 @@ pub fn write_stl_ascii(m: &TriangleMesh, mut w: impl Write) -> io::Result<()> {
         writeln!(w, "    endloop")?;
         writeln!(w, "  endfacet")?;
     }
-    writeln!(w, "endsolid cadget")
+    writeln!(w, "endsolid cadget")?;
+    w.flush()
 }
 
 /// Reads an STL file into an `import_mesh` Command for a Body called `name`,

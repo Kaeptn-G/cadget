@@ -1791,12 +1791,7 @@ impl CadgetApp {
     }
 
     fn write_stl(&mut self, mesh: &cadget_io::TriangleMesh, path: &std::path::Path) {
-        let result = std::fs::File::create(path)
-            .map_err(|e| e.to_string())
-            .and_then(|f| {
-                cadget_io::write_stl_binary(mesh, std::io::BufWriter::new(f))
-                    .map_err(|e| e.to_string())
-            });
+        let result = cadget_io::write_file(path, |w| cadget_io::write_stl_binary(mesh, w));
         self.status = match result {
             Ok(()) => format!(
                 "exported {} triangles to {}",
