@@ -11,6 +11,9 @@ impl CadgetApp {
             Ok(scene) => {
                 *self.session() = Session::opened(scene, Some(path.clone()));
                 self.close_section();
+                // Ids and revisions mean something else now.
+                self.preview_cache = None;
+                self.open_group = None;
                 self.status = format!("opened {}", path.display());
                 self.selection.clear();
                 self.frame_all();
@@ -40,8 +43,10 @@ impl CadgetApp {
             Err(open) => self.dialog = Some(open),
             Ok((Purpose::Import, paths)) => self.import_paths(paths),
             Ok((purpose, mut paths)) => match (purpose, paths.pop()) {
-                (Purpose::Open, Some(path)) => self.open_path(path),
-                (Purpose::Save, Some(path)) => self.save_to(path),
+                (Purpose::Open, Some(path)) => {
+                    self.unless_unsaved(ctx, Next::Open(path));
+                }
+                (Purpose::Save(next), Some(path)) => self.save_to(ctx, path, next),
                 (Purpose::Export(mesh), Some(path)) => self.write_stl(&mesh, &path),
                 _ => {}
             },
@@ -52,20 +57,99 @@ impl CadgetApp {
         self.ask_for_file(Purpose::Open);
     }
 
-    pub(super) fn save(&mut self, save_as: bool) {
+    pub(super) fn save(&mut self, ctx: &egui::Context, save_as: bool) {
+        self.save_then(ctx, save_as, None);
+    }
+
+    /// Saves, asking for a file if there is none or with `save_as`, and then
+    /// does `next`. If nothing is saved after all, `next` is off.
+    fn save_then(&mut self, ctx: &egui::Context, save_as: bool, next: Option<Next>) {
         let current = self.session().path.clone();
         match current {
-            Some(path) if !save_as => self.save_to(path),
-            _ => self.ask_for_file(Purpose::Save),
+            Some(path) if !save_as => self.save_to(ctx, path, next),
+            _ => self.ask_for_file(Purpose::Save(next)),
         }
     }
 
-    pub(super) fn save_to(&mut self, path: PathBuf) {
+    fn save_to(&mut self, ctx: &egui::Context, path: PathBuf, next: Option<Next>) {
         let result = self.session().save(Some(path));
-        self.status = match result {
-            Ok(path) => format!("saved {}", path.display()),
-            Err(e) => format!("save failed: {e}"),
+        match result {
+            Ok(path) => {
+                self.status = format!("saved {}", path.display());
+                if let Some(next) = next {
+                    self.go_on(ctx, next);
+                }
+            }
+            Err(e) => self.status = format!("save failed: {e}"),
+        }
+    }
+
+    /// Does `next`, which gives up the project, but asks first if that would
+    /// lose changes ([`Self::unsaved_ui`]).
+    fn unless_unsaved(&mut self, ctx: &egui::Context, next: Next) {
+        if self.session().is_dirty() {
+            self.unsaved = Some(next);
+        } else {
+            self.go_on(ctx, next);
+        }
+    }
+
+    fn go_on(&mut self, ctx: &egui::Context, next: Next) {
+        match next {
+            Next::Open(path) => self.open_path(path),
+            Next::Quit => {
+                self.quit = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+
+    /// Keeps the window open while there are unsaved changes to ask about.
+    pub(super) fn poll_close(&mut self, ctx: &egui::Context) {
+        let closing = ctx.input(|i| i.viewport().close_requested());
+        if closing && !self.quit && self.session().is_dirty() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.unsaved = Some(Next::Quit);
+        }
+    }
+
+    /// Asks what to do with unsaved changes: save, discard or stay.
+    pub(super) fn unsaved_ui(&mut self, ctx: &egui::Context) {
+        let Some(next) = self.unsaved.clone() else {
+            return;
         };
+        let name = {
+            let session = self.session();
+            let name = session.path.as_ref().and_then(|p| p.file_name());
+            name.map_or("this project".into(), |n| n.to_string_lossy().into_owned())
+        };
+        let (mut save, mut discard, mut cancel) = (false, false, false);
+        let modal = egui::Modal::new(egui::Id::unique("cadget unsaved")).show(ctx, |ui| {
+            ui.set_max_width(360.0);
+            ui.heading("Unsaved changes");
+            ui.add_space(4.0);
+            ui.label(match &next {
+                Next::Open(_) => format!("Save the changes to {name} before opening another?"),
+                Next::Quit => format!("Save the changes to {name} before closing?"),
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                save = ui.button("Save").clicked();
+                discard = ui.button("Discard").clicked();
+                cancel = ui.button("Cancel").clicked();
+            });
+        });
+        // Escape and a click beside it cancel, Enter saves unless a button has the focus.
+        cancel |= modal.should_close();
+        save |= ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.key_pressed(Key::Enter));
+        if save || discard || cancel {
+            self.unsaved = None;
+        }
+        if save {
+            self.save_then(ctx, false, Some(next));
+        } else if discard {
+            self.go_on(ctx, next);
+        }
     }
 
     /// Ctrl+E: warns first if a visible Body is not Manifold.
@@ -195,5 +279,112 @@ impl CadgetApp {
             ),
             Err(e) => format!("export failed: {e}"),
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::testing::Harness;
+    use super::*;
+    use egui::ViewportCommand::{CancelClose, Close};
+
+    /// An app with unsaved changes to a file, and the file.
+    fn changed() -> (Harness, tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("part.cadget");
+        let mut h = Harness::new();
+        h.app.session().save(Some(path.clone())).unwrap();
+        h.draw(0.0);
+        (h, dir, path)
+    }
+
+    fn sketches(path: &std::path::Path) -> usize {
+        let file = std::fs::File::open(path).unwrap();
+        cadget_io::load_project(file).unwrap().sketch.len()
+    }
+
+    #[test]
+    fn closing_without_changes_does_not_ask() {
+        let mut h = Harness::new();
+        h.run_with(Vec::new(), true);
+        assert!(h.app.unsaved.is_none() && !h.sent.contains(&CancelClose));
+    }
+
+    #[test]
+    fn closing_with_changes_asks_and_escape_stays() {
+        let (mut h, _dir, path) = changed();
+        h.run_with(Vec::new(), true);
+        assert!(h.sent.contains(&CancelClose));
+        assert_eq!(h.app.unsaved, Some(Next::Quit));
+        h.key(Key::Escape);
+        assert!(h.app.unsaved.is_none() && !h.sent.contains(&Close));
+        assert_eq!(sketches(&path), 0);
+        assert!(h.app.session().is_dirty());
+    }
+
+    #[test]
+    fn enter_saves_and_closes() {
+        let (mut h, _dir, path) = changed();
+        h.run_with(Vec::new(), true);
+        h.key(Key::Enter);
+        assert!(h.sent.contains(&Close));
+        assert_eq!(sketches(&path), 1);
+        // The window closes now, even if an agent changes something again.
+        h.draw(20.0);
+        h.run_with(Vec::new(), true);
+        assert!(!h.sent.contains(&CancelClose));
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_window_open() {
+        let (mut h, dir, _) = changed();
+        h.app.session().path = Some(dir.path().join("no folder").join("part.cadget"));
+        h.run_with(Vec::new(), true);
+        h.key(Key::Enter);
+        assert!(!h.sent.contains(&Close) && !h.app.quit);
+        assert!(h.app.status.starts_with("save failed"));
+    }
+
+    #[test]
+    fn opening_another_file_asks_first() {
+        let (mut h, dir, _) = changed();
+        let other = dir.path().join("other.cadget");
+        Session::default().save(Some(other.clone())).unwrap();
+        let ctx = h.ctx.clone();
+        h.app.unless_unsaved(&ctx, Next::Open(other.clone()));
+        assert_eq!(h.app.session().doc.scene().sketch.len(), 1, "still there");
+        h.key(Key::Enter);
+        assert_eq!(h.app.session().path, Some(other));
+        assert!(h.app.session().doc.scene().sketch.is_empty());
+    }
+
+    #[test]
+    fn a_new_project_is_asked_for_a_file_before_it_closes() {
+        let mut h = Harness::new();
+        h.draw(0.0);
+        h.app.unsaved = Some(Next::Quit);
+        let ctx = h.ctx.clone();
+        h.app.save_then(&ctx, false, Some(Next::Quit));
+        assert!(matches!(h.app.ask, Some(Purpose::Save(Some(Next::Quit)))));
+        assert!(!h.app.quit);
+    }
+
+    #[test]
+    fn a_preview_follows_changes_from_elsewhere() {
+        let mut h = Harness::new();
+        let plane = DrawPlane::new(DVec3::Z);
+        h.app.preview = Some(rectangle(DVec3::ZERO, plane, 5.0, 5.0));
+        let shown = |h: &mut Harness| {
+            let ctx = h.ctx.clone();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                h.app
+                    .paint(ui, Rect::from_min_size(Pos2::ZERO, Vec2::splat(500.0)));
+            });
+            out.textures_delta.clear();
+            h.app.preview_cache.as_ref().unwrap().scene.sketch.len()
+        };
+        assert_eq!(shown(&mut h), 1);
+        h.draw(50.0);
+        assert_eq!(shown(&mut h), 2);
     }
 }

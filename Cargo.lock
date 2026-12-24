@@ -395,6 +395,7 @@ dependencies = [
  "rfd",
  "rustix 1.1.6",
  "serde_json",
+ "tempfile",
  "tokio",
  "wayland-client",
  "winit",

@@ -224,10 +224,10 @@ impl CadgetApp {
                 self.open_dialog();
             }
             if ui.button("Save  Ctrl+S").clicked() {
-                self.save(false);
+                self.save(ui.ctx(), false);
             }
             if ui.button("Save as…  Ctrl+Shift+S").clicked() {
-                self.save(true);
+                self.save(ui.ctx(), true);
             }
             ui.separator();
             if ui.button("Import STL…  Ctrl+I").clicked() {

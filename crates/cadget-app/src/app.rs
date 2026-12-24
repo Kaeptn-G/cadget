@@ -30,7 +30,7 @@ use cadget_core::select::{RectMode, edge_near, guide_near, select_in_rect};
 use cadget_core::{BodyKind, Command, DVec3, Document, EntityId, Hit, Ray, Scene};
 
 use crate::config::{McpOptions, Settings};
-use crate::dialog::{FileDialog, Purpose};
+use crate::dialog::{FileDialog, Next, Purpose};
 use crate::import::{ImportJob, is_stl};
 use cadget_render::BodyDraw;
 use cadget_render::{Camera, Highlight, Renderer, SceneGeometry, StandardView, body_draws, wgpu};
@@ -216,6 +216,8 @@ enum Pending {
 /// matrix instead of changing their meshes.
 struct PreviewCache {
     command: Command,
+    /// The document revision the Command ran on.
+    revision: u64,
     scene: Scene,
     placed: Option<Placed>,
 }
@@ -232,7 +234,8 @@ struct Placed {
 /// Runs the preview `cmd` on a copy of `current`. A Move, Rotate or Scale
 /// only runs on what is not a Body or Group; its Bodies are placed by the
 /// renderer, so large meshes need not be transformed every frame.
-fn preview_of(cmd: &Command, current: &Scene) -> PreviewCache {
+fn preview_of(cmd: &Command, doc: &Document) -> PreviewCache {
+    let current = doc.scene();
     let (run, placed) = match cmd.transform() {
         Some(t) if t.matrix.determinant().abs() > 1e-12 => {
             let rest: Vec<EntityId> = t
@@ -265,6 +268,7 @@ fn preview_of(cmd: &Command, current: &Scene) -> PreviewCache {
     };
     PreviewCache {
         command: cmd.clone(),
+        revision: doc.revision(),
         scene,
         placed,
     }
@@ -439,6 +443,10 @@ pub struct CadgetApp {
     outliner: Outliner,
     /// Bodies that are not Manifold, shown in a dialog before an export goes ahead.
     export_warning: Option<Vec<cadget_io::ExportProblem>>,
+    /// What waits for the answer whether to save the unsaved changes.
+    unsaved: Option<Next>,
+    /// The window may close, unsaved changes or not.
+    quit: bool,
     /// Whether the window with the licenses of the libraries is open.
     show_licenses: bool,
     /// What the pending Move, Rotate or Scale works on.
@@ -492,7 +500,8 @@ impl CadgetApp {
             circle_centers: Vec::new(),
             axis_lock: None,
             shift_lock: None,
-            settings: Settings::load(),
+            // Tests must not depend on the settings of whoever runs them.
+            settings: if cfg!(test) { Settings::default() } else { Settings::load() },
             scale_faces: false,
             move_copy: false,
             ctrl_tap: None,
@@ -503,6 +512,8 @@ impl CadgetApp {
             open_group: None,
             outliner: Outliner::default(),
             export_warning: None,
+            unsaved: None,
+            quit: false,
             show_licenses: false,
             op_targets: Vec::new(),
             drag_start: None,
@@ -1663,10 +1674,12 @@ impl CadgetApp {
                 }));
             }
             if i.consume_key(cmd | Modifiers::SHIFT, Key::S) {
-                actions.push(Box::new(|s| s.save(true)));
+                let ctx = ctx.clone();
+                actions.push(Box::new(move |s| s.save(&ctx, true)));
             }
             if i.consume_key(cmd, Key::S) {
-                actions.push(Box::new(|s| s.save(false)));
+                let ctx = ctx.clone();
+                actions.push(Box::new(move |s| s.save(&ctx, false)));
             }
             if i.consume_key(cmd, Key::O) {
                 actions.push(Box::new(|s| s.open_dialog()));
@@ -2769,15 +2782,14 @@ impl CadgetApp {
     fn paint(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let (shown_scene, placed) = match &self.preview {
             Some(cmd) => {
-                let fresh = self
+                let session = lock_session(&self.session);
+                let cached = self
                     .preview_cache
-                    .as_ref()
-                    .is_none_or(|c| &c.command != cmd);
-                if fresh {
-                    let preview = preview_of(cmd, self.session().doc.scene());
-                    self.preview_cache = Some(preview);
-                }
-                let c = self.preview_cache.as_ref().expect("filled above");
+                    .take()
+                    .filter(|c| c.command == *cmd && c.revision == session.doc.revision());
+                let c = self
+                    .preview_cache
+                    .insert(cached.unwrap_or_else(|| preview_of(cmd, &session.doc)));
                 (c.scene.clone(), c.placed.clone())
             }
             None => (self.session().doc.scene().clone(), None),
@@ -3444,16 +3456,21 @@ impl eframe::App for CadgetApp {
         ui.ctx()
             .send_viewport_cmd(egui::ViewportCommand::Title(title));
         // A text field (renaming in the outliner) gets the keys first.
-        if !ui.ctx().egui_wants_keyboard_input() {
+        self.poll_close(ui.ctx());
+        if !ui.ctx().egui_wants_keyboard_input() && self.unsaved.is_none() {
             self.handle_keys(ui.ctx());
         }
 
         egui::CentralPanel::no_frame().show(ui, |ui| self.viewport_ui(ui));
         self.chrome(ui.ctx());
         self.export_warning_ui(ui.ctx());
+        self.unsaved_ui(ui.ctx());
         self.licenses_ui(ui.ctx());
     }
 }
+
+#[cfg(test)]
+mod testing;
 
 #[cfg(test)]
 mod tests {

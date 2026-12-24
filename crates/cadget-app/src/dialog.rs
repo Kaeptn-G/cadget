@@ -8,10 +8,20 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use cadget_io::TriangleMesh;
 use eframe::egui;
 
+/// What goes on once unsaved changes are saved or given up.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Next {
+    /// Open this project.
+    Open(PathBuf),
+    /// Close the window.
+    Quit,
+}
+
 /// What the file is for.
 pub enum Purpose {
     Open,
-    Save,
+    /// Saves the project, then goes on with what waited for that.
+    Save(Option<Next>),
     Import,
     /// Exports the model as it was when the user asked for it.
     Export(TriangleMesh),
@@ -34,7 +44,7 @@ impl FileDialog {
         match &purpose {
             Purpose::Open => Self::wait(purpose, one(project(dialog).pick_file())),
             Purpose::Import => Self::wait(purpose, many(stl(dialog).pick_files())),
-            Purpose::Save => Self::wait(
+            Purpose::Save(_) => Self::wait(
                 purpose,
                 one(project(dialog).set_file_name("part.cadget").save_file()),
             ),
@@ -91,7 +101,7 @@ mod tests {
             closed.recv().unwrap();
             Vec::new()
         };
-        let open = FileDialog::wait(Purpose::Save, choice);
+        let open = FileDialog::wait(Purpose::Save(None), choice);
         let Err(mut open) = open.poll(&ctx) else {
             panic!("still open");
         };
@@ -99,7 +109,7 @@ mod tests {
         loop {
             match open.poll(&ctx) {
                 Ok((purpose, paths)) => {
-                    assert!(matches!(purpose, Purpose::Save) && paths.is_empty());
+                    assert!(matches!(purpose, Purpose::Save(None)) && paths.is_empty());
                     break;
                 }
                 Err(d) => open = d,
