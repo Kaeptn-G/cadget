@@ -671,3 +671,40 @@ fn revisions_change_with_the_scene_and_come_back_with_undo() {
     doc.execute(&rect(9.0, 0.0, 1.0, 1.0)).unwrap();
     assert!(![r0, r1].contains(&doc.revision()));
 }
+
+#[test]
+fn a_failed_transaction_keeps_redo() {
+    let mut doc = Document::new();
+    doc.execute(&rect(0.0, 0.0, 5.0, 5.0)).unwrap();
+    let drawn = doc.scene().clone();
+    doc.undo();
+    let r = doc.transaction(|d| {
+        d.execute(&rect(20.0, 0.0, 5.0, 5.0))?;
+        d.execute(&pp(EntityId(999), 1.0))
+    });
+    assert!(r.is_err() && !doc.can_undo());
+    assert!(doc.redo());
+    assert_eq!(*doc.scene(), drawn);
+
+    // One that changes something ends it, as a single Command does.
+    doc.undo();
+    doc.transaction(|d| d.execute(&rect(20.0, 0.0, 5.0, 5.0)))
+        .unwrap();
+    assert!(!doc.can_redo());
+}
+
+#[test]
+fn a_panic_inside_a_transaction_rolls_it_back() {
+    let mut doc = Document::new();
+    doc.execute(&rect(0.0, 0.0, 5.0, 5.0)).unwrap();
+    let before = doc.scene().clone();
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = doc.transaction(|d| -> Result<(), CommandError> {
+            d.execute(&rect(20.0, 0.0, 5.0, 5.0))?;
+            panic!("a bug in the kernel");
+        });
+    }));
+    assert!(panicked.is_err());
+    assert_eq!(*doc.scene(), before);
+    assert!(doc.undo(), "the transaction is closed");
+}

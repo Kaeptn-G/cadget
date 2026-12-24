@@ -36,8 +36,7 @@ pub struct Document {
     last_revision: u64,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
-    /// Snapshot taken when the outermost open Transaction began.
-    txn: Option<Snapshot>,
+    /// How many Transactions are open, one inside the other.
     txn_depth: u32,
 }
 
@@ -72,55 +71,39 @@ impl Document {
         let mut next = self.scene.clone();
         let outcome = apply(&mut next, cmd)?;
         let before = std::mem::replace(&mut self.scene, next);
-        if self.txn.is_none() {
-            self.undo.push((before, self.revision));
-        }
+        let before = (before, self.revision);
         self.revision = self.new_revision();
-        self.redo.clear();
+        if self.txn_depth == 0 {
+            self.add_undo_step(before);
+        }
         Ok(outcome)
     }
 
-    /// Starts a Transaction; nested calls join the outer one.
-    pub fn begin(&mut self) {
-        if self.txn_depth == 0 {
-            self.txn = Some((self.scene.clone(), self.revision));
-        }
-        self.txn_depth += 1;
+    fn add_undo_step(&mut self, before: Snapshot) {
+        self.undo.push(before);
+        self.redo.clear();
     }
 
-    /// Ends a Transaction; the outermost commit becomes a single undo step.
-    pub fn commit(&mut self) {
-        assert!(self.txn_depth > 0, "commit without begin");
-        self.txn_depth -= 1;
-        if self.txn_depth == 0 {
-            let before = self.txn.take().expect("open transaction");
-            if before.1 != self.revision {
-                self.undo.push(before);
-            }
-        }
-    }
-
-    /// Runs `f` as one Transaction; on error everything inside is rolled back.
+    /// Runs `f` as one Transaction, a single undo step; on an error or a panic
+    /// everything inside is rolled back. Nested calls join the outer one.
     pub fn transaction<T>(
         &mut self,
         f: impl FnOnce(&mut Self) -> Result<T, CommandError>,
     ) -> Result<T, CommandError> {
-        let snapshot = (self.scene.clone(), self.revision);
-        self.begin();
-        let r = f(self);
-        if r.is_err() {
-            (self.scene, self.revision) = snapshot;
+        let open = OpenTransaction::begin(self);
+        let r = f(open.doc);
+        if r.is_ok() {
+            open.commit();
         }
-        self.commit();
         r
     }
 
     pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty() && self.txn.is_none()
+        !self.undo.is_empty() && self.txn_depth == 0
     }
 
     pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty() && self.txn.is_none()
+        !self.redo.is_empty() && self.txn_depth == 0
     }
 
     pub fn undo(&mut self) -> bool {
@@ -143,6 +126,37 @@ impl Document {
         self.undo
             .push((current, std::mem::replace(&mut self.revision, revision)));
         true
+    }
+}
+
+/// A Transaction under way. Dropped without [`Self::commit`], also by a
+/// panic, it puts the Document back to where it began.
+struct OpenTransaction<'a> {
+    doc: &'a mut Document,
+    before: Option<Snapshot>,
+}
+
+impl<'a> OpenTransaction<'a> {
+    fn begin(doc: &'a mut Document) -> Self {
+        doc.txn_depth += 1;
+        let before = Some((doc.scene.clone(), doc.revision));
+        OpenTransaction { doc, before }
+    }
+
+    fn commit(mut self) {
+        let before = self.before.take().expect("not committed yet");
+        if self.doc.txn_depth == 1 && before.1 != self.doc.revision {
+            self.doc.add_undo_step(before);
+        }
+    }
+}
+
+impl Drop for OpenTransaction<'_> {
+    fn drop(&mut self) {
+        self.doc.txn_depth -= 1;
+        if let Some(before) = self.before.take() {
+            (self.doc.scene, self.doc.revision) = before;
+        }
     }
 }
 
