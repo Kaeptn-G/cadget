@@ -51,6 +51,10 @@ bring it back, add its targets there and `macos-latest` in `ci.yml`. The MSI is 
 (STL, `.cadget`), `cadget-render` (wgpu, also headless), `cadget-agent` (tool layer + MCP),
 `cadget-app` (egui app, `cadget` binary), `cadget-docs` (builds the documentation site).
 
+What the tools of the app do is in `crates/cadget-app/src/tools.rs`, which knows no window: a cursor,
+clicks and typed values go in, a preview and a Command come out. `src/app/flows.rs` tests the whole
+app with mouse and keys, also without a window.
+
 ## Agents over MCP
 
 **Live, in the running app:** the app serves MCP over HTTP on `http://127.0.0.1:7280/mcp`
