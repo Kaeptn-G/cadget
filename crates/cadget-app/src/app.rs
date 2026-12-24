@@ -9,8 +9,8 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use cadget_agent::Session;
 use cadget_agent::http::HttpServer;
+use cadget_agent::{Session, lock_session};
 
 use cadget_core::boolean::BooleanOp;
 use cadget_core::command::{
@@ -525,7 +525,7 @@ impl CadgetApp {
 
     /// The shared session. Hold the guard only briefly: the MCP server waits on it.
     fn session(&self) -> MutexGuard<'_, Session> {
-        self.session.lock().unwrap_or_else(|e| e.into_inner())
+        lock_session(&self.session)
     }
 
     /// Executes `cmd` as one undo step (see [`execute_in`]) and warms the
@@ -694,7 +694,7 @@ impl CadgetApp {
             self.cut_material = None;
             return;
         };
-        let session = self.session.lock().unwrap_or_else(|e| e.into_inner());
+        let session = lock_session(&self.session);
         let revision = session.doc.revision();
         let fresh = self
             .cut_material
@@ -2094,7 +2094,7 @@ impl CadgetApp {
         // Hover, inference and tool preview
         self.viewport_rect = rect;
         {
-            let session = self.session.lock().unwrap_or_else(|e| e.into_inner());
+            let session = lock_session(&self.session);
             let scene = session.doc.scene();
             self.selection.retain(|id| scene.contains(*id));
             if self.open_group.is_some_and(|g| scene.group(g).is_none()) {

@@ -11,7 +11,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
 
 use base64::Engine;
 
-use crate::tools::{Session, ToolOutput, call_tool, render_scene_view, tool_defs};
+use crate::tools::{Session, ToolOutput, call_tool, lock_session, render_scene_view, tool_defs};
 
 const INSTRUCTIONS: &str = "Cadget is a push/pull CAD tool for 3D printing. All lengths are millimetres, \
 precision 0.01 mm, Z is up. Typical flow: draw_rectangle or draw_circle -> push_pull the returned sketch face id \
@@ -71,16 +71,11 @@ impl ServerHandler for CadgetMcp {
         // Each works on a copy of the session, so the app stays responsive meanwhile.
         let result = tokio::task::spawn_blocking(move || {
             if name == "render_view" {
-                let scene = session
-                    .lock()
-                    .expect("session lock poisoned")
-                    .doc
-                    .scene()
-                    .clone();
+                let scene = lock_session(&session).doc.scene().clone();
                 return render_scene_view(&scene, &args).map(ToolOutput::Png);
             }
             // On a copy: a long tool does not stall the app's window.
-            crate::run_detached(&session, |s| call_tool(s, &name, args.clone()))
+            crate::run_detached(&session, |s| call_tool(s, &name, args.clone()))?
         })
         .await
         .map_err(|e| ErrorData::internal_error(e.to_string(), None))?;

@@ -6,24 +6,42 @@
 
 use std::fs::File;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use cadget_core::{Command, Document, Scene};
 use serde_json::{Value, json};
 
 /// The document an agent (and the app) works on, plus the file it belongs to.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Session {
+    /// Differs between sessions, but not between copies of one: opening
+    /// another file starts a new session.
+    id: u64,
     pub doc: Document,
     pub path: Option<PathBuf>,
     /// The Document revision last saved or opened, for unsaved-changes tracking.
     pub saved: u64,
 }
 
+impl Default for Session {
+    fn default() -> Self {
+        Session::opened(Scene::default(), None)
+    }
+}
+
+/// Locks a shared session. One left by a panic goes on being used: a
+/// Document rolls back what a panic interrupts.
+pub fn lock_session(session: &Mutex<Session>) -> MutexGuard<'_, Session> {
+    session.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 impl Session {
     /// A session on an already loaded scene from `path`.
     pub fn opened(scene: Scene, path: Option<PathBuf>) -> Self {
+        static LAST_ID: AtomicU64 = AtomicU64::new(0);
         Session {
+            id: LAST_ID.fetch_add(1, Ordering::Relaxed),
             saved: 0,
             doc: Document::from_scene(scene),
             path,
@@ -212,40 +230,47 @@ fn path_arg(args: &Value, key: &str) -> Option<PathBuf> {
     args.get(key).and_then(Value::as_str).map(PathBuf::from)
 }
 
-/// Executes one tool call. `Err` carries a message meant for the agent.
 /// Runs `f` on a copy of the session without holding its lock, so long work
 /// (an import, a boolean of large meshes) does not stall whoever else uses
 /// the session, such as the app's window. The copy, with the caches of its
 /// new meshes warmed, replaces the session if that did not change in the
 /// meantime; otherwise `f` runs again, on the session itself, under the lock.
+/// If another file was opened in the meantime, `f` does not run again, because
+/// its ids mean something else there: its result is dropped and `Err` says so.
 ///
 /// Detached calls take turns (one process has one session), so a client that
 /// sends a change and then a read without waiting sees the change, as when
 /// calls held the lock throughout. Only the session's other users, such as
 /// the window, go on meanwhile. `f` must not call `run_detached` itself.
-pub fn run_detached<T>(session: &Mutex<Session>, mut f: impl FnMut(&mut Session) -> T) -> T {
+pub fn run_detached<T>(
+    session: &Mutex<Session>,
+    mut f: impl FnMut(&mut Session) -> T,
+) -> Result<T, String> {
     static TURN: Mutex<()> = Mutex::new(());
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let lock = || session.lock().unwrap_or_else(|e| e.into_inner());
     let state = |s: &Session| (s.doc.revision(), s.saved, s.path.clone());
-    let mut copy = lock().clone();
+    let mut copy = lock_session(session).clone();
     let base = state(&copy);
     let before = copy.doc.scene().clone();
     let out = f(&mut copy);
     for b in copy.doc.scene().bodies_changed_since(&before) {
         b.cached().warm();
     }
-    let mut s: MutexGuard<'_, Session> = lock();
+    let mut s = lock_session(session);
+    if s.id != copy.id {
+        return Err("another file was opened meanwhile, so nothing was changed in it".into());
+    }
     if state(&s) == base {
         *s = copy;
-        return out;
+        return Ok(out);
     }
     let before = s.doc.scene().clone();
     let out = f(&mut s);
     cadget_core::cache::warm_in_background(s.doc.scene().bodies_changed_since(&before));
-    out
+    Ok(out)
 }
 
+/// Executes one tool call. `Err` carries a message meant for the agent.
 pub fn call_tool(session: &mut Session, name: &str, args: Value) -> Result<ToolOutput, String> {
     if name == "render_view" {
         return render_view(session, &args).map(ToolOutput::Png);

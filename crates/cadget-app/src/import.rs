@@ -51,8 +51,15 @@ impl ImportJob {
             .name("cadget import".into())
             .spawn(move || {
                 let files: Vec<_> = paths.iter().map(|p| (body_name(p), read(p))).collect();
-                let _ = tx.send(cadget_agent::run_detached(&session, |s| {
-                    add(&mut s.doc, &files, open)
+                let done = cadget_agent::run_detached(&session, |s| add(&mut s.doc, &files, open));
+                let _ = tx.send(done.unwrap_or_else(|e| {
+                    Imported {
+                        failed: files
+                            .into_iter()
+                            .map(|(name, _)| (name, e.clone()))
+                            .collect(),
+                        ..Default::default()
+                    }
                 }));
             })
             .expect("spawn a thread");

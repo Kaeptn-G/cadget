@@ -389,7 +389,8 @@ fn detached_calls_work_on_a_copy_and_install_it() {
     let out = cadget_agent::run_detached(&session, |s| {
         let face = rectangle(s, 0.0)["created"][0].clone();
         call(s, "push_pull", json!({ "face": face, "distance": 5.0 }))
-    });
+    })
+    .unwrap();
     let s = session.lock().unwrap();
     let body = out["created"][0].as_u64().unwrap();
     let b = s.doc.scene().body(cadget_core::EntityId(body)).unwrap();
@@ -417,7 +418,23 @@ fn run_and_interfere(session: &std::sync::Mutex<Session>, calls: &mut usize) {
             rectangle(&mut session.lock().unwrap(), 50.0);
         }
         rectangle(s, 0.0)
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_detached_call_does_not_reach_a_file_opened_meanwhile() {
+    let session = std::sync::Mutex::new(Session::default());
+    let mut calls = 0;
+    let out = cadget_agent::run_detached(&session, |s| {
+        calls += 1;
+        // As new and as unnamed as the one before, but another one.
+        *session.lock().unwrap() = Session::default();
+        rectangle(s, 0.0)
     });
+    assert!(out.unwrap_err().contains("another file"));
+    assert_eq!(calls, 1);
+    assert!(session.lock().unwrap().doc.scene().sketch.is_empty());
 }
 
 #[test]
@@ -435,8 +452,8 @@ fn detached_calls_take_turns() {
         })
     });
     wait.recv().unwrap();
-    let seen = cadget_agent::run_detached(&session, |s| s.doc.scene().sketch.len());
-    writer.join().unwrap();
+    let seen = cadget_agent::run_detached(&session, |s| s.doc.scene().sketch.len()).unwrap();
+    writer.join().unwrap().unwrap();
     assert_eq!(seen, 1);
 }
 

@@ -9,5 +9,6 @@ pub mod mcp;
 pub mod tools;
 
 pub use tools::{
-    Session, ToolDef, ToolOutput, call_tool, render_scene_view, run_detached, tool_defs,
+    Session, ToolDef, ToolOutput, call_tool, lock_session, render_scene_view, run_detached,
+    tool_defs,
 };

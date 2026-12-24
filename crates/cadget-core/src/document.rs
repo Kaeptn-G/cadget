@@ -508,7 +508,6 @@ fn set_visible(scene: &mut Scene, c: &SetVisible) -> Result<Outcome, CommandErro
     })
 }
 
-/// The cleaned-up triangles of an import.
 /// The welded, cleaned and oriented mesh, with its Edges.
 fn cleaned(
     vertices: &[[f64; 3]],
@@ -1275,12 +1274,6 @@ fn rotation(axis: DVec3, degrees: f64) -> glam::DMat3 {
     glam::DMat3::IDENTITY * c + cross * s + outer * (1.0 - c)
 }
 
-/// Applies an affine transform to Bodies, Sketch Faces, loose Edges and
-/// Guides: `point` maps
-/// positions, `normal` maps Sketch Face normals, and `mirrored` (a negative
-/// determinant) reverses every loop so Faces keep their orientation. With
-/// `copy` the transformed copies get new ids and the originals stay. Fails
-/// if an Edge would become shorter than the merge tolerance.
 /// What an affine transform does to shapes besides placing them.
 #[derive(Clone, Copy)]
 struct Shape {
@@ -1304,6 +1297,11 @@ fn carry(shape: Shape, from: &Arc<FaceMesh>, to: &Arc<FaceMesh>) {
     }
 }
 
+/// Applies an affine transform to Bodies, Sketch Faces, loose Edges and
+/// Guides: `point` maps positions, `normal` maps Sketch Face normals, and a
+/// mirroring `shape` reverses every loop so Faces keep their orientation.
+/// With `copy` the transformed copies get new ids and the originals stay.
+/// Fails if an Edge would become shorter than the merge tolerance.
 fn transform_entities(
     scene: &mut Scene,
     ids: &[EntityId],
@@ -1312,12 +1310,6 @@ fn transform_entities(
     point: impl Fn(DVec3) -> DVec3,
     normal: impl Fn(DVec3) -> DVec3,
 ) -> Result<Outcome, CommandError> {
-    let collapsed = || {
-        CommandError::Invalid(format!(
-            "an Edge would be shorter than the merge tolerance ({} mm)",
-            crate::tolerance::MERGE_TOLERANCE
-        ))
-    };
     if ids.is_empty() {
         return Err(CommandError::Invalid("ids must not be empty".into()));
     }
