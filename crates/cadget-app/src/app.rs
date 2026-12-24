@@ -3470,6 +3470,8 @@ impl eframe::App for CadgetApp {
 }
 
 #[cfg(test)]
+mod flows;
+#[cfg(test)]
 mod testing;
 
 #[cfg(test)]

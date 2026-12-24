@@ -331,6 +331,7 @@ mod tests {
         assert_eq!(sketches(&path), 1);
         // The window closes now, even if an agent changes something again.
         h.draw(20.0);
+        h.sent.clear();
         h.run_with(Vec::new(), true);
         assert!(!h.sent.contains(&CancelClose));
     }

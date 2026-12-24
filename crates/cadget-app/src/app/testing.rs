@@ -7,8 +7,10 @@ pub(super) struct Harness {
     pub app: CadgetApp,
     pub ctx: egui::Context,
     frame: eframe::Frame,
-    /// The commands the last frame sent to the window.
+    /// The commands sent to the window so far.
     pub sent: Vec<egui::ViewportCommand>,
+    pub modifiers: Modifiers,
+    time: f64,
 }
 
 impl Harness {
@@ -24,6 +26,8 @@ impl Harness {
             ctx,
             frame: eframe::Frame::_new_kittest(),
             sent: Vec::new(),
+            modifiers: Modifiers::NONE,
+            time: 0.0,
         };
         h.run(Vec::new()); // the first frame only lays things out
         h
@@ -34,8 +38,11 @@ impl Harness {
     }
 
     /// One frame; with `close` the user has asked to close the window.
-    pub fn run_with(&mut self, events: Vec<egui::Event>, close: bool) {
+    pub fn run_with(&mut self, mut events: Vec<egui::Event>, close: bool) {
+        events.insert(0, egui::Event::ModifiersChanged(self.modifiers));
+        self.time += 0.05;
         let mut input = egui::RawInput {
+            time: Some(self.time),
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
             events,
             ..Default::default()
@@ -50,17 +57,84 @@ impl Harness {
             .run_ui(input, |ui| self.app.ui(ui, &mut self.frame));
         out.textures_delta.clear();
         let window = out.viewport_output.remove(&egui::ViewportId::ROOT);
-        self.sent = window.map(|w| w.commands).unwrap_or_default();
+        self.sent
+            .extend(window.map(|w| w.commands).unwrap_or_default());
     }
 
+    /// Presses and releases `key`.
     pub fn key(&mut self, key: Key) {
-        self.run(vec![egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: Modifiers::NONE,
-        }]);
+        for pressed in [true, false] {
+            self.run(vec![egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: self.modifiers,
+            }]);
+        }
+    }
+
+    /// Where `p` is on screen.
+    pub fn at(&self, p: DVec3) -> Pos2 {
+        self.app.to_screen(self.app.viewport_rect, p)
+    }
+
+    /// Moves the mouse to where `p` is on screen.
+    pub fn point(&mut self, p: DVec3) {
+        let at = self.at(p);
+        self.run(vec![egui::Event::PointerMoved(at)]);
+    }
+
+    /// Moves the mouse to where `p` is on screen and clicks there.
+    pub fn click(&mut self, p: DVec3) {
+        self.time += 1.0; // not a double click
+        self.point(p);
+        let pos = self.at(p);
+        for pressed in [true, false] {
+            self.run(vec![egui::Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: self.modifiers,
+            }]);
+        }
+    }
+
+    /// Types `text` into the measurement box and presses Enter.
+    pub fn enter(&mut self, text: &str) {
+        for c in text.chars() {
+            self.run(vec![egui::Event::Text(c.into())]);
+        }
+        self.key(Key::Enter);
+    }
+
+    /// Presses and releases Ctrl.
+    pub fn ctrl_tap(&mut self) {
+        self.modifiers = Modifiers::COMMAND;
+        self.run(Vec::new());
+        self.modifiers = Modifiers::NONE;
+        self.run(Vec::new());
+    }
+
+    /// A box with a corner at `corner`, as an agent could make it.
+    pub fn boxed(&mut self, corner: DVec3, size: DVec3) -> EntityId {
+        let mut session = self.app.session();
+        let sketch = rectangle(corner, DrawPlane::new(DVec3::Z), size.x, size.y);
+        let face = session.doc.execute(&sketch).unwrap().created[0];
+        let distance = size.z;
+        let pull = Command::PushPull(PushPull { face, distance });
+        session.doc.execute(&pull).unwrap().created[0]
+    }
+
+    /// The corners of the box around `id`.
+    pub fn bounds(&self, id: EntityId) -> [[f64; 3]; 2] {
+        let session = self.app.session();
+        let (lo, hi) = cadget_core::measure::bounds(session.doc.scene(), &[id]).unwrap();
+        [lo, hi].map(|p| p.to_array().map(|c| (c * 1e6).round() / 1e6 + 0.0))
+    }
+
+    pub fn scene(&self) -> Scene {
+        self.app.session().doc.scene().clone()
     }
 
     /// Draws a square, as an agent could.
