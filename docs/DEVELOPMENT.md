@@ -36,11 +36,12 @@ GitHub Pages must be set to "GitHub Actions" in its settings.
 
 ## CI and releases
 
-CI (`.github/workflows/ci.yml`) runs fmt, clippy with `-D warnings` and the tests on Linux,
-Windows and macOS for each push to `main`, pull request and release tag. Before a push, run them locally. Releases are built by [cargo-dist](https://github.com/axodotdev/cargo-dist)
+CI (`.github/workflows/ci.yml`) runs fmt, clippy with `-D warnings` and the tests on Linux and
+Windows for each push to `main`, pull request and release tag. Before a push, run them locally. Releases are built by [cargo-dist](https://github.com/axodotdev/cargo-dist)
 (`dist-workspace.toml`, `.github/workflows/release.yml`): push a tag like `v0.1.0` and it
 builds every package and publishes the release. `dist plan` shows what a release would hold;
-after changing `dist-workspace.toml`, run `dist generate`. The MSI is defined in
+after changing `dist-workspace.toml`, run `dist generate`. macOS is not built or tested for now: to
+bring it back, add its targets there and `macos-latest` in `ci.yml`. The MSI is defined in
 `crates/cadget-app/wix/main.wxs`; the Debian packages are made from the Linux archives by
 `packaging/linux/build-deb.sh`.
 

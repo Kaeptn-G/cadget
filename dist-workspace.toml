@@ -12,7 +12,8 @@ installers = ["shell", "powershell", "msi"]
 # crates/cadget-app/wix/main.wxs is written by hand
 allow-dirty = ["msi"]
 # Target platforms to build apps for (Rust target-triple syntax)
-targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
+# (macOS is left out until someone tests it: "aarch64-apple-darwin", "x86_64-apple-darwin")
+targets = ["aarch64-unknown-linux-gnu", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 # Files to put into every archive besides the README and LICENSE
 include = ["NOTICE", "crates/cadget-app/assets/licenses.txt"]
 # Path that installers should place binaries in

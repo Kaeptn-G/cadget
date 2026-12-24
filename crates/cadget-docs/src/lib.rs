@@ -322,7 +322,7 @@ fn page(title: &str, root: &str, body: &str, scripts: &str) -> String {
 </head>
 <body>
 <header class="top"><a class="brand" href="{root}index.html">{logo}Cadget</a><nav><a href="{root}get-started.html">Get started</a><a href="{root}index.html#tours">Tours</a><a href="{root}tools.html">Tools</a><a href="{root}concepts.html">How it works</a><a href="{root}agents.html">AI agents</a><a href="https://github.com/Kaeptn-G/cadget">GitHub</a></nav></header>
-{body}<footer class="foot"><p>Cadget runs on Linux, Windows and macOS*. It is open source: <a href="https://github.com/Kaeptn-G/cadget">code and downloads on GitHub</a>.</p><p>* Not tested on a Mac yet.</p></footer>
+{body}<footer class="foot"><p>Cadget runs on Linux and Windows, version 0.1.5 also on macOS*. It is open source: <a href="https://github.com/Kaeptn-G/cadget">code and downloads on GitHub</a>.</p><p>* Not tested on a Mac yet.</p></footer>
 {scripts}</body>
 </html>
 "#

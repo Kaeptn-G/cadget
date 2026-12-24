@@ -23,8 +23,8 @@ Primarily the author (maker, 3D printing hobbyist). Later possibly released as F
 
 ## Platforms
 
-Windows, Linux (Debian/Ubuntu), macOS (Apple Silicon and Intel). One native binary per
-platform. Graphics via Vulkan / Metal / DX12, OpenGL fallback.
+Windows, Linux (Debian/Ubuntu), macOS (Apple Silicon and Intel; not built after 0.1.5
+until someone tests it on a Mac). One native binary per platform. Graphics via Vulkan / Metal / DX12, OpenGL fallback.
 
 ## Core requirements
 
@@ -173,7 +173,7 @@ goes online, is turned off.
 - Command replay tests: JSON command sequences against snapshots (doubles as agent-API tests).
 - STL round-trip fixtures.
 - Thin UI tests.
-- CI tests on Linux, Windows and macOS for every push to `main`, pull request and release tag;
+- CI tests on Linux and Windows for every push to `main`, pull request and release tag;
   release packaging via cargo-dist
   (`.msi` and `.deb` with menu entry, icon and `.cadget` files; shell installer elsewhere; not on
   crates.io; a macOS app bundle later).
@@ -255,10 +255,10 @@ app place at once and take a Face of another Body as the target afterwards); sph
 around the equator from the chord tolerance, at most 128 by default, half as many bands, poles
 exact; Sphere tool `K` works like Circle: center, then radius clicked or typed; edges between
 Faces count as drawn on purpose only when the Faces are parallel within 0.001°, so the facets
-meeting at a sphere's poles stay hidden).; CI (`.github/workflows/ci.yml`: fmt, clippy with `-D warnings`, tests on Linux, Windows
-and macOS) and packaging with
+meeting at a sphere's poles stay hidden).; CI (`.github/workflows/ci.yml`: fmt, clippy with `-D warnings`, tests on Linux and
+Windows) and packaging with
 cargo-dist (`dist-workspace.toml`, `.github/workflows/release.yml`: a `v*` tag builds `cadget`
-for Linux x86_64/aarch64, macOS x86_64/aarch64 and Windows x86_64 with shell and PowerShell
+for Linux x86_64/aarch64 and Windows x86_64 with shell and PowerShell
 installers and publishes a GitHub Release); on Windows `cadget` is built as a GUI program
 (`windows_subsystem = "windows"`), so the app opens no console window; it attaches to the console
 it was started from, if any, for `--help`, `cadget mcp` and errors, and shows a startup error in a

@@ -29,13 +29,19 @@ round holes and cones, and for changing STL files. There are no rounded edges, c
   [Intel and AMD](https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-amd64.deb) or for
   [ARM](https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-arm64.deb), then
   `sudo apt install ./cadget-amd64.deb`.
-- **macOS\* and other Linux systems:**
+- **Other Linux systems:**
 
   ```sh
   curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-app-installer.sh | sh
   ```
 
-\* Not tested on a Mac yet; [tell us](https://github.com/Kaeptn-G/cadget/issues) how it goes.
+**macOS:** nobody has tested Cadget on a Mac yet, so new versions are not built for it for now. The
+last one with a Mac version is 0.1.5. If you try it, please
+[tell us](https://github.com/Kaeptn-G/cadget/issues) how it goes:
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Kaeptn-G/cadget/releases/download/v0.1.5/cadget-app-installer.sh | sh
+```
 
 All files are on the [releases page](https://github.com/Kaeptn-G/cadget/releases).
 
