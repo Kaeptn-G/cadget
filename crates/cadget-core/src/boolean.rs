@@ -186,20 +186,22 @@ fn rebuild_faces(
 ) -> Result<FaceMesh, String> {
     // Plane (normal, offset) per tag, from the output triangles.
     let tri_pts = |t: usize| r.triangles[t].map(|i| r.vertices[i as usize]);
-    let mut normal_sum: HashMap<u32, DVec3> = HashMap::new();
+    // With it the first triangle of each tag, to take a point of the plane from.
+    let mut normal_sum: HashMap<u32, (DVec3, usize)> = HashMap::new();
     for (t, &tag) in r.tags.iter().enumerate() {
         if tag as usize >= sources.len() {
             return Err(format!("kernel returned unknown face tag {tag}"));
         }
         let [p, q, s] = tri_pts(t);
-        *normal_sum.entry(tag).or_default() += (q - p).cross(s - p);
+        normal_sum.entry(tag).or_insert((DVec3::ZERO, t)).0 += (q - p).cross(s - p);
     }
-    let plane = |tag: u32| {
-        let n = normal_sum[&tag].normalize_or_zero();
-        let t = r.tags.iter().position(|&x| x == tag).expect("tag present");
-        (n, n.dot(r.vertices[r.triangles[t][0] as usize]))
-    };
-    let planes: HashMap<u32, (DVec3, f64)> = normal_sum.keys().map(|&t| (t, plane(t))).collect();
+    let planes: HashMap<u32, (DVec3, f64)> = normal_sum
+        .into_iter()
+        .map(|(tag, (sum, first))| {
+            let n = sum.normalize_or_zero();
+            (tag, (n, n.dot(tri_pts(first)[0])))
+        })
+        .collect();
 
     // Merge adjacent coplanar tags that came from different operands.
     let mut parent: Vec<usize> = (0..sources.len()).collect();
