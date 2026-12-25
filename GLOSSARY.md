@@ -47,6 +47,10 @@ _Avoid_: Clipping plane, cross-section
 Dividing a Body along a plane into two Bodies.
 _Avoid_: Slice, split (a Line splits a Face)
 
+**Separate**:
+Taking a Body that holds several closed parts apart into one Body per part, together in a Group.
+_Avoid_: Split (a Line splits a Face), Cut (which divides along a plane), explode
+
 **Pin**:
 A loose dowel that joins the two parts of a Cut; a Body of its own that fits a hole in each part.
 _Avoid_: Peg, connector, dowel

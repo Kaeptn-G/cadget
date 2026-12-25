@@ -3,8 +3,8 @@
 **cad·get** /ˈkædʒɪt/: your easy-to-use CAD gadget for things you want to print.
 
 Draw a flat shape, type its size, pull it into a solid. Sizes are exact to 0.01 mm, parts stay
-separate until you join them, and what comes out is an STL file that prints. If you like, an AI
-agent does the modeling while you watch.
+separate until you join them, and what comes out is a 3MF or STL file that prints. If you like, an
+AI agent does the modeling while you watch.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/images/app-dark.png">

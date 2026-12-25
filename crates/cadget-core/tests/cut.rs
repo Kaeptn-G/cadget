@@ -269,6 +269,7 @@ fn open_box(doc: &mut Document) -> EntityId {
         name: None,
         keep_position: true,
         kind: ImportKind::Mesh,
+        separate: false,
     };
     doc.execute(&Command::ImportMesh(import)).unwrap().created[0]
 }
@@ -449,6 +450,7 @@ fn rectangle_selection_and_snapping_see_only_what_the_section_shows() {
             exclude: &[],
             section,
             cut: None,
+            eye: Some(cadget_core::sight::Eye::Towards(DVec3::Z)),
         };
         infer(scene, &q).unwrap()
     };
@@ -614,6 +616,7 @@ fn the_outline_of_cut_material_can_be_snapped_to() {
             exclude,
             section: Some(&s),
             cut: Some(&cut),
+            eye: Some(cadget_core::sight::Eye::Towards(-dir)),
         };
         infer(scene, &q).unwrap()
     };

@@ -1,4 +1,5 @@
-//! File formats. STL is written by hand (binary and ASCII) and read via `stl_io`.
+//! File formats. STL is written by hand (binary and ASCII) and read via `stl_io`;
+//! 3MF is only written.
 
 use std::io::{self, Read, Seek, Write};
 
@@ -7,8 +8,10 @@ use cadget_core::{Command, DVec3, Scene};
 
 mod file;
 mod project;
+mod threemf;
 pub use file::write_file;
 pub use project::{FORMAT_VERSION, load_project, save_project};
+pub use threemf::{Written, write_3mf};
 
 #[derive(Debug, thiserror::Error)]
 pub enum IoError {
@@ -61,12 +64,19 @@ pub fn export_problems(scene: &Scene) -> Vec<ExportProblem> {
         .collect()
 }
 
+fn refuse_non_manifold(scene: &Scene) -> Result<(), IoError> {
+    match export_problems(scene).into_iter().next() {
+        Some(p) => Err(IoError::NotManifold(p.body, p.issue)),
+        None => Ok(()),
+    }
+}
+
 /// Collects all visible Bodies of the scene into one triangle soup; hidden
 /// ones are left out. Refuses non-manifold Bodies, because they would not
 /// print, unless `allow_non_manifold` is set (after warning the user).
 pub fn scene_to_mesh(scene: &Scene, allow_non_manifold: bool) -> Result<TriangleMesh, IoError> {
-    if !allow_non_manifold && let Some(p) = export_problems(scene).into_iter().next() {
-        return Err(IoError::NotManifold(p.body, p.issue));
+    if !allow_non_manifold {
+        refuse_non_manifold(scene)?;
     }
     let mut out = TriangleMesh::default();
     for b in scene.visible_bodies() {
@@ -138,6 +148,7 @@ pub fn import_command(r: impl Read + Seek, name: &str) -> Result<Command, IoErro
         triangles: m.triangles,
         keep_position: false,
         kind: ImportKind::Auto,
+        separate: false,
     }))
 }
 
@@ -260,6 +271,7 @@ mod tests {
             triangles: without_top,
             keep_position: true,
             kind: ImportKind::Auto,
+            separate: false,
         }))
         .unwrap();
         assert_eq!(

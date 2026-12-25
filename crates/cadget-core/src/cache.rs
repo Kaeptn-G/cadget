@@ -14,6 +14,7 @@ use glam::DVec3;
 use crate::mesh::{EdgeAnalysis, FaceMesh, ManifoldReport, Triangle};
 use crate::pick::Ray;
 use crate::scene::{Body, BodyKind, EntityId};
+use crate::tolerance::MERGE_TOLERANCE;
 
 /// Mesh Bodies draw edges between triangles meeting at more than this.
 pub const SHARP_DEGREES: f64 = 30.0;
@@ -26,6 +27,7 @@ struct Derived {
     edges: OnceLock<Arc<EdgeAnalysis>>,
     bvh: OnceLock<Bvh>,
     volume: OnceLock<f64>,
+    places: OnceLock<Vec<[DVec3; 2]>>,
 }
 
 type Cache = HashMap<usize, (Weak<FaceMesh>, Arc<Derived>)>;
@@ -159,6 +161,14 @@ impl Cached<'_> {
         (&e.sharp, &e.problems)
     }
 
+    /// Where the Body is not Manifold: the bounds of each run of connected
+    /// problem edges, the longest run first.
+    pub fn problem_places(&self) -> &[[DVec3; 2]] {
+        self.d
+            .places
+            .get_or_init(|| self.mesh.places_of(&self.edges().problems))
+    }
+
     pub fn volume(&self) -> f64 {
         *self.d.volume.get_or_init(|| {
             self.triangles()
@@ -184,6 +194,33 @@ impl Cached<'_> {
         self.bvh()
             .pick(ray, &self.mesh.vertices, tris)
             .map(|(t, i)| (t, tris[i]))
+    }
+
+    /// Whether `ray` hits a triangle between the ray parameters `from` and
+    /// `to`, other than those whose plane it starts on; `counts` is asked
+    /// with the ray parameter and the unit normal.
+    pub(crate) fn blocks(
+        &self,
+        ray: &Ray,
+        [from, to]: [f64; 2],
+        counts: impl Fn(f64, DVec3) -> bool,
+    ) -> bool {
+        let tris = self.triangles();
+        let vertices = &self.mesh.vertices;
+        let mut found = false;
+        self.bvh().visit(ray, to, |i, _| {
+            let [a, b, c] = tris[i].v.map(|k| vertices[k as usize]);
+            found = ray
+                .hit_triangle_within(a, b, c, 1e-9)
+                .filter(|t| (from..=to).contains(t))
+                .is_some_and(|t| {
+                    let normal = (b - a).cross(c - a).normalize_or_zero();
+                    (ray.origin - a).dot(normal).abs() > MERGE_TOLERANCE && counts(t, normal)
+                });
+            // One hit is enough.
+            if found { -1.0 } else { to }
+        });
+        found
     }
 
     /// Computes what drawing and picking need: triangles, edges and the BVH.
@@ -359,31 +396,43 @@ impl Bvh {
 
     fn pick(&self, ray: &Ray, vertices: &[DVec3], tris: &[Triangle]) -> Option<(f64, usize)> {
         let mut best: Option<(f64, usize)> = None;
+        self.visit(ray, f64::INFINITY, |i, max| {
+            let [a, b, c] = tris[i].v.map(|k| vertices[k as usize]);
+            match ray.hit_triangle(a, b, c) {
+                Some(t) if t < max => {
+                    best = Some((t, i));
+                    t
+                }
+                _ => max,
+            }
+        });
+        best
+    }
+
+    /// Calls `f` with the triangles in the boxes `ray` enters before `max`,
+    /// and `max`; `f` returns the new `max`, a negative one to stop.
+    fn visit(&self, ray: &Ray, mut max: f64, mut f: impl FnMut(usize, f64) -> f64) {
         let mut stack = Vec::with_capacity(64);
         if !self.nodes.is_empty() {
             stack.push(0usize);
         }
         while let Some(n) = stack.pop() {
             let node = &self.nodes[n];
-            let max = best.map_or(f64::INFINITY, |b| b.0);
             if Self::enters(node.lo, node.hi, ray, max).is_none() {
                 continue;
             }
             if node.count > 0 {
-                let (f, c) = (node.first as usize, node.count as usize);
-                for &i in &self.order[f..f + c] {
-                    let [a, b, cc] = tris[i as usize].v.map(|k| vertices[k as usize]);
-                    if let Some(t) = ray.hit_triangle(a, b, cc)
-                        && best.is_none_or(|b| t < b.0)
-                    {
-                        best = Some((t, i as usize));
+                let (first, count) = (node.first as usize, node.count as usize);
+                for &i in &self.order[first..first + count] {
+                    max = f(i as usize, max);
+                    if max < 0.0 {
+                        return;
                     }
                 }
             } else {
                 stack.extend([node.first as usize, node.right as usize]);
             }
         }
-        best
     }
 }
 

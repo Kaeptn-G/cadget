@@ -101,7 +101,7 @@ actions! {
         Save "save", "Save", ["Ctrl+S"];
         SaveAs "save_as", "Save as…", ["Ctrl+Shift+S"];
         ImportStl "import_stl", "Import STL…", ["Ctrl+I"];
-        ExportStl "export_stl", "Export STL…", ["Ctrl+E"];
+        Export "export", "Export…", ["Ctrl+E"];
     }
     Edit {
         Undo "undo", "Undo", ["Ctrl+Z"];
@@ -110,6 +110,7 @@ actions! {
         Delete "delete", "Delete", ["Delete"];
         Group "group", "Group", ["Ctrl+G"];
         Ungroup "ungroup", "Ungroup", ["Ctrl+Shift+G"];
+        Separate "separate", "Separate into parts", [];
         DeleteGuides "delete_guides", "Delete all guides", [];
         Hotkeys "hotkeys", "Hotkeys…", [];
     }

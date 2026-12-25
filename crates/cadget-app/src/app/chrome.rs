@@ -225,7 +225,7 @@ impl CadgetApp {
             self.item(ui, Action::SaveAs);
             ui.separator();
             self.item(ui, Action::ImportStl);
-            self.item(ui, Action::ExportStl);
+            self.item(ui, Action::Export);
         });
         ui.menu_button("Edit", |ui| {
             let (can_undo, can_redo) = {
@@ -247,6 +247,8 @@ impl CadgetApp {
             ui.separator();
             self.item(ui, Action::Group);
             self.item(ui, Action::Ungroup);
+            self.item(ui, Action::Separate)
+                .on_hover_text("Make a body of each closed part of the selected bodies");
             ui.separator();
             self.item(ui, Action::DeleteGuides);
             ui.separator();
@@ -317,11 +319,13 @@ impl CadgetApp {
     }
 
     /// A menu entry that does `action`, with its key.
-    fn item(&mut self, ui: &mut egui::Ui, action: Action) {
+    fn item(&mut self, ui: &mut egui::Ui, action: Action) -> egui::Response {
         let label = self.hotkeys.label(action.name(), action);
-        if ui.button(label).clicked() {
+        let button = ui.button(label);
+        if button.clicked() {
             self.act(action, ui.ctx());
         }
+        button
     }
 
     /// The licenses of the libraries in the program.
@@ -412,6 +416,7 @@ impl CadgetApp {
             ToolKind::Section if self.tools.section.is_some() => self.section_card(ctx, c, below),
             _ => {}
         }
+        self.unrepaired_card(ctx, c, below);
     }
 
     /// Turns the section view on or off, from the View menu.

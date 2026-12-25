@@ -223,7 +223,7 @@ impl CadgetApp {
             Action::Save => self.save(ctx, false),
             Action::SaveAs => self.save(ctx, true),
             Action::ImportStl => self.import_stl(),
-            Action::ExportStl => self.export_stl(),
+            Action::Export => self.export(),
             Action::Undo => {
                 self.cancel();
                 let undone = self.session().doc.undo();
@@ -237,6 +237,7 @@ impl CadgetApp {
             Action::Delete => self.delete_selected(),
             Action::Group => self.group_selection(),
             Action::Ungroup => self.ungroup_selection(),
+            Action::Separate => self.separate_selection(),
             Action::DeleteGuides => self.delete_guides(),
             Action::Hotkeys => self.open_hotkeys(),
             Action::Select

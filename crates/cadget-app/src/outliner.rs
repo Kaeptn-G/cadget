@@ -39,6 +39,8 @@ pub enum Action {
     SetVisible(EntityId, bool),
     Rename(EntityId, String),
     Repair(EntityId),
+    /// Make a Body of each part.
+    Separate(EntityId),
     Convert(EntityId, BodyKind),
     /// Dropped `dragged` onto a Group (or the top level for `None`).
     Drop {
@@ -283,6 +285,10 @@ impl Outliner {
                 ui.separator();
                 if ui.button("Repair").clicked() {
                     actions.push(Action::Repair(n.id));
+                    ui.close();
+                }
+                if ui.button("Separate into parts").clicked() {
+                    actions.push(Action::Separate(n.id));
                     ui.close();
                 }
                 let (label, to) = if n.is_mesh {

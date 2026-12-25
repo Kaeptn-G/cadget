@@ -45,7 +45,7 @@ Priority: optional
 Homepage: https://github.com/Kaeptn-G/cadget
 Description: CAD for 3D printing
  Draw flat shapes, type their sizes and pull them into solids, exact to
- 0.01 mm. Reads and writes STL files. AI agents can use it over MCP.
+ 0.01 mm. Reads STL, writes 3MF and STL files. AI agents can use it over MCP.
 CONTROL
     find "$root" -type d -exec chmod 755 {} +
     dpkg-deb --root-owner-group -Zxz --build "$root" "cadget-$arch.deb"

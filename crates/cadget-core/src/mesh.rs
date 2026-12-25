@@ -396,6 +396,54 @@ impl FaceMesh {
         out
     }
 
+    /// The bounds of each connected run of `edges`, the one with the most
+    /// Edges first. Vertices at the same point count as one.
+    pub fn places_of(&self, edges: &[[u32; 2]]) -> Vec<[DVec3; 2]> {
+        let mut ends: Vec<DVec3> = (edges.iter().flatten())
+            .map(|&i| self.vertices[i as usize])
+            .collect();
+        let order = |a: &DVec3, b: &DVec3| {
+            (a.x.total_cmp(&b.x))
+                .then(a.y.total_cmp(&b.y))
+                .then(a.z.total_cmp(&b.z))
+        };
+        ends.sort_unstable_by(order);
+        ends.dedup();
+        let at = |i: u32| {
+            let p = self.vertices[i as usize];
+            ends.binary_search_by(|q| order(q, &p)).unwrap_or(0)
+        };
+        let mut parent: Vec<usize> = (0..ends.len()).collect();
+        fn root(parent: &mut [usize], mut i: usize) -> usize {
+            while parent[i] != i {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            i
+        }
+        for [a, b] in edges {
+            let (a, b) = (root(&mut parent, at(*a)), root(&mut parent, at(*b)));
+            parent[a.max(b)] = a.min(b);
+        }
+        let mut places: Vec<(usize, usize, [DVec3; 2])> = Vec::new();
+        let mut place = vec![usize::MAX; ends.len()];
+        for e in edges {
+            let r = root(&mut parent, at(e[0]));
+            if place[r] == usize::MAX {
+                place[r] = places.len();
+                places.push((0, r, [DVec3::INFINITY, DVec3::NEG_INFINITY]));
+            }
+            let (count, _, [lo, hi]) = &mut places[place[r]];
+            *count += 1;
+            for i in e {
+                *lo = lo.min(self.vertices[*i as usize]);
+                *hi = hi.max(self.vertices[*i as usize]);
+            }
+        }
+        places.sort_by_key(|(count, r, _)| (std::cmp::Reverse(*count), *r));
+        places.into_iter().map(|(.., bounds)| bounds).collect()
+    }
+
     /// Drops vertices no Face uses and renumbers the rest.
     pub fn compact(&mut self) {
         let mut map = vec![u32::MAX; self.vertices.len()];

@@ -74,11 +74,6 @@ impl TriEdges {
             .chunk_by(|x, y| x.0 == y.0)
             .map(|r| (ends(r[0].0), Users(r)))
     }
-
-    /// How many distinct Edges there are.
-    pub(crate) fn count(&self) -> usize {
-        self.all().count()
-    }
 }
 
 /// The triangles using one Edge.
@@ -93,6 +88,11 @@ impl Users<'_> {
     /// The `i`-th triangle using the Edge.
     pub(crate) fn get(&self, i: usize) -> usize {
         self.0[i].1 as usize / 3
+    }
+
+    /// Which Edge of which triangle the `i`-th use is: `3·t + k`.
+    pub(crate) fn slot(&self, i: usize) -> usize {
+        self.0[i].1 as usize
     }
 
     pub(crate) fn iter(&self) -> impl Iterator<Item = usize> + '_ {
@@ -127,7 +127,7 @@ mod tests {
         );
         let shared = e.of(1).find(|(k, _)| *k == (2, 3)).unwrap().1;
         assert_eq!((shared.other(1), shared.other(2)), (Some(2), Some(1)));
-        assert_eq!(e.count(), 7);
+        assert_eq!(e.all().count(), 7);
         let all: Vec<(u32, u32)> = e.all().map(|(k, _)| k).collect();
         assert!(all.is_sorted());
     }

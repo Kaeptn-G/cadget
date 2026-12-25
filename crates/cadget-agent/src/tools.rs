@@ -5,11 +5,12 @@
 //! save or export files.
 
 use std::fs::File;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use cadget_core::{Command, Document, Scene};
+use cadget_io::IoError;
 use serde_json::{Value, json};
 
 /// The document an agent (and the app) works on, plus the file it belongs to.
@@ -166,7 +167,8 @@ A string \"$N\" in place of an id means the first id created by command N of thi
                 "path": { "type": "string", "description": "The .stl file" },
                 "name": { "type": "string", "description": "Body name (default: the file name)" },
                 "keep_position": { "type": "boolean", "description": "Keep the file's coordinates (default false)" },
-                "kind": { "type": "string", "enum": ["auto", "editable", "mesh"], "description": "Default auto" }
+                "kind": { "type": "string", "enum": ["auto", "editable", "mesh"], "description": "Default auto" },
+                "separate": { "type": "boolean", "description": "If the file holds several closed parts, make a body of each, in a group with the name, like separate; created then lists the group first (default false: one body)" }
             }, "required": ["path"] }),
         ),
         tool("undo", "Undo the last change.", json!({ "type": "object", "properties": {} })),
@@ -183,6 +185,14 @@ A string \"$N\" in place of an id means the first id created by command N of thi
                 "path": { "type": "string", "description": "Target .stl path" },
                 "force": { "type": "boolean", "description": "Export even if bodies are not manifold (default false)" },
                 "ascii": { "type": "boolean", "description": "ASCII instead of binary STL (default false)" }
+            }, "required": ["path"] }),
+        ),
+        tool(
+            "export_3mf",
+            "Export all visible bodies as a 3MF file in millimetres (hidden ones are left out). Prefer it to export_stl: slicers read the unit, the names and separate bodies from it. A top-level group becomes one object with a named part per body in it, also for bodies in nested groups; every other body becomes an object of its own. So group bodies that belong together, such as a part and its inlay, before exporting. Bodies that are not manifold are treated as by export_stl.",
+            json!({ "type": "object", "properties": {
+                "path": { "type": "string", "description": "Target .3mf path" },
+                "force": { "type": "boolean", "description": "Export even if bodies are not manifold (default false)" }
             }, "required": ["path"] }),
         ),
     ]);
@@ -402,6 +412,10 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
                     .get("keep_position")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
+                m.separate = args
+                    .get("separate")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 if let Some(k) = args.get("kind") {
                     m.kind = serde_json::from_value(k.clone()).map_err(|e| format!("kind: {e}"))?;
                 }
@@ -409,7 +423,7 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
             let outcome = doc.execute(&cmd).map_err(|e| e.to_string())?;
             Ok(serde_json::to_value(outcome).expect("outcome serializes"))
         }
-        "export_stl" => {
+        "export_stl" | "export_3mf" => {
             let path = path_arg(&args, "path").ok_or("'path' is required")?;
             let force = args.get("force").and_then(Value::as_bool).unwrap_or(false);
             let problems = cadget_io::export_problems(doc.scene());
@@ -423,14 +437,13 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
                     list.join("; ")
                 ));
             }
-            let mesh = cadget_io::scene_to_mesh(doc.scene(), true).map_err(|e| e.to_string())?;
-            let ascii = args.get("ascii").and_then(Value::as_bool).unwrap_or(false);
-            cadget_io::write_file(&path, |w| match ascii {
-                true => cadget_io::write_stl_ascii(&mesh, w),
-                false => cadget_io::write_stl_binary(&mesh, w),
-            })
+            let mut out = if name == "export_3mf" {
+                export_3mf(doc.scene(), &path)
+            } else {
+                let ascii = args.get("ascii").and_then(Value::as_bool).unwrap_or(false);
+                export_stl(doc.scene(), &path, ascii)
+            }
             .map_err(|e| e.to_string())?;
-            let mut out = json!({ "exported": path, "triangles": mesh.triangles.len(), "volume_mm3": mesh.volume() });
             if !problems.is_empty() {
                 out["warnings"] = problems
                     .iter()
@@ -445,4 +458,25 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
             Ok(serde_json::to_value(outcome).expect("outcome serializes"))
         }
     }
+}
+
+fn export_stl(scene: &Scene, path: &Path, ascii: bool) -> Result<Value, IoError> {
+    let mesh = cadget_io::scene_to_mesh(scene, true)?;
+    cadget_io::write_file(path, |w| match ascii {
+        true => cadget_io::write_stl_ascii(&mesh, w),
+        false => cadget_io::write_stl_binary(&mesh, w),
+    })?;
+    Ok(json!({ "exported": path, "triangles": mesh.triangles.len(), "volume_mm3": mesh.volume() }))
+}
+
+fn export_3mf(scene: &Scene, path: &Path) -> Result<Value, IoError> {
+    let mut written = cadget_io::Written::default();
+    cadget_io::write_file(path, |w| {
+        written = cadget_io::write_3mf(scene, true, w)?;
+        Ok::<_, IoError>(())
+    })?;
+    let volume: f64 = scene.visible_bodies().map(|b| b.cached().volume()).sum();
+    Ok(
+        json!({ "exported": path, "objects": written.objects, "triangles": written.triangles, "volume_mm3": volume }),
+    )
 }

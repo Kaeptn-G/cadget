@@ -172,6 +172,7 @@ impl CadgetApp {
             egui::Color32::WHITE,
         );
 
+        self.paint_unrepaired(ui, rect);
         self.paint_protractor(ui, rect);
         if let (Some(a), Some(b)) = (self.drag_start, ui.input(|i| i.pointer.hover_pos())) {
             let r = Rect::from_two_pos(a, b);

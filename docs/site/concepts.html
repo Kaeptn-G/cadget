@@ -21,9 +21,11 @@ from the other, <em>intersect</em> keeps what they share.</p>
 <h2 id="precision">Sizes are exact</h2>
 <p>All sizes are millimetres, exact to 0.01 mm, which is finer than printers work. Type a size
 whenever a tool waits for one. Points come from <em>snapping</em>: near a corner, the middle of an edge,
-the center of a circle or an axis, the cursor jumps there and tells you what it found.</p>
-<p>Circles and spheres are made of short straight edges, as in every STL file. There are enough of them
-that a circle is never more than 0.01 mm off.</p>
+the center of a circle or an axis, the cursor jumps there and tells you what it found.
+It only jumps to what you can see. To reach something behind a body, press <kbd>V</kbd> to see through
+all bodies, or turn the view. The origin and the axes always work.</p>
+<p>Circles and spheres are made of short straight edges, as in every file for a
+printer. There are enough of them that a circle is never more than 0.01 mm off.</p>
 <p>Printed parts come out a little thicker than drawn. For two parts that slide into each other, leave
 a gap; 0.2 mm on each side is a good start.</p>
 
@@ -33,18 +35,29 @@ snap to them and to where they cross. They are saved with the project but never 
 
 <h2 id="groups">Groups keep order</h2>
 <p>A group holds bodies and other groups. Moving, hiding or deleting it acts on everything inside, and
-the bodies in it remain separate. Hidden bodies are left out of the STL file, so you can export one
+the bodies in it remain separate. Hidden bodies are left out when you export, so you can export one
 part at a time.</p>
+<p>In a 3MF file, a group is one object, and its bodies are the named parts of it. They keep their places
+in the slicer, and you can give each part its own color there. Bodies outside any group are objects of
+their own. An STL file knows no parts and no names: everything in it is one shape.</p>
 
 <h2 id="manifold">What makes a part printable</h2>
 <p>A slicer has to know what is inside and what is outside. That works only if the surface of a body is
 closed, without gaps or stray sides; the word for it is <em>manifold</em>. What you build in Cadget
-stays that way. Files from elsewhere may have holes: Cadget marks such a body in the outliner,
-where a right click repairs it, and warns you before it exports one.</p>
+stays that way. Files from elsewhere may have holes, stray sides or parts that share an
+edge: Cadget marks such a body in the outliner, where a right click repairs it, and warns you before
+it exports one.</p>
+<p>Sometimes there is more than one way to mend a place. Cadget does not guess then: it tells you how
+many places are left and marks them red, also through the body. <em>Show</em> takes you to them one
+by one.</p>
 
 <h2 id="meshes">Imported files</h2>
 <p>An STL file is only a heap of triangles. If the part has flat sides, Cadget finds them again, and you
 can go on as if you had drawn it. Rounded and organic shapes stay a <em>mesh</em>: you can move,
 scale and cut them and use them in a Boolean, but not draw on them or push and pull them.</p>
+<p>If a file holds several parts, Cadget asks whether to separate them. Each part is then a body of its
+own, and all of them are in a group with the name of the file. They stay where they were, so an inlay
+still sits in its box. You can also do it later: <em>Separate into parts</em> is in the Edit menu, and
+in the outliner with a right click.</p>
 <p>You can import several files at once, or drag them into the window. They stand side by side then.</p>
 </article>

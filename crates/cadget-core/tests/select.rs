@@ -107,10 +107,15 @@ fn loose_edges_are_selected_too() {
     let near = |x: f64, y: f64| {
         edge_near(
             &s,
+            &cadget_core::Ray {
+                origin: DVec3::new(x, y, 1000.0),
+                dir: DVec3::NEG_Z,
+            },
             &to_screen,
             to_screen(DVec3::new(x, y, 0.0)).unwrap(),
             5.0,
             None,
+            &|_| true,
         )
     };
     assert_eq!(near(5.0, 0.4), Some(e));
