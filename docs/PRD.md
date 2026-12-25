@@ -82,8 +82,9 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Views: `1`–`7` front/back/left/right/top/bottom/iso, `0` toggles ortho/perspective,
   `F` zooms to selection.
 - `V` (View menu and Glass button too) makes all Bodies transparent for this run: glass Faces, hidden edges
-  faint, so cavities and Bodies inside others show. Only the display changes: picking and
-  snapping still take the frontmost Face. Agents pass `transparent` to `render_view`.
+  faint, so cavities and Bodies inside others show. What Bodies hide then attracts the cursor
+  too, and hidden loose Edges and guides can be clicked; of Faces picking still takes the
+  frontmost. Agents pass `transparent` to `render_view`.
 - Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `P` push/pull, `M` move (Ctrl = copy),
   `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `G` drop, `D` lay flat,
   `Space` select,
@@ -116,6 +117,11 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   with `Shift+S` (status bar and View menu too, remembered in the config directory); holding
   `Alt` suspends it. Rounding to the Grid Step stays on either way; axis lock and typed values
   work without auto-snap.
+- What a Body, or the cut material of a Section, hides from the viewer does not attract the cursor,
+  guides and loose Edges included, and a hidden loose Edge or guide cannot be clicked. The origin
+  and the axes always attract; the center of a circle does as long as some of the circle is visible,
+  even if the center itself is not. Bodies being moved hide nothing. With transparent Bodies (`V`)
+  everything attracts.
 - Tape measure `T`: from an edge or guide line it pulls a parallel guide line, from a point it
   measures to a new guide point (typed distance, or `x;y;z`); a `Ctrl` tap switches to
   measure only, which reports the distance and its x/y/z parts in the status bar.
@@ -367,7 +373,13 @@ Known limits of guides: guide lines are drawn 20 view distances either way from 
 nearest the view centre; a rectangle selection never catches guide lines (click them);
 Inference finds where guide lines cross Edges and each other, not where Edges cross Edges.
 
-Known limits of inference: hidden geometry is inferred too (ties go to the point nearer the
-eye); rectangles get no axis inferences through their first corner; axis lock applies to the
+What is visible (`cadget-core::sight`) is found by lines of sight from the few points near the cursor
+to the eye, through the same BVH as picking. A point within a pixel of the outline of what hides it
+counts as visible.
+
+Known limits of inference: Sketch Faces hide nothing; where thousands of hidden points lie
+within the capture radius (a large model far away), it gives up after 3000 lines of sight, and a
+visible point farther from the cursor may be missed; rectangle selection still
+catches what is hidden; rectangles get no axis inferences through their first corner; axis lock applies to the
 circle radius, push/pull, Move and Line. Circle centers are recognized from
 the polygon (8+ vertices at one radius); storing Curves (centre, radius) would make this exact.

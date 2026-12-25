@@ -156,6 +156,7 @@ fn at(scene: &Scene, x: f64, y: f64) -> (K, DVec3) {
         exclude: &[],
         section: None,
         cut: None,
+        eye: Some(cadget_core::sight::Eye::Towards(DVec3::Z)),
     };
     let i = infer(scene, &q).expect("an inference");
     (i.kind, i.point)
@@ -221,7 +222,14 @@ fn guides_are_picked_near_the_cursor_and_guide_points_by_rectangle() {
             origin: DVec3::new(x, y, 1000.0),
             dir: DVec3::NEG_Z,
         };
-        guide_near(s, &ray, &to_screen, DVec2::new(x, -y) * PX_PER_MM, 5.0)
+        guide_near(
+            s,
+            &ray,
+            &to_screen,
+            DVec2::new(x, -y) * PX_PER_MM,
+            5.0,
+            &|_| true,
+        )
     };
     assert_eq!(near(500.0, 30.2), Some(line));
     assert_eq!(near(-30.3, -30.1), Some(point));

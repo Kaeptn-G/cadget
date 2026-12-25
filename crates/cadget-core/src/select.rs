@@ -117,13 +117,16 @@ fn segments_cross(a: DVec2, b: DVec2, c: DVec2, d: DVec2) -> bool {
 }
 
 /// The loose Edge nearest to `cursor` on screen, if one is within `radius_px`;
-/// with a `section` only where that shows it.
+/// with a `section` only where that shows it. `sees` tells whether a point
+/// is seen: where the Edge is not, it cannot be picked.
 pub fn edge_near(
     scene: &Scene,
+    ray: &Ray,
     to_screen: &dyn Fn(DVec3) -> Option<DVec2>,
     cursor: DVec2,
     radius_px: f64,
     section: Option<&Section>,
+    sees: &dyn Fn(DVec3) -> bool,
 ) -> Option<EntityId> {
     scene
         .edges
@@ -136,22 +139,27 @@ pub fn edge_near(
                 }
                 None => (e.a, e.b),
             };
-            let (a, b) = (to_screen(a)?, to_screen(b)?);
-            let d = crate::triangulate::point_segment_distance(cursor, a, b);
-            (d <= radius_px).then_some((d, e.id))
+            let (sa, sb) = (to_screen(a)?, to_screen(b)?);
+            let d = crate::triangulate::point_segment_distance(cursor, sa, sb);
+            // Of an Edge seen end-on any point will do.
+            let s = crate::inference::ray_line(ray, a, b - a).map_or(0.0, |(_, s)| s);
+            let p = a + (b - a) * s.clamp(0.0, 1.0);
+            (d <= radius_px && sees(p)).then_some((d, e.id))
         })
         .min_by(|x, y| x.0.total_cmp(&y.0))
         .map(|(_, id)| id)
 }
 
 /// The guide nearest to `cursor` on screen, if one is within `radius_px`:
-/// a guide point, or the point of a guide line nearest the cursor `ray`.
+/// a guide point, or the point of a guide line nearest the cursor `ray`;
+/// only where `sees` tells that it is seen.
 pub fn guide_near(
     scene: &Scene,
     ray: &Ray,
     to_screen: &dyn Fn(DVec3) -> Option<DVec2>,
     cursor: DVec2,
     radius_px: f64,
+    sees: &dyn Fn(DVec3) -> bool,
 ) -> Option<EntityId> {
     scene
         .guides
@@ -168,7 +176,7 @@ pub fn guide_near(
                 }
             };
             let dist = to_screen(p)?.distance(cursor);
-            (dist <= radius_px).then_some((dist, g.id))
+            (dist <= radius_px && sees(p)).then_some((dist, g.id))
         })
         .min_by(|x, y| x.0.total_cmp(&y.0))
         .map(|(_, id)| id)

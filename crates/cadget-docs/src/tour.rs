@@ -30,7 +30,7 @@ pub struct Plan {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Move {
-    /// Choose a tool, by its name in the toolbar.
+    /// Press the key of a tool, named as in the toolbar. A step starts with Select.
     pub tool: Option<String>,
     /// Click a button on the card below the toolbar (see [`CARDS`]).
     pub button: Option<String>,
@@ -38,6 +38,8 @@ pub struct Move {
     pub key: Option<String>,
     /// Click this point of the model.
     pub click: Option<[f64; 3]>,
+    /// The click selects one more, with Ctrl held.
+    pub ctrl: bool,
     /// Type this value and press Enter.
     #[serde(rename = "type")]
     pub typed: Option<String>,
@@ -97,6 +99,8 @@ pub struct Done {
     /// The toolbar's entry for `what.tool`.
     pub tool: Option<Tool>,
     pub command: Option<Command>,
+    /// The Body or Sketch Face a click with Select selects.
+    pub selects: Option<EntityId>,
     /// The model afterwards.
     pub after: Shown,
 }
@@ -136,6 +140,7 @@ pub fn load(source: &str) -> Result<Tour, String> {
         let start_shown = show(&doc, &section, &[]).map_err(|e| format!("step '{title}': {e}"))?;
         let mut moves: Vec<Done> = Vec::new();
         let mut hand = Hand {
+            tool: tool_with(Icon::Select),
             shown: start_shown.clone(),
             ..Hand::default()
         };
@@ -225,6 +230,10 @@ struct Hand {
     shown: Shown,
 }
 
+fn tool_with(icon: Icon) -> Option<Tool> {
+    TOOLS.iter().find(|t| t.icon == icon).copied()
+}
+
 /// Does `m` in `doc` and checks that a reader could do it in the app.
 fn perform(
     doc: &mut Document,
@@ -276,6 +285,19 @@ fn perform(
         }
         hand.pins.extend(hand.clicked);
     }
+    let selecting = hand.tool.is_some_and(|t| t.icon == Icon::Select);
+    if m.ctrl && !(selecting && m.click.is_some()) {
+        return Err("'ctrl' is for clicks with Select".into());
+    }
+    let mut selects = None;
+    if let (true, Some(p)) = (selecting, m.click) {
+        let (face, body) = face_at(&hand.shown.scene, DVec3::from_array(p))?;
+        selects = Some(body.unwrap_or(face));
+    }
+    if m.key.as_deref() == Some("Ctrl+V") {
+        // The copy hangs on the cursor.
+        hand.tool = tool_with(Icon::Move);
+    }
     for _ in 0..m.undo {
         if !doc.undo() {
             return Err("nothing left to undo".into());
@@ -301,7 +323,7 @@ fn perform(
             // As in the app, the section view ends.
             *section = None;
             hand.pins.clear();
-            hand.tool = TOOLS.iter().find(|t| t.icon == Icon::Select).copied();
+            hand.tool = tool_with(Icon::Select);
         }
         command = Some(cmd);
     }
@@ -321,6 +343,7 @@ fn perform(
         what: m,
         tool,
         command,
+        selects,
         after,
     })
 }
@@ -611,6 +634,23 @@ More text.
             with(r#"{ "tool": "select", "run": { "command": "delete", "id": "body@50,5,4" } }"#)
                 .unwrap_err();
         assert!(e.contains("Next") && e.contains("no face there"), "{e}");
+    }
+
+    #[test]
+    fn a_step_starts_with_select_and_clicks_select() {
+        let t = with(
+            r#"{ "click": [5, 5, 4], "say": "Click" }, { "key": "Ctrl+V", "say": "Paste" },
+               { "type": "30;0;0", "run": { "command": "move", "ids": ["body@5,5,4"], "offset": [30, 0, 0], "copy": true } },
+               { "click": [5, 5, 4], "say": "Click" }"#,
+        )
+        .unwrap();
+        let moves = &t.steps[2].moves;
+        assert_eq!(moves[0].selects, Some(last(&t).bodies[0].id));
+        assert_eq!(moves[3].selects, None, "Move is in hand");
+        let nothing = with(r#"{ "click": [50, 5, 4], "say": "Click" }"#);
+        assert!(nothing.unwrap_err().contains("no face there"));
+        let e = with(r#"{ "tool": "line" }, { "click": [5, 5, 4], "say": "Click", "ctrl": true }"#);
+        assert!(e.unwrap_err().contains("ctrl"));
     }
 
     #[test]

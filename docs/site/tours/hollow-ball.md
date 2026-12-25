@@ -58,10 +58,8 @@ and blue axis.
 
 ```cadget
 { "play": [
-  { "tool": "select" },
   { "click": [12.559, -12.887, 23.987], "say": "Click the upper half" },
   { "tool": "move" },
-  { "click": [12.559, -12.887, 23.987], "say": "Click it again to pick it up" },
   { "type": "-70;0;0", "run": { "command": "move", "ids": ["body@12.559,-12.887,23.987"], "offset": [-70, 0, 0] } }
 ] }
 ```

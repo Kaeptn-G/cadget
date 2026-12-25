@@ -5,6 +5,7 @@ use cadget_core::command::{ConvertBody, DrawCircle, DrawRectangle, PushPull};
 use cadget_core::inference::{
     Axis, Constraint, Inference, InferenceKind as K, Query, hovered_circle_centers, infer,
 };
+use cadget_core::sight::Eye;
 use cadget_core::{BodyKind, Command, DVec3, Document, Ray, Scene};
 use glam::DVec2;
 
@@ -63,6 +64,7 @@ fn query(
         exclude: &[],
         section: None,
         cut: None,
+        eye: Some(Eye::Towards(DVec3::Z)),
     }
 }
 
@@ -320,7 +322,7 @@ fn loose_edges_offer_endpoints_midpoints_and_on_edge() {
 
 /// Seen from above at an angle, the back of a cylinder lies behind its top.
 #[test]
-fn leaving_out_a_cylinder_frees_the_cursor_over_its_top() {
+fn a_cylinder_leaves_the_cursor_free_over_its_top() {
     let mut doc = Document::new();
     let circle = Command::DrawCircle(DrawCircle {
         center: [0.0; 3],
@@ -338,7 +340,7 @@ fn leaving_out_a_cylinder_frees_the_cursor_over_its_top() {
     let up = v(0.0, 1.0, 1.0).normalize();
     let screen = |p: DVec3| Some(DVec2::new(p.x, -p.dot(up)) * PX_PER_MM);
     let body = [doc.scene().bodies[0].id];
-    let radius = |target: DVec3, exclude: &[_]| {
+    let radius = |target: DVec3, eye: Option<Eye>, exclude: &[_]| {
         let q = Query {
             ray: Ray {
                 origin: target - dir * 1000.0,
@@ -347,6 +349,7 @@ fn leaving_out_a_cylinder_frees_the_cursor_over_its_top() {
             cursor: screen(target).unwrap(),
             to_screen: &screen,
             exclude,
+            eye,
             ..query(
                 0.0,
                 0.0,
@@ -363,7 +366,10 @@ fn leaving_out_a_cylinder_frees_the_cursor_over_its_top() {
     for (x, y) in [(3.0, 4.0), (-4.0, 3.0), (3.0, -4.0)] {
         let target = center + v(x, y, 0.0);
         // The hidden edges of the side are everywhere, all at the full radius.
-        assert!((radius(target, &[]) - 10.0).abs() < 0.1);
-        assert!((radius(target, &body) - 5.0).abs() < 1e-6);
+        assert!((radius(target, None, &[]) - 10.0).abs() < 0.1);
+        assert!((radius(target, None, &body) - 5.0).abs() < 1e-6);
+        // Unless the cylinder is transparent they do not attract the cursor.
+        let eye = Some(Eye::Towards(-dir));
+        assert!((radius(target, eye, &[]) - 5.0).abs() < 1e-6);
     }
 }
