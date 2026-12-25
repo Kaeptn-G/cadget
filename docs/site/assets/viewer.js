@@ -1,5 +1,5 @@
 // Plays a tour in a stage that looks like the app: the step being read
-// decides the model, and each of its moves (choose a tool, click, type) is
+// decides the model, and each of its moves (press a key, click, type) is
 // shown, or waits for the reader to do it. The data comes from cadget-docs
 // (model.rs), lengths in mm, Z up.
 (() => {
@@ -100,7 +100,18 @@
       points.needsUpdate = true;
       edges.geometry.setPositions(pick(shape.edges, moved));
     };
-    return { group, bend, points: shape.points };
+    // What is selected has the colour of what is pointed out, as in the app.
+    const select = (on) => {
+      for (const m of group.children) {
+        if (on && (m.material === faces.body || m.material === faces.sketch)) {
+          m.userData.plain = m.material;
+          m.material = faces.changed;
+        } else if (!on && m.userData.plain) {
+          m.material = m.userData.plain;
+        }
+      }
+    };
+    return { group, bend, select, points: shape.points };
   });
 
   // Ground grid, 10 mm apart. Its lines come in short pieces: some graphics
@@ -204,6 +215,7 @@
     return [a.left + a.width / 2 - s.left, a.top + a.height / 2 - s.top];
   };
   const toolButton = (name) => $(`[data-tool="${CSS.escape(name)}"]`);
+  const keyFor = (name) => toolButton(name).querySelector("span").textContent;
   // The card below the toolbar belongs to the tool in hand.
   const card = () => $(".card:not([hidden])");
   const cardButton = (name) => card().querySelector(`[data-button="${CSS.escape(name)}"]`);
@@ -251,8 +263,22 @@
     shapes.forEach((s, i) => {
       s.group.visible = list.includes(i);
       s.group.matrix.identity();
+      s.select(false);
     });
     redraw();
+  };
+  const select = (move) => {
+    if (move.selects == null) return;
+    if (!move.ctrl) shapes.forEach((s) => s.select(false));
+    shapes[move.selects].select(true);
+    redraw();
+  };
+  // What a move leaves in hand and selected.
+  const settle = (move) => {
+    if (move.tool) hold(move.tool);
+    if (move.button) switchTo(move.button);
+    if (move.key === "Ctrl+V") hold("Move");
+    select(move);
   };
 
   // From the model before a move to the one after it.
@@ -331,13 +357,21 @@
     el.classList.remove("down");
   }
 
+  // Shows a key being pressed.
+  async function strike(key, id, then) {
+    keycap.textContent = key;
+    keycap.hidden = false;
+    await wait(300, id);
+    await press(keycap, id);
+    then();
+    await wait(300, id);
+    keycap.hidden = true;
+  }
+
   // Shows a move being done.
   async function perform(move, id) {
     if (move.tool) {
-      await glide(middle(toolButton(move.tool)), id);
-      await press(cursor, id);
-      hold(move.tool);
-      await wait(250, id);
+      await strike(keyFor(move.tool), id, () => hold(move.tool));
     } else if (move.button) {
       await glide(middle(cardButton(move.button)), id);
       await press(cursor, id);
@@ -347,16 +381,17 @@
       await glide(project(move.click), id);
       cursorAt = move.click;
       point(move.click, move.snap);
+      if (move.ctrl) keycap.textContent = "Ctrl";
+      keycap.hidden = !move.ctrl;
       await wait(350, id);
       await press(cursor, id);
-    } else if (move.key) {
-      keycap.textContent = move.key;
-      keycap.hidden = false;
-      await wait(300, id);
-      await press(keycap, id);
-      if (move.key === "O") point([0, 0, 0], move.snap);
-      await wait(300, id);
       keycap.hidden = true;
+      settle(move);
+    } else if (move.key) {
+      await strike(move.key, id, () => {
+        if (move.key === "O") point([0, 0, 0], move.snap);
+        settle(move);
+      });
     } else if (move.type) {
       for (let i = 1; i <= move.type.length; i++) {
         show(move.type.slice(0, i));
@@ -369,7 +404,7 @@
   // Waits until the reader does the move.
   function expect(move, id) {
     const text = move.tool
-      ? `${move.say}: click it above or press ${toolButton(move.tool).querySelector("span").textContent}.`
+      ? `${move.say}, or click it above.`
       : move.button ? `${move.say} below the tools.`
       : move.click ? `${move.say}.`
       : move.key ? `${move.say}: press ${move.key} or click the key.`
@@ -380,10 +415,10 @@
     if (move.tool) want = toolButton(move.tool);
     if (move.button) want = cardButton(move.button);
     if (move.type) want = measure;
-    if (move.key) {
-      keycap.textContent = move.key;
+    if (move.key || move.tool) {
+      keycap.textContent = move.key ?? keyFor(move.tool);
       keycap.hidden = false;
-      want = keycap;
+      want ??= keycap;
     }
     if (move.click) {
       point(move.click, move.snap);
@@ -428,6 +463,7 @@
         on(want, "click", right);
       }
       if (move.tool) {
+        on(keycap, "click", right);
         on($(".toolbar"), "click", (e) => {
           const b = e.target.closest("[data-tool]");
           if (b && b !== want) wrong(`That is ${b.dataset.tool}. ${text}`);
@@ -435,7 +471,6 @@
       }
       let typed = "";
       on(window, "keydown", (e) => {
-        if (e.key === "Control" && move.key === "Ctrl") return right();
         if (e.altKey || e.key === "Tab" || e.key === "Shift" || e.key === "Control") return;
         if (move.type) {
           if (/^[0-9.,;-]$/.test(e.key)) typed += e.key === "," ? "." : e.key;
@@ -450,7 +485,7 @@
           show(typed || (off.signal.aborted ? move.type : ""));
           return;
         }
-        const key = move.tool ? want.querySelector("span").textContent : move.key;
+        const key = move.tool ? keyFor(move.tool) : move.key;
         if (key && keyOf(e) === key) {
           e.preventDefault();
           right();
@@ -471,10 +506,12 @@
     // Unfinished pulls go back to how they end.
     shapes.forEach((s) => s.bend(s.points));
     showShapes(from ? moves[from - 1].shapes : step.start);
-    hold();
+    hold("Select");
     for (const m of moves.slice(0, from)) {
+      // A change leaves nothing selected here.
+      if (m.change) shapes.forEach((s) => s.select(false));
+      else settle(m);
       if (m.tool) hold(m.tool);
-      if (m.button) switchTo(m.button);
     }
     show("");
     point(null);
@@ -497,14 +534,13 @@
         if (trying) {
           await expect(move, id);
           check(id);
-          if (move.tool) hold(move.tool);
-          if (move.button) switchTo(move.button);
+          settle(move);
         } else {
           await perform(move, id);
         }
         // A typed value or a click that does something ends the operation.
         if (move.change || move.tool) point(null);
-        await change(move, id);
+        if (move.change || move.shapes.join() !== (moves[i - 1]?.shapes ?? step.start).join()) await change(move, id);
         if (move.type) show("");
         await wait(trying ? 100 : 350, id);
       }

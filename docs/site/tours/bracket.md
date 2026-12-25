@@ -13,8 +13,9 @@ green one.
   { "tool": "rectangle" },
   { "key": "O", "say": "Put the corner at the origin", "snap": "Origin" },
   { "type": "60;40", "run": { "command": "draw_rectangle", "corner": [0, 0, 0], "width": 60, "depth": 40 } },
-  { "tool": "push/pull" },
+  { "tool": "select" },
   { "click": [30, 20, 0], "say": "Click the rectangle" },
+  { "tool": "push/pull" },
   { "type": "4", "run": { "command": "push_pull", "face": "face@30,20,0", "distance": 4 } }
 ] }
 ```
@@ -29,8 +30,9 @@ the plate. It splits the top into two faces, and you pull up only the narrow one
   { "tool": "rectangle" },
   { "click": [0, 40, 4], "say": "Click the back left corner of the top", "snap": "Endpoint" },
   { "type": "60;-4", "run": { "command": "draw_rectangle", "corner": [0, 40, 4], "width": 60, "depth": -4 } },
-  { "tool": "push/pull" },
+  { "tool": "select" },
   { "click": [30, 38, 4], "say": "Click the narrow strip" },
+  { "tool": "push/pull" },
   { "type": "36", "run": { "command": "push_pull", "face": "face@30,38,4", "distance": 36 } }
 ] }
 ```
@@ -57,6 +59,7 @@ edge.
 
 Where two guides cross, the circle snaps to the crossing. A radius of 2.25 gives a hole 4.5 mm wide,
 which leaves an M4 screw some room. Pushed in as deep as the plate is thick, the circle becomes a hole.
+Push/pull stays in your hand, so for the second hole a click on the circle is enough.
 
 ```cadget
 { "play": [
@@ -65,8 +68,9 @@ which leaves an M4 screw some room. Pushed in as deep as the plate is thick, the
   { "type": "2.25", "run": { "command": "draw_circle", "center": [12, 14, 4], "radius": 2.25 } },
   { "click": [48, 14, 4], "say": "Click the right crossing", "snap": "Intersection" },
   { "type": "2.25", "run": { "command": "draw_circle", "center": [48, 14, 4], "radius": 2.25 } },
-  { "tool": "push/pull" },
+  { "tool": "select" },
   { "click": [12, 14, 4], "say": "Click the left circle" },
+  { "tool": "push/pull" },
   { "type": "-4", "run": { "command": "push_pull", "face": "face@12,14,4", "distance": -4 } },
   { "click": [48, 14, 4], "say": "Click the right circle" },
   { "type": "-4", "run": { "command": "push_pull", "face": "face@48,14,4", "distance": -4 } }
@@ -87,8 +91,9 @@ and type how far to go: minus means down. Drawing works the same on a standing f
   { "tool": "circle" },
   { "click": [30, 36, 26], "say": "Click the guide point", "snap": "Guide Point" },
   { "type": "2.25", "run": { "command": "draw_circle", "center": [30, 36, 26], "radius": 2.25, "normal": [0, -1, 0] } },
-  { "tool": "push/pull" },
+  { "tool": "select" },
   { "click": [30, 36, 26], "say": "Click the circle" },
+  { "tool": "push/pull" },
   { "type": "-4", "run": { "command": "push_pull", "face": "face@30,36,26", "distance": -4 } }
 ] }
 ```
@@ -108,45 +113,44 @@ corner; when the last line comes back to the start, it becomes a face you can pu
     "run": { "command": "draw_line", "points": [[0, 36, 4], [0, 36, 40]] } },
   { "click": [0, 0, 4], "say": "Click the first corner again", "snap": "Endpoint",
     "run": { "command": "draw_line", "points": [[0, 36, 40], [0, 0, 4]] } },
-  { "tool": "push/pull" },
+  { "tool": "select" },
   { "click": [0, 26, 16], "say": "Click the triangle" },
+  { "tool": "push/pull" },
   { "type": "4", "run": { "command": "push_pull", "face": "face@0,26,16", "distance": 4 } }
 ] }
 ```
 
 ## Copy it to the other side
 
-You need the same rib on the right. Select it, then move it with a tap on Ctrl: the original stays
-and a copy goes along. From corner to corner there is nothing to calculate.
+You need the same rib on the right. Copy and paste it: the copy hangs on the cursor until you click
+or type how far it is from the original. The plate is 60 mm wide and the rib 4 mm, so that is 56 mm
+along the red axis and nothing along the other two.
 
 ```cadget
 { "play": [
-  { "tool": "select" },
   { "click": [4, 26, 16], "say": "Click the rib" },
-  { "tool": "move" },
-  { "key": "Ctrl", "say": "Tap Ctrl to make a copy" },
-  { "click": [4, 0, 4], "say": "Click the front right corner of the rib", "snap": "Endpoint" },
-  { "click": [60, 0, 4], "say": "Click the front right corner of the plate", "snap": "Endpoint",
+  { "key": "Ctrl+C", "say": "Copy it" },
+  { "key": "Ctrl+V", "say": "Paste the copy" },
+  { "type": "56;0;0",
     "run": { "command": "move", "ids": ["body@4,26,16"], "offset": [56, 0, 0], "copy": true } }
 ] }
 ```
 
 ## Make it one part
 
-The ribs touch the bracket, but they are still bodies of their own. Boolean joins them: choose
-union, then click the body to keep and the one to add. In the app <kbd>B</kbd> switches between
-union, subtract and intersect too.
+The ribs touch the bracket, but they are still bodies of their own. Boolean joins them: select all
+three, choose union, then click the base, the body the others are added to. In the app <kbd>B</kbd>
+switches between union, subtract and intersect too.
 
 ```cadget
 { "play": [
+  { "click": [30, 5, 4], "say": "Click the plate" },
+  { "click": [4, 26, 16], "say": "Hold Ctrl and click the left rib", "ctrl": true },
+  { "click": [60, 26, 16], "say": "Hold Ctrl and click the right rib", "ctrl": true },
   { "tool": "boolean" },
   { "button": "Union" },
-  { "click": [30, 5, 4], "say": "Click the plate" },
-  { "click": [4, 26, 16], "say": "Click the left rib",
-    "run": { "command": "boolean", "op": "union", "target": "body@30,5,4", "tool": "body@4,26,16" } },
-  { "click": [30, 5, 4], "say": "Click the plate again" },
-  { "click": [60, 26, 16], "say": "Click the right rib",
-    "run": { "command": "boolean", "op": "union", "target": "body@30,5,4", "tool": "body@60,26,16" } }
+  { "click": [30, 5, 4], "say": "Click the plate: it is the base",
+    "run": { "command": "boolean", "op": "union", "target": "body@30,5,4", "tool": "body@4,26,16", "also": ["body@60,26,16"] } }
 ] }
 ```
 

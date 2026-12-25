@@ -532,3 +532,17 @@ fn the_section_starts_through_the_selection() {
     assert_eq!(h.bounds(id)[1][2], 5.0);
     assert_eq!(h.bounds(other)[1][2], 60.0);
 }
+
+/// How the tour puts the lid on the box.
+#[test]
+fn a_held_move_on_a_locked_axis_goes_to_a_snapped_point() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    let post = h.boxed(v(60.0, 0.0, 0.0), v(5.0, 5.0, 10.0));
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    h.key(Key::M);
+    h.key(Key::ArrowRight);
+    h.click(v(60.0, 0.0, 10.0));
+    // The middle was at x = 10, the corner is at 60.
+    assert_eq!(h.bounds(id)[0], [50.0, 0.0, 0.0]);
+    assert_eq!(h.bounds(post)[0][0], 60.0);
+}
