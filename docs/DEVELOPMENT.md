@@ -49,7 +49,7 @@ bring it back, add its targets there and `macos-latest` in `ci.yml`. The MSI is 
 ## Crates
 
 `cadget-core` (geometry, commands, undo — no UI/GPU/network), `cadget-io`
-(STL, `.cadget`), `cadget-render` (wgpu, also headless), `cadget-agent` (tool layer + MCP),
+(STL, 3MF export, `.cadget`), `cadget-render` (wgpu, also headless), `cadget-agent` (tool layer + MCP),
 `cadget-app` (egui app, `cadget` binary), `cadget-docs` (builds the documentation site).
 
 What the tools of the app do is in `crates/cadget-app/src/tools.rs`, which knows no window: a cursor,
@@ -78,7 +78,7 @@ claude mcp add cadget -- "$PWD/target/release/cadget" mcp --file "$PWD/part.cadg
 
 Tools: one per command (`draw_rectangle`, `draw_circle`, `push_pull`, `boolean`, `delete`)
 generated from the command schemas, plus `get_scene`, `run_commands` (one undo step; `"$N"` refers to ids created by
-command N), `render_view` (PNG), `undo`, `redo`, `save`, `export_stl`.
+command N), `render_view` (PNG), `undo`, `redo`, `save`, `export_stl`, `export_3mf`.
 
 ## Licenses of the libraries
 

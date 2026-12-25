@@ -1,6 +1,6 @@
 [package]
 name = "cadget-io"
-description = "File formats for Cadget: STL, later .cadget and 3MF."
+description = "File formats for Cadget: STL, 3MF and .cadget."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

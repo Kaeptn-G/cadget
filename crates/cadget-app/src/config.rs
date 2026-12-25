@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use cadget_core::pins::PinSize;
 
+use crate::dialog::ExportFormat;
 use crate::theme::ThemeChoice;
 
 /// Default port of the local MCP server.
@@ -74,6 +75,8 @@ pub struct Settings {
     pub theme: ThemeChoice,
     /// Sizes of the pins set when cutting.
     pub pins: PinSize,
+    /// The format of the last export.
+    pub export_format: ExportFormat,
 }
 
 impl Default for Settings {
@@ -82,6 +85,7 @@ impl Default for Settings {
             auto_snap: true,
             theme: ThemeChoice::System,
             pins: PinSize::default(),
+            export_format: ExportFormat::default(),
         }
     }
 }
@@ -107,6 +111,10 @@ impl Settings {
                     Err(_) => d.pins,
                 }
             },
+            export_format: v["export_format"]
+                .as_str()
+                .and_then(ExportFormat::parse)
+                .unwrap_or(d.export_format),
         }
     }
 
@@ -136,6 +144,7 @@ impl Settings {
             "depth": self.pins.depth,
             "clearance": self.pins.clearance,
         });
+        v["export_format"] = self.export_format.extension().into();
         std::fs::write(path, serde_json::to_string_pretty(&v)? + "\n")
     }
 }
@@ -160,5 +169,10 @@ mod tests {
         assert_eq!((pins.diameter, pins.depth), (3.0, 8.0));
         let bad = Settings::from_json(&serde_json::json!({ "pins": { "diameter": -3 } }));
         assert_eq!(bad.pins, PinSize::default());
+        let format =
+            |v| Settings::from_json(&serde_json::json!({ "export_format": v })).export_format;
+        assert_eq!(format("stl"), ExportFormat::Stl);
+        assert_eq!(format("3mf"), ExportFormat::ThreeMf);
+        assert_eq!(format("obj"), ExportFormat::ThreeMf);
     }
 }
