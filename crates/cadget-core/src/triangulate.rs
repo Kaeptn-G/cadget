@@ -1,5 +1,7 @@
 //! Triangulation of planar polygons with holes (earcut).
 
+use std::collections::HashMap;
+
 use crate::tolerance::MERGE_TOLERANCE;
 use glam::{DVec2, DVec3};
 
@@ -126,7 +128,80 @@ pub fn triangulate_with_holes(
             tris.push([v, b, c]);
         }
     }
+    // Every closed triangulation has this many triangles. Fewer: earcut left
+    // out a flat one between corners in a line, such as those of a hole that
+    // points at another corner.
+    if tris.len() < all.len() + 2 * holes.len() - 2 {
+        close_seams(&mut tris, &p2, &hole_starts);
+    }
     tris
+}
+
+/// Splits triangles whose edge runs past a point their neighbours end at,
+/// until the edges match. `hole_starts` is where the holes begin in `pts`.
+fn close_seams(tris: &mut Vec<[usize; 3]>, pts: &[DVec2], hole_starts: &[usize]) {
+    // Loops may touch: points at the same place count as one.
+    let mut first: HashMap<[u64; 2], usize> = HashMap::new();
+    let same: Vec<usize> = (pts.iter().enumerate())
+        .map(|(i, p)| {
+            let place = [p.x + 0.0, p.y + 0.0].map(f64::to_bits);
+            *first.entry(place).or_insert(i)
+        })
+        .collect();
+    let starts = std::iter::once(0).chain(hole_starts.iter().copied());
+    let ends = hole_starts.iter().copied().chain([pts.len()]);
+    // The boundary, as a neighbour outside would run it.
+    let outside: Vec<(usize, usize)> = starts
+        .zip(ends)
+        .flat_map(|(s, e)| (s..e).map(move |i| (if i + 1 < e { i + 1 } else { s }, i)))
+        .map(|(a, b)| (same[a], same[b]))
+        .collect();
+    // Each round splits at least one edge at a point it had not reached yet.
+    for _ in 0..pts.len() {
+        let mut open: HashMap<(usize, usize), i32> = HashMap::new();
+        let inside = tris.iter().flat_map(|t| {
+            let t = t.map(|i| same[i]);
+            [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]
+        });
+        for (a, b) in inside.chain(outside.iter().copied()) {
+            // An edge and the same one the other way round cancel out.
+            *open.entry((a, b)).or_default() += 1;
+            *open.entry((b, a)).or_default() -= 1;
+        }
+        open.retain(|_, n| *n > 0);
+        let mut loose: Vec<usize> = open.keys().flat_map(|&(a, b)| [a, b]).collect();
+        loose.sort_unstable();
+        loose.dedup();
+        let mut split = false;
+        for i in 0..tris.len() {
+            let t = tris[i];
+            let hit = (0..3).find_map(|k| {
+                let (a, b, c) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+                if !open.contains_key(&(same[a], same[b])) {
+                    return None;
+                }
+                let ab = pts[b] - pts[a];
+                let on = |v: &usize| {
+                    let t = (pts[*v] - pts[a]).dot(ab) / ab.length_squared();
+                    let corner = [a, b, c].iter().any(|&x| same[x] == *v);
+                    !corner
+                        && t > 0.0
+                        && t < 1.0
+                        && point_segment_distance(pts[*v], pts[a], pts[b]) < MERGE_TOLERANCE
+                };
+                let v = loose.iter().copied().find(on)?;
+                Some((a, b, c, v))
+            });
+            if let Some((a, b, c, v)) = hit {
+                tris[i] = [a, v, c];
+                tris.push([v, b, c]);
+                split = true;
+            }
+        }
+        if !split {
+            return;
+        }
+    }
 }
 
 /// Triangulates a simple polygon (counter-clockwise around `normal`).
@@ -163,6 +238,49 @@ mod tests {
             let [a, b, c] = t.map(|i| pts[i]);
             assert!((b - a).cross(c - a).z >= 0.0, "counter-clockwise");
         }
+    }
+
+    /// The corner of a hole points at a corner of the outline, both corners of
+    /// its side in a line with it.
+    #[test]
+    fn a_hole_in_line_with_a_corner_leaves_no_seam() {
+        let outer = [
+            (0.0, 0.0),
+            (10.0, 0.0),
+            (10.0, 0.2708333333333333),
+            (10.0, 10.0),
+            (0.0, 10.0),
+        ];
+        let hole = [
+            (5.0, 5.0),
+            (5.33, 5.33),
+            (5.523170731707319, 5.120731707317072),
+        ];
+        let p = |&(x, y): &(f64, f64)| DVec3::new(x, y, 5.0);
+        let outer: Vec<DVec3> = outer.iter().map(p).collect();
+        let hole: Vec<DVec3> = hole.iter().map(p).collect();
+        let tris = triangulate_with_holes(&outer, std::slice::from_ref(&hole), DVec3::Z);
+        let mut open: Vec<[usize; 2]> = Vec::new();
+        for t in &tris {
+            for e in [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]] {
+                match open.iter().position(|o| *o == [e[1], e[0]]) {
+                    Some(i) => _ = open.swap_remove(i),
+                    None => open.push(e),
+                }
+            }
+        }
+        open.sort_unstable();
+        let outline = [
+            [0, 1],
+            [1, 2],
+            [2, 3],
+            [3, 4],
+            [4, 0],
+            [5, 6],
+            [6, 7],
+            [7, 5],
+        ];
+        assert_eq!(open, outline);
     }
 
     fn area(pts: &[DVec3], tris: &[[usize; 3]]) -> f64 {

@@ -404,6 +404,28 @@ fn a_notch_deeper_than_the_step_beside_it_leaves_the_step_whole() {
     );
 }
 
+/// Issue 32: the triangle between the lines has a side in line with a corner
+/// of the box.
+#[test]
+fn a_tiny_triangle_where_three_lines_nearly_meet_can_be_pulled_and_pushed() {
+    let (mut doc, body) = boxed();
+    line(&mut doc, &[[9.75, 9.75, 5.0], [3.25, 3.25, 5.0]]);
+    line(&mut doc, &[[10.25, 0.0, 5.0], [1.25, 9.75, 5.0]]);
+    line(&mut doc, &[[1.75, 4.25, 5.0], [8.25, 5.75, 5.0]]);
+    let m = mesh(&doc, body).clone();
+    let up = |f: &&cadget_core::Face| m.face_normal(f).abs_diff_eq(DVec3::Z, 1e-9);
+    let top: Vec<_> = m.faces.iter().filter(up).map(|f| f.id).collect();
+    assert_eq!(top.len(), 2);
+    for face in top {
+        for distance in [1.0, -1.0] {
+            let mut d = Document::from_scene(doc.scene().clone());
+            d.execute(&Command::PushPull(PushPull { face, distance }))
+                .unwrap();
+            assert!(mesh(&d, body).check_manifold().is_ok());
+        }
+    }
+}
+
 proptest::proptest! {
     /// Lines across the top keep the box manifold and its volume, and every
     /// resulting top Face can still be pulled up.
