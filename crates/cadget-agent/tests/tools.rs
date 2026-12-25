@@ -40,6 +40,7 @@ fn every_tool_has_an_object_schema_and_description() {
         "redo",
         "save",
         "export_stl",
+        "export_3mf",
     ] {
         let t = defs
             .iter()
@@ -366,6 +367,17 @@ fn agents_import_stl_files_and_export_non_manifold_bodies_only_with_force() {
     assert!(err.contains("flap") && err.contains("force"), "{err}");
     let r = call(&mut s, "export_stl", json!({"path": out, "force": true}));
     assert_eq!(r["warnings"][0]["body"], "flap");
+    let out = dir.path().join("all.3mf");
+    let err = call_tool(&mut s, "export_3mf", json!({"path": out})).unwrap_err();
+    assert!(err.contains("flap") && !out.exists(), "{err}");
+    let r = call(&mut s, "export_3mf", json!({"path": out, "force": true}));
+    assert_eq!(r["warnings"][0]["body"], "flap");
+    assert_eq!((&r["objects"], &r["triangles"]), (&json!(4), &json!(37)));
+    assert!(
+        (r["volume_mm3"].as_f64().unwrap() - 3000.0).abs() < 1e-6,
+        "{r}"
+    );
+    assert!(std::fs::read(&out).unwrap().starts_with(b"PK"));
     let scene = call(&mut s, "get_scene", json!({}));
     assert!(
         scene["bodies"]
@@ -475,6 +487,8 @@ fn a_full_disk_is_reported_by_export_and_save() {
         let args = json!({"path": "/dev/full", "ascii": ascii});
         assert!(call_tool(&mut s, "export_stl", args).is_err());
     }
+    let e = call_tool(&mut s, "export_3mf", json!({"path": "/dev/full"})).unwrap_err();
+    assert!(e.contains("No space left"), "{e}");
     assert!(call_tool(&mut s, "save", json!({"path": "/dev/full"})).is_err());
     assert!(s.is_dirty() && s.path.is_none());
 }

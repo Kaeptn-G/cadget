@@ -13,7 +13,7 @@ Parametric CAD is precise but heavy and slow to learn.
 ## Goal
 
 A lightweight, local, cross-platform CAD tool for 3D printing with direct push/pull modeling that
-models at 0.01 mm precision, always produces printable (manifold) STL files, and can be
+models at 0.01 mm precision, always produces printable (manifold) files, and can be
 driven and reshaped by the user's AI agent of choice.
 
 ## Users
@@ -52,7 +52,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 
 ### Files
 - Native project format `.cadget`: versioned, ZIP containing JSON.
-- STL import and export, binary and ASCII.
+- STL import, binary and ASCII. Export as 3MF or STL (binary; ASCII for agents).
 - STL import merges coplanar triangles into Faces when the mesh is suitable (an **Editable
   Body**); otherwise it becomes a **Mesh Body** that can be transformed and used in booleans
   but not push/pulled. Conversion can be requested manually.
@@ -72,7 +72,15 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   red, also through the Body, and a card zooms from one to the next until the Body changes.
 - Export warns about non-manifold Bodies (open edges are drawn red, the outliner marks them ⚠)
   and lets the user export anyway; agents must pass `force`.
-- 3MF export after the MVP.
+- One export (`Ctrl+E`) for both formats: the file dialog offers 3MF and STL, first the one used
+  last (`export_format` in `settings.json`), at the start 3MF. The extension of the chosen file
+  decides, because the dialogs do not report the filter; without a known extension the format
+  offered first is used and its extension added, but then no existing file is replaced.
+- 3MF holds the unit and the names. A top-level Group becomes one object with a named part per
+  Body in it (Bodies of nested Groups too, because slicers know no parts of parts), so its
+  Bodies keep their places relative to each other; any other Body is an object of its own.
+  Hidden Bodies, Sketches and Guides are left out, and there are no colors.
+- 3MF import is not supported yet.
 - Performance target: a 1-million-triangle STL renders smoothly.
 
 ### Navigation and hotkeys (all rebindable)
@@ -82,8 +90,9 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Views: `1`–`7` front/back/left/right/top/bottom/iso, `0` toggles ortho/perspective,
   `F` zooms to selection.
 - `V` (View menu and Glass button too) makes all Bodies transparent for this run: glass Faces, hidden edges
-  faint, so cavities and Bodies inside others show. Only the display changes: picking and
-  snapping still take the frontmost Face. Agents pass `transparent` to `render_view`.
+  faint, so cavities and Bodies inside others show. What Bodies hide then attracts the cursor
+  too, and hidden loose Edges and guides can be clicked; of Faces picking still takes the
+  frontmost. Agents pass `transparent` to `render_view`.
 - Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `P` push/pull, `M` move (Ctrl = copy),
   `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `G` drop, `D` lay flat,
   `Space` select,
@@ -116,6 +125,11 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   with `Shift+S` (status bar and View menu too, remembered in the config directory); holding
   `Alt` suspends it. Rounding to the Grid Step stays on either way; axis lock and typed values
   work without auto-snap.
+- What a Body, or the cut material of a Section, hides from the viewer does not attract the cursor,
+  guides and loose Edges included, and a hidden loose Edge or guide cannot be clicked. The origin
+  and the axes always attract; the center of a circle does as long as some of the circle is visible,
+  even if the center itself is not. Bodies being moved hide nothing. With transparent Bodies (`V`)
+  everything attracts.
 - Tape measure `T`: from an edge or guide line it pulls a parallel guide line, from a point it
   measures to a new guide point (typed distance, or `x;y;z`); a `Ctrl` tap switches to
   measure only, which reports the distance and its x/y/z parts in the status bar.
@@ -183,7 +197,7 @@ What comes after the MVP, and the decisions about it, is in the
 - Core developed test-first.
 - Property tests: every operation leaves Bodies manifold; undo restores the exact prior state.
 - Command replay tests: JSON command sequences against snapshots (doubles as agent-API tests).
-- STL round-trip fixtures.
+- STL round-trip fixtures; 3MF exports are read back.
 - Thin UI tests.
 - CI tests on Linux and Windows for every push to `main`, pull request and release tag;
   release packaging via cargo-dist
@@ -192,7 +206,7 @@ What comes after the MVP, and the decisions about it, is in the
 
 ## Architecture (Cargo workspace)
 - `cadget-core`: geometry, scene, commands, undo. No UI, GPU or network dependencies.
-- `cadget-io`: STL, `.cadget`, later 3MF.
+- `cadget-io`: STL, 3MF export, `.cadget`.
 - `cadget-render`: wgpu rendering (also used headless by `render_view`).
 - `cadget-script`: Luau embedding.
 - `cadget-agent`: MCP server (HTTP + stdio) and chat providers.
@@ -234,7 +248,7 @@ Rotate and Scale work on guides; guides are drawn dashed and also in `render_vie
 the outliner (`group`, `ungroup`, `set_group`, `rename`, `set_visible` Commands; Groups nest and
 hold Bodies and Groups, empty ones disappear, copies keep the tree and land next to the
 original; group editing by double click in the viewport; outliner with selection, renaming,
-drag and drop and visibility; hidden Bodies are left out of STL export); STL import
+drag and drop and visibility; hidden Bodies are left out of exports); STL import
 (`cadget-core::import`: weld, clean-up, orientation, hole filling, coplanar merge; `import_mesh`,
 `convert_body` and `repair` Commands, `import_stl` agent tool; Mesh Bodies show only sharp
 edges, cannot be push/pulled or drawn on, and stay Mesh Bodies through booleans; repair
@@ -243,7 +257,8 @@ angle into wedges of solid, which gives the shells; shells that touch get vertic
 the same place, so the Body is Manifold and must not be welded by position again) and the
 `separate` Command; Repair and Separate run on another thread like the import; File → Import
 STL `Ctrl+I`; outliner ⚠ marker with Repair and Convert; export warning dialog, `force` for
-agents); large meshes (meshes are shared between the scene, its copies and undo snapshots;
+agents); 3MF export (`cadget-io::threemf`, the default of File → Export, `export_3mf` agent
+tool); large meshes (meshes are shared between the scene, its copies and undo snapshots;
 triangles, edges, manifold report, volume and a picking BVH are cached per mesh
 (`cadget-core::cache`), and a Move, Rotate or uniform Scale passes the edge analysis on to the
 new mesh; edges are grouped by sorting, not hashing (`cadget-core::edges`), and sorting and
@@ -375,7 +390,13 @@ Known limits of guides: guide lines are drawn 20 view distances either way from 
 nearest the view centre; a rectangle selection never catches guide lines (click them);
 Inference finds where guide lines cross Edges and each other, not where Edges cross Edges.
 
-Known limits of inference: hidden geometry is inferred too (ties go to the point nearer the
-eye); rectangles get no axis inferences through their first corner; axis lock applies to the
+What is visible (`cadget-core::sight`) is found by lines of sight from the few points near the cursor
+to the eye, through the same BVH as picking. A point within a pixel of the outline of what hides it
+counts as visible.
+
+Known limits of inference: Sketch Faces hide nothing; where thousands of hidden points lie
+within the capture radius (a large model far away), it gives up after 3000 lines of sight, and a
+visible point farther from the cursor may be missed; rectangle selection still
+catches what is hidden; rectangles get no axis inferences through their first corner; axis lock applies to the
 circle radius, push/pull, Move and Line. Circle centers are recognized from
 the polygon (8+ vertices at one radius); storing Curves (centre, radius) would make this exact.

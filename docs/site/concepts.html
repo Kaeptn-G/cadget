@@ -21,9 +21,11 @@ from the other, <em>intersect</em> keeps what they share.</p>
 <h2 id="precision">Sizes are exact</h2>
 <p>All sizes are millimetres, exact to 0.01 mm, which is finer than printers work. Type a size
 whenever a tool waits for one. Points come from <em>snapping</em>: near a corner, the middle of an edge,
-the center of a circle or an axis, the cursor jumps there and tells you what it found.</p>
-<p>Circles and spheres are made of short straight edges, as in every STL file. There are enough of them
-that a circle is never more than 0.01 mm off.</p>
+the center of a circle or an axis, the cursor jumps there and tells you what it found.
+It only jumps to what you can see. To reach something behind a body, press <kbd>V</kbd> to see through
+all bodies, or turn the view. The origin and the axes always work.</p>
+<p>Circles and spheres are made of short straight edges, as in every file for a
+printer. There are enough of them that a circle is never more than 0.01 mm off.</p>
 <p>Printed parts come out a little thicker than drawn. For two parts that slide into each other, leave
 a gap; 0.2 mm on each side is a good start.</p>
 
@@ -33,8 +35,11 @@ snap to them and to where they cross. They are saved with the project but never 
 
 <h2 id="groups">Groups keep order</h2>
 <p>A group holds bodies and other groups. Moving, hiding or deleting it acts on everything inside, and
-the bodies in it remain separate. Hidden bodies are left out of the STL file, so you can export one
+the bodies in it remain separate. Hidden bodies are left out when you export, so you can export one
 part at a time.</p>
+<p>In a 3MF file, a group is one object, and its bodies are the named parts of it. They keep their places
+in the slicer, and you can give each part its own color there. Bodies outside any group are objects of
+their own. An STL file knows no parts and no names: everything in it is one shape.</p>
 
 <h2 id="manifold">What makes a part printable</h2>
 <p>A slicer has to know what is inside and what is outside. That works only if the surface of a body is

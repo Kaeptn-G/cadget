@@ -233,8 +233,8 @@ impl CadgetApp {
             if ui.button("Import STL…  Ctrl+I").clicked() {
                 self.import_stl();
             }
-            if ui.button("Export STL…  Ctrl+E").clicked() {
-                self.export_stl();
+            if ui.button("Export…  Ctrl+E").clicked() {
+                self.export();
             }
         });
         ui.menu_button("Edit", |ui| {

@@ -18,7 +18,7 @@ precision 0.01 mm, Z is up. Typical flow: draw_rectangle or draw_circle -> push_
 into a Body -> get_scene to find face ids and normals -> draw on a Body face by passing a point on it and its \
 normal (the shape is imprinted into the face) -> push_pull that new face outward for a boss or inward for a \
 pocket or through-hole -> boolean (union/subtract/intersect) to combine separate Bodies -> render_view to check \
-visually -> export_stl. Use run_commands to make a multi-step change one undo step.";
+visually -> export_3mf (or export_stl). Use run_commands to make a multi-step change one undo step.";
 
 #[derive(Clone)]
 pub struct CadgetMcp {

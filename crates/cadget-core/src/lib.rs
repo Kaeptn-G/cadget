@@ -21,6 +21,7 @@ pub mod scene;
 pub mod section;
 pub mod select;
 mod shells;
+pub mod sight;
 pub mod sketch;
 mod taper;
 pub mod tolerance;
