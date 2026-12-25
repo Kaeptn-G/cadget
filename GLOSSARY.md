@@ -86,6 +86,14 @@ _Avoid_: Batch, undo group
 An interactive mode of the UI that turns mouse and keyboard input into Commands (e.g. Line, Push/Pull).
 _Avoid_: Command (a Tool produces Commands)
 
+**Action**:
+Something the user can start with a key or a menu entry, such as a Tool, a view or Save; only some lead to a Command.
+_Avoid_: Command, shortcut
+
+**Hotkey**:
+The key, with the modifiers held for it, that starts an Action.
+_Avoid_: Shortcut, keybinding
+
 **Inference**:
 A point, direction or alignment the cursor snaps to while a Tool runs (origin, endpoint, midpoint, axis, edge, face).
 _Avoid_: Snap point, magnet
