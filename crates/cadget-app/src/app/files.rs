@@ -155,7 +155,7 @@ impl CadgetApp {
         }
     }
 
-    /// Ctrl+E: warns first if a visible Body is not Manifold.
+    /// Export: warns first if a visible Body is not Manifold.
     pub(super) fn export(&mut self) {
         let problems = cadget_io::export_problems(self.session().doc.scene());
         if problems.is_empty() {
@@ -196,7 +196,7 @@ impl CadgetApp {
         }
     }
 
-    /// Ctrl+I: asks for STL files to import as new Bodies.
+    /// Import STL: asks for STL files to import as new Bodies.
     pub(super) fn import_stl(&mut self) {
         if !self.still_importing() {
             self.ask_for_file(Purpose::Import);
@@ -249,6 +249,10 @@ impl CadgetApp {
     /// Asks what to do with the parts in the files being imported, once for
     /// all of them.
     pub(super) fn parts_question_ui(&mut self, ctx: &egui::Context) {
+        // The window for the hotkeys needs the keys itself.
+        if self.hotkeys_window.is_some() {
+            return;
+        }
         let Some(text) = self.parts_question.as_ref().map(Files::question) else {
             return;
         };

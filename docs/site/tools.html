@@ -1,6 +1,7 @@
 <article class="page">
 <h1>Tools and keys</h1>
 <p class="sub">Every tool has a key. Press it and the tool is in your hand.</p>
+<p>These pages show the keys Cadget starts with. You can <a href="#keys">change them</a>.</p>
 <!-- tools -->
 
 <h2 id="while">While a tool is at work</h2>
@@ -51,6 +52,23 @@ cylinder smaller for a cone, or the floor of a round pocket for a countersink; <
 <tr><th><kbd>Ctrl</kbd>+<kbd>E</kbd></th><td>Export a 3MF or STL file for your slicer. The end of the
 file name decides which: <code>.3mf</code> or <code>.stl</code>. Cadget offers the one you used last first.</td></tr>
 </table>
+
+<h2 id="keys">Change the keys</h2>
+<p>Open the menu and choose <b>Edit → Hotkeys…</b>. The window lists everything that can have a key. Click
+a key, then press the new one; <kbd>Esc</kbd> gives up. If something else has that key, Cadget asks
+before it moves it. <b>Reset</b> brings back one key, <b>Reset all</b> brings back every key. The toolbar, the menus and the
+hints then show your keys.</p>
+<p>Some keys always stay the same: <kbd>Esc</kbd>, <kbd>Enter</kbd>, <kbd>Backspace</kbd>, <kbd>Tab</kbd>, the arrow keys,
+<kbd>Ctrl</kbd> tapped, and <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd> and <kbd>Ctrl</kbd>+<kbd>X</kbd>. While a tool is at work, digits always belong to the number
+you type. After a digit, so do the letters of units: <b>m</b>, <b>c</b>, <b>i</b> and <b>n</b>.</p>
+<p>Your changes are in the file <code>hotkeys.json</code>, in <code>~/.config/cadget</code> on Linux and
+<code>%APPDATA%\cadget</code> on Windows. You can copy it to another computer or edit it; <code>null</code>
+means no key:</p>
+<pre><code>{
+  "move": "W",
+  "save_as": "Ctrl+Alt+S",
+  "view_iso": null
+}</code></pre>
 <p>On a Mac*, press <kbd>Cmd</kbd> instead of <kbd>Ctrl</kbd>.</p>
 <p class="note">* Not tested on a Mac yet.</p>
 </article>

@@ -170,7 +170,7 @@ impl CadgetApp {
                                     icons::button(ui, Icon::Undo, 32.0, 18.0, c.icon, None)
                                 })
                                 .inner
-                                .on_hover_text("Undo  Ctrl+Z");
+                                .on_hover_text(self.hotkeys.label("Undo", Action::Undo));
                             if undo.clicked() {
                                 self.cancel();
                                 self.session().doc.undo();
@@ -180,7 +180,7 @@ impl CadgetApp {
                                     icons::button(ui, Icon::Redo, 32.0, 18.0, c.icon, None)
                                 })
                                 .inner
-                                .on_hover_text("Redo  Ctrl+Shift+Z");
+                                .on_hover_text(self.hotkeys.label("Redo", Action::Redo));
                             if redo.clicked() {
                                 self.session().doc.redo();
                             }
@@ -207,7 +207,7 @@ impl CadgetApp {
             .show(ctx, |ui| {
                 let mut text = view.to_string();
                 if self.tools.section.is_some() {
-                    text += " · section view (X)";
+                    text += &self.hotkeys.fill(" · section view[ ({section})]");
                 }
                 if let Some(g) = group {
                     text += &format!(" · editing {g}");
@@ -220,41 +220,20 @@ impl CadgetApp {
     /// The menus that used to be the menu bar: File, Edit, View, Agent, Help.
     fn menus(&mut self, ui: &mut egui::Ui) {
         ui.menu_button("File", |ui| {
-            if ui.button("Open…  Ctrl+O").clicked() {
-                self.open_dialog();
-            }
-            if ui.button("Save  Ctrl+S").clicked() {
-                self.save(ui.ctx(), false);
-            }
-            if ui.button("Save as…  Ctrl+Shift+S").clicked() {
-                self.save(ui.ctx(), true);
-            }
+            self.item(ui, Action::Open);
+            self.item(ui, Action::Save);
+            self.item(ui, Action::SaveAs);
             ui.separator();
-            if ui.button("Import STL…  Ctrl+I").clicked() {
-                self.import_stl();
-            }
-            if ui.button("Export…  Ctrl+E").clicked() {
-                self.export();
-            }
+            self.item(ui, Action::ImportStl);
+            self.item(ui, Action::Export);
         });
         ui.menu_button("Edit", |ui| {
             let (can_undo, can_redo) = {
                 let s = self.session();
                 (s.doc.can_undo(), s.doc.can_redo())
             };
-            if ui
-                .add_enabled(can_undo, egui::Button::new("Undo  Ctrl+Z"))
-                .clicked()
-            {
-                self.cancel();
-                self.session().doc.undo();
-            }
-            if ui
-                .add_enabled(can_redo, egui::Button::new("Redo  Ctrl+Shift+Z"))
-                .clicked()
-            {
-                self.session().doc.redo();
-            }
+            ui.add_enabled_ui(can_undo, |ui| self.item(ui, Action::Undo));
+            ui.add_enabled_ui(can_redo, |ui| self.item(ui, Action::Redo));
             ui.separator();
             if ui.button("Copy  Ctrl+C").clicked() {
                 self.copy_selection(ui.ctx());
@@ -263,65 +242,49 @@ impl CadgetApp {
                 self.paste();
             }
             ui.separator();
-            if ui.button("Drop  G").clicked() {
-                self.start_drop();
-            }
-            if ui.button("Lay flat  D").clicked() {
-                self.set_tool(ToolKind::LayFlat);
-            }
+            self.item(ui, Action::Drop);
+            self.item(ui, Action::LayFlat);
             ui.separator();
-            if ui.button("Group  Ctrl+G").clicked() {
-                self.group_selection();
-            }
-            if ui.button("Ungroup  Ctrl+Shift+G").clicked() {
-                self.ungroup_selection();
-            }
-            if ui
-                .button("Separate into parts")
-                .on_hover_text("Make a body of each closed part of the selected bodies")
-                .clicked()
-            {
-                self.separate_selection();
-            }
+            self.item(ui, Action::Group);
+            self.item(ui, Action::Ungroup);
+            self.item(ui, Action::Separate)
+                .on_hover_text("Make a body of each closed part of the selected bodies");
             ui.separator();
-            if ui.button("Delete all guides").clicked() {
-                self.delete_guides();
-            }
+            self.item(ui, Action::DeleteGuides);
+            ui.separator();
+            self.item(ui, Action::Hotkeys);
         });
         ui.menu_button("View", |ui| {
-            for (label, v) in [
-                ("Front  1", StandardView::Front),
-                ("Back  2", StandardView::Back),
-                ("Left  3", StandardView::Left),
-                ("Right  4", StandardView::Right),
-                ("Top  5", StandardView::Top),
-                ("Bottom  6", StandardView::Bottom),
-                ("Iso  7", StandardView::Iso),
+            for view in [
+                Action::Front,
+                Action::Back,
+                Action::Left,
+                Action::Right,
+                Action::Top,
+                Action::Bottom,
+                Action::Iso,
             ] {
-                if ui.button(label).clicked() {
-                    self.camera.set_view(v);
-                }
+                self.item(ui, view);
             }
             ui.separator();
-            ui.checkbox(&mut self.camera.ortho, "Orthographic  0");
+            let label = (self.hotkeys).label("Orthographic", Action::Orthographic);
+            ui.checkbox(&mut self.camera.ortho, label);
             let mut transparent = self.transparent;
-            if ui
-                .checkbox(&mut transparent, "Transparent bodies  V")
-                .clicked()
-            {
+            let label = (self.hotkeys).label("Transparent bodies", Action::Transparent);
+            if ui.checkbox(&mut transparent, label).clicked() {
                 self.toggle_transparent();
             }
             let mut section = self.tools.section.is_some();
-            if ui.checkbox(&mut section, "Section view  X").clicked() {
+            let label = self.hotkeys.label("Section view", Action::Section);
+            if ui.checkbox(&mut section, label).clicked() {
                 self.toggle_section();
             }
             let mut snap = self.settings.auto_snap;
-            if ui.checkbox(&mut snap, "Auto-snap  Shift+S").clicked() {
+            let label = self.hotkeys.label("Auto-snap", Action::Snap);
+            if ui.checkbox(&mut snap, label).clicked() {
                 self.toggle_snap();
             }
-            if ui.button("Zoom to all  F").clicked() {
-                self.frame_all();
-            }
+            self.item(ui, Action::ZoomAll);
             ui.separator();
             ui.label(RichText::new("Theme").small());
             for choice in [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark] {
@@ -355,6 +318,16 @@ impl CadgetApp {
         });
     }
 
+    /// A menu entry that does `action`, with its key.
+    fn item(&mut self, ui: &mut egui::Ui, action: Action) -> egui::Response {
+        let label = self.hotkeys.label(action.name(), action);
+        let button = ui.button(label);
+        if button.clicked() {
+            self.act(action, ui.ctx());
+        }
+        button
+    }
+
     /// The licenses of the libraries in the program.
     pub(super) fn licenses_ui(&mut self, ctx: &egui::Context) {
         if !self.show_licenses {
@@ -384,7 +357,7 @@ impl CadgetApp {
             });
     }
 
-    fn set_theme(&mut self, ctx: &egui::Context, choice: ThemeChoice) {
+    pub(super) fn set_theme(&mut self, ctx: &egui::Context, choice: ThemeChoice) {
         self.settings.theme = choice;
         ctx.set_theme(choice.preference());
         self.status = match self.settings.save() {
@@ -412,14 +385,19 @@ impl CadgetApp {
                                 (c.icon, None)
                             };
                             let button = icons::button(ui, icon, 40.0, 20.0, fg, bg);
-                            ui.painter().text(
-                                button.rect.right_bottom() - vec2(3.0, 1.0),
-                                Align2::RIGHT_BOTTOM,
-                                t.key,
+                            let action = Action::all().find(|a| a.name() == t.name);
+                            let action = action.expect("every tool is an action");
+                            let key = ui.painter().layout_no_wrap(
+                                self.hotkeys.text(action),
                                 egui::FontId::proportional(9.5),
                                 if active { c.accent_text } else { c.muted },
                             );
-                            let tip = format!("{}  {}", t.name, t.key);
+                            // A longer key only shows in the tooltip.
+                            if key.size().x <= button.rect.width() {
+                                let at = button.rect.right_bottom() - vec2(3.0, 1.0) - key.size();
+                                ui.painter().galley(at, key, c.muted);
+                            }
+                            let tip = self.hotkeys.label(t.name, action);
                             if button.on_hover_text(tip).clicked() {
                                 match tool {
                                     ToolKind::Drop => self.start_drop(),
@@ -493,7 +471,7 @@ impl CadgetApp {
                         }
                         if ui
                             .button("Close")
-                            .on_hover_text("Section view off (X)")
+                            .on_hover_text(self.hotkeys.fill("Section view off[ ({section})]"))
                             .clicked()
                         {
                             self.close_section();
@@ -579,16 +557,16 @@ impl CadgetApp {
                 c.card().corner_radius(10).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for (label, faces, tip) in [
-                            ("Whole", false, "Scale bodies and shapes (S switches)"),
+                            ("Whole", false, "Scale bodies and shapes[ ({scale} switches)]"),
                             (
                                 "Face",
                                 true,
-                                "Scale one face of a body: cones, pyramids, countersinks (S switches)",
+                                "Scale one face of a body: cones, pyramids, countersinks[ ({scale} switches)]",
                             ),
                         ] {
                             if ui
                                 .selectable_label(self.tools.scale_faces == faces, label)
-                                .on_hover_text(tip)
+                                .on_hover_text(self.hotkeys.fill(tip))
                                 .clicked()
                             {
                                 self.tools.scale_faces = faces;
@@ -869,7 +847,7 @@ impl CadgetApp {
                                     Icon::Snap,
                                     "Snap",
                                     self.settings.auto_snap,
-                                    "Auto-snap to points, edges and axes (Shift+S; hold Alt to suspend)",
+                                    &self.hotkeys.fill("Auto-snap to points, edges and axes ([{snap}; ]hold Alt to suspend)"),
                                 ) {
                                     self.toggle_snap();
                                 }
@@ -879,7 +857,7 @@ impl CadgetApp {
                                     Icon::Body,
                                     "Glass",
                                     self.transparent,
-                                    "Transparent bodies, to see what is inside (V)",
+                                    &self.hotkeys.fill("Transparent bodies, to see what is inside[ ({transparent})]"),
                                 ) {
                                     self.toggle_transparent();
                                 }
@@ -923,7 +901,11 @@ impl CadgetApp {
                     // The area remembers its last size: a long text after a
                     // short one would be squeezed into that.
                     ui.set_max_width((ctx.content_rect().width() * 0.6).min(640.0));
-                    ui.label(RichText::new(&self.status).size(12.0).color(c.muted));
+                    ui.label(
+                        RichText::new(self.hotkeys.fill(&self.status))
+                            .size(12.0)
+                            .color(c.muted),
+                    );
                 });
         }
     }

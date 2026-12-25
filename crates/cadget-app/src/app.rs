@@ -27,8 +27,9 @@ use cadget_core::select::{RectMode, edge_near, guide_near, select_in_rect};
 use cadget_core::sight::{Eye, Sight};
 use cadget_core::{BodyKind, Command, DVec3, Document, EntityId, Hit, Ray, Scene};
 
-use crate::config::{McpOptions, Settings};
+use crate::config::{McpOptions, Settings, config_dir};
 use crate::dialog::{ExportFormat, FileDialog, Next, Purpose};
+use crate::hotkeys::{Action, Hotkeys, is_modifier};
 use crate::import::{Files, ImportJob, Step as ImportStep, is_stl};
 use cadget_render::BodyDraw;
 use cadget_render::{Camera, Highlight, Renderer, SceneGeometry, StandardView, body_draws, wgpu};
@@ -44,6 +45,7 @@ use crate::tools::{
 
 mod chrome;
 mod files;
+mod keys;
 mod paint;
 mod repair;
 mod section;
@@ -279,6 +281,9 @@ pub struct CadgetApp {
     /// Centers of the circles under the cursor, shown as markers.
     circle_centers: Vec<DVec3>,
     settings: Settings,
+    hotkeys: Hotkeys,
+    hotkeys_window: Option<keys::HotkeysWindow>,
+    held: keys::Held,
     /// Ctrl is held and no other key was pressed with it (a Ctrl tap toggles
     /// `move_copy`, or `tape_guides` for the tape measure).
     ctrl_tap: Option<bool>,
@@ -301,6 +306,7 @@ pub struct CadgetApp {
     drag_start: Option<Pos2>,
     /// Modifier keys of the current frame, for clicks.
     modifiers: Modifiers,
+    /// What to tell the user; [`Hotkeys::fill`] puts the keys in.
     status: String,
     viewport: Option<Viewport>,
     /// The viewport's last screen rectangle.
@@ -342,6 +348,12 @@ impl CadgetApp {
             circle_centers: Vec::new(),
             // Tests must not depend on the settings of whoever runs them.
             settings: if cfg!(test) { Settings::default() } else { Settings::load() },
+            hotkeys: Hotkeys::load(match cfg!(test) {
+                true => None,
+                false => config_dir().map(|d| d.join("hotkeys.json")),
+            }),
+            hotkeys_window: None,
+            held: keys::Held::default(),
             ctrl_tap: None,
             selection: Vec::new(),
             copied: Vec::new(),
@@ -353,7 +365,7 @@ impl CadgetApp {
             show_licenses: false,
             drag_start: None,
             modifiers: Modifiers::NONE,
-            status: "R rectangle · C circle · P push/pull · B boolean · Space select · type values + Enter · Shift+S snap".into(),
+            status: "[{rectangle} rectangle · ][{circle} circle · ][{push_pull} push/pull · ][{boolean} boolean · ][{select} select · ]type values + Enter[ · {snap} snap]".into(),
             viewport,
             viewport_rect: Rect::NOTHING,
         };
@@ -365,7 +377,26 @@ impl CadgetApp {
         if crate::devshot::section() {
             app.start_section();
         }
+        app.report_hotkeys();
         app
+    }
+
+    /// Tells what is wrong with `hotkeys.json`, after what the status says already.
+    fn report_hotkeys(&mut self) {
+        let what = match self.hotkeys.problems.as_slice() {
+            [] => return,
+            [one] => one.clone(),
+            [first, rest @ ..] => format!(
+                "{first} · {} more, see Edit → {}",
+                rest.len(),
+                Action::Hotkeys.name()
+            ),
+        };
+        let opened = match self.session().path {
+            Some(_) => format!("{} · ", self.status),
+            None => String::new(),
+        };
+        self.status = format!("{opened}hotkeys.json: {what}");
     }
 
     // ---------- commands ----------
@@ -405,7 +436,7 @@ impl CadgetApp {
         self.settings.auto_snap = !self.settings.auto_snap;
         self.status = match self.settings.save() {
             Ok(()) if self.settings.auto_snap => "auto-snap on".into(),
-            Ok(()) => "auto-snap off (Shift+S turns it back on)".into(),
+            Ok(()) => "auto-snap off[ ({snap} turns it back on)]".into(),
             Err(e) => format!("auto-snap toggled, but the setting was not saved: {e}"),
         };
     }
@@ -413,7 +444,7 @@ impl CadgetApp {
     fn toggle_transparent(&mut self) {
         self.transparent = !self.transparent;
         self.status = if self.transparent {
-            "transparent bodies on (V turns them solid again)".into()
+            "transparent bodies on[ ({transparent} turns them solid again)]".into()
         } else {
             "transparent bodies off".into()
         };
@@ -447,7 +478,7 @@ impl CadgetApp {
         };
     }
 
-    /// `O`: uses the origin as the next point.
+    /// Uses the origin as the next point.
     fn origin_point(&mut self) {
         if !self.tools.takes_point() {
             return;
@@ -587,7 +618,7 @@ impl CadgetApp {
         }
     }
 
-    /// `G` and the Drop button: the Drop tool, and a selection goes
+    /// The key and the button of Drop: the Drop tool, and a selection goes
     /// straight onto the ground at once.
     fn start_drop(&mut self) {
         self.set_tool(ToolKind::Drop);
@@ -748,7 +779,7 @@ impl CadgetApp {
         self.selection = vec![g];
     }
 
-    /// Ctrl+G: puts the selected Bodies and Groups into a new Group.
+    /// Group: puts the selected Bodies and Groups into a new Group.
     fn group_selection(&mut self) {
         let ids: Vec<EntityId> = {
             let session = self.session();
@@ -768,7 +799,7 @@ impl CadgetApp {
         }
     }
 
-    /// Ctrl+Shift+G: dissolves the selected Groups; their children become the selection.
+    /// Ungroup: dissolves the selected Groups; their children become the selection.
     fn ungroup_selection(&mut self) {
         let groups: Vec<EntityId> = {
             let session = self.session();
@@ -876,8 +907,10 @@ impl CadgetApp {
         }
         self.status = match self.selection.len() {
             0 => "nothing selected".into(),
-            1 => "1 selected · Delete removes it · M/Q/S move, rotate or scale it".into(),
-            n => format!("{n} selected · Delete removes them · M/Q/S move, rotate or scale them"),
+            1 => "1 selected[ · {delete} removes it][ · {move}/{rotate}/{scale} move, rotate or scale it]".into(),
+            n => format!(
+                "{n} selected[ · {{delete}} removes them][ · {{move}}/{{rotate}}/{{scale}} move, rotate or scale them]"
+            ),
         };
     }
 
@@ -909,221 +942,7 @@ impl CadgetApp {
         }
     }
 
-    // ---------- input ----------
-
-    fn handle_keys(&mut self, ctx: &egui::Context) {
-        let mut actions: Vec<Action> = Vec::new();
-        ctx.input_mut(|i| {
-            // These come instead of the keys C and V.
-            for ev in &i.events {
-                match ev {
-                    egui::Event::Copy => {
-                        let ctx = ctx.clone();
-                        actions.push(Box::new(move |s| s.copy_selection(&ctx)));
-                    }
-                    egui::Event::Paste(_) | egui::Event::PasteImage(_) => {
-                        actions.push(Box::new(|s| s.paste()));
-                    }
-                    _ => {}
-                }
-            }
-            let cmd = Modifiers::COMMAND;
-            if i.consume_key(cmd | Modifiers::SHIFT, Key::Z) || i.consume_key(cmd, Key::Y) {
-                actions.push(Box::new(|s| {
-                    let redone = s.session().doc.redo();
-                    s.status = if redone {
-                        "redo".into()
-                    } else {
-                        "nothing to redo".into()
-                    }
-                }));
-            }
-            if i.consume_key(cmd, Key::Z) {
-                actions.push(Box::new(|s| {
-                    s.cancel();
-                    let undone = s.session().doc.undo();
-                    s.status = if undone {
-                        "undo".into()
-                    } else {
-                        "nothing to undo".into()
-                    };
-                }));
-            }
-            if i.consume_key(cmd | Modifiers::SHIFT, Key::S) {
-                let ctx = ctx.clone();
-                actions.push(Box::new(move |s| s.save(&ctx, true)));
-            }
-            if i.consume_key(cmd, Key::S) {
-                let ctx = ctx.clone();
-                actions.push(Box::new(move |s| s.save(&ctx, false)));
-            }
-            if i.consume_key(cmd, Key::O) {
-                actions.push(Box::new(|s| s.open_dialog()));
-            }
-            if i.consume_key(cmd, Key::E) {
-                actions.push(Box::new(|s| s.export()));
-            }
-            if i.consume_key(cmd, Key::I) {
-                actions.push(Box::new(|s| s.import_stl()));
-            }
-            if i.consume_key(cmd, Key::A) {
-                actions.push(Box::new(|s| s.select_all()));
-            }
-            if i.consume_key(cmd | Modifiers::SHIFT, Key::G) {
-                actions.push(Box::new(|s| s.ungroup_selection()));
-            }
-            if i.consume_key(cmd, Key::G) {
-                actions.push(Box::new(|s| s.group_selection()));
-            }
-            if i.modifiers.command || i.modifiers.alt {
-                return;
-            }
-            if i.consume_key(Modifiers::SHIFT, Key::S) {
-                actions.push(Box::new(|s| s.toggle_snap()));
-            }
-            for (key, axis) in [
-                (Key::ArrowRight, Axis::X),
-                (Key::ArrowLeft, Axis::Y),
-                (Key::ArrowUp, Axis::Z),
-            ] {
-                if i.consume_key(Modifiers::NONE, key) {
-                    actions.push(Box::new(move |s| s.toggle_axis_lock(axis)));
-                }
-            }
-            if i.consume_key(Modifiers::NONE, Key::V) {
-                actions.push(Box::new(|s| s.toggle_transparent()));
-            }
-            if i.consume_key(Modifiers::NONE, Key::X) {
-                actions.push(Box::new(|s| s.section_key()));
-            }
-            if i.consume_key(Modifiers::NONE, Key::O) {
-                actions.push(Box::new(|s| s.origin_point()));
-            }
-            // After Drop or Lay flat nothing waits for typed values.
-            let in_progress = self
-                .tools
-                .pending
-                .is_some_and(|p| !matches!(p, Pending::Placed { .. }));
-            // Once a value is being typed, letters belong to its unit
-            // (`25mm`, `2in`) and no longer switch tools.
-            let typing = in_progress && !self.tools.measurement.is_empty();
-            for ev in &i.events {
-                if let egui::Event::Text(t) = ev
-                    && in_progress
-                    && t.chars().all(|c| {
-                        c.is_ascii_digit()
-                            || ".,;-".contains(c)
-                            || (typing && "mMcCiInN\" ".contains(c))
-                    })
-                {
-                    let t = t.clone();
-                    actions.push(Box::new(move |s| s.tools.measurement.push_str(&t)));
-                }
-            }
-            if in_progress {
-                if i.consume_key(Modifiers::NONE, Key::Backspace) {
-                    actions.push(Box::new(|s| {
-                        s.tools.measurement.pop();
-                    }));
-                }
-                if i.consume_key(Modifiers::NONE, Key::Enter) {
-                    actions.push(Box::new(|s| s.enter()));
-                }
-            } else {
-                let views = [
-                    (Key::Num1, StandardView::Front),
-                    (Key::Num2, StandardView::Back),
-                    (Key::Num3, StandardView::Left),
-                    (Key::Num4, StandardView::Right),
-                    (Key::Num5, StandardView::Top),
-                    (Key::Num6, StandardView::Bottom),
-                    (Key::Num7, StandardView::Iso),
-                ];
-                for (key, view) in views {
-                    if i.consume_key(Modifiers::NONE, key) {
-                        actions.push(Box::new(move |s| s.camera.set_view(view)));
-                    }
-                }
-                if i.consume_key(Modifiers::NONE, Key::Num0) {
-                    actions.push(Box::new(|s| s.camera.ortho = !s.camera.ortho));
-                }
-                if i.consume_key(Modifiers::NONE, Key::F) {
-                    actions.push(Box::new(|s| s.frame_all()));
-                }
-                if i.consume_key(Modifiers::NONE, Key::G) {
-                    actions.push(Box::new(|s| s.start_drop()));
-                }
-            }
-            for (key, tool) in [
-                (Key::R, ToolKind::Rectangle),
-                (Key::C, ToolKind::Circle),
-                (Key::K, ToolKind::Sphere),
-                (Key::P, ToolKind::PushPull),
-                (Key::B, ToolKind::Boolean),
-                (Key::L, ToolKind::Line),
-                (Key::M, ToolKind::Move),
-                (Key::Q, ToolKind::Rotate),
-                (Key::S, ToolKind::Scale),
-                (Key::T, ToolKind::Tape),
-                (Key::D, ToolKind::LayFlat),
-                (Key::Space, ToolKind::Select),
-            ] {
-                // Held down, the key must not start and end one operation after another.
-                let repeats = i.events.iter().any(
-                    |e| matches!(e, egui::Event::Key { key: k, repeat: true, .. } if *k == key),
-                );
-                // `M` after a number is the unit; the other letters end the operation.
-                let ends = tool == self.tools.tool && key != Key::M;
-                if (!typing || ends) && i.consume_key(Modifiers::NONE, key) && !repeats {
-                    actions.push(Box::new(move |s| {
-                        if tool == s.tools.tool {
-                            let scene = s.session().doc.scene().clone();
-                            if let Some(step) = s.tools.confirm(&scene) {
-                                return s.take(step);
-                            }
-                            if !s.tools.measurement.is_empty() {
-                                return;
-                            }
-                            match tool {
-                                ToolKind::Boolean => {
-                                    s.tools.boolean_op = next_op(s.tools.boolean_op)
-                                }
-                                // With a selection it starts on that again.
-                                ToolKind::Scale => {
-                                    s.tools.scale_faces =
-                                        !s.tools.scale_faces && s.selection.is_empty()
-                                }
-                                _ => {}
-                            }
-                        }
-                        s.set_tool(tool)
-                    }));
-                }
-            }
-            if !in_progress
-                && (i.consume_key(Modifiers::NONE, Key::Delete)
-                    || i.consume_key(Modifiers::NONE, Key::Backspace))
-            {
-                actions.push(Box::new(|s| s.delete_selected()));
-            }
-            if i.consume_key(Modifiers::NONE, Key::Escape) {
-                actions.push(Box::new(|s| {
-                    if s.tools.pending.is_some() {
-                        s.cancel();
-                    } else if !s.selection.is_empty() {
-                        s.select(&[], Modifiers::NONE);
-                    } else if s.open_group.is_some() {
-                        s.leave_group();
-                    } else {
-                        s.set_tool(ToolKind::Select);
-                    }
-                }));
-            }
-        });
-        for a in actions {
-            a(self);
-        }
-    }
+    // ---------- viewport ----------
 
     /// The camera on the viewport `rect`.
     fn view(&self, rect: Rect) -> View {
@@ -1239,7 +1058,7 @@ impl CadgetApp {
                 tap == Some(true) && !other
             }
         };
-        if tapped {
+        if tapped && self.hotkeys_window.is_none() {
             let step = self.tools.ctrl_tap();
             self.take(step);
         }
@@ -1459,24 +1278,6 @@ fn axis_name(axis: Axis) -> &'static str {
     }
 }
 
-/// Whether `key` is itself a modifier key; egui lists those among the keys
-/// held down as well.
-fn is_modifier(key: Key) -> bool {
-    matches!(
-        key,
-        Key::ControlLeft
-            | Key::ControlRight
-            | Key::ShiftLeft
-            | Key::ShiftRight
-            | Key::AltLeft
-            | Key::AltRight
-            | Key::SuperLeft
-            | Key::SuperRight
-    )
-}
-
-type Action = Box<dyn FnOnce(&mut CadgetApp)>;
-
 /// A position on screen as the tools take it.
 fn on_screen(p: Pos2) -> DVec2 {
     DVec2::new(p.x as f64, p.y as f64)
@@ -1506,9 +1307,13 @@ impl eframe::App for CadgetApp {
             .send_viewport_cmd(egui::ViewportCommand::Title(title));
         // A text field (renaming in the outliner) gets the keys first.
         self.poll_close(ui.ctx());
-        let asking = self.unsaved.is_some() || self.parts_question.is_some();
-        if !ui.ctx().egui_wants_keyboard_input() && !asking {
-            self.handle_keys(ui.ctx());
+        self.track_keys(ui.ctx());
+        if self.unsaved.is_none() {
+            if self.hotkeys_window.is_some() {
+                self.capture_key(ui.ctx());
+            } else if self.parts_question.is_none() && !ui.ctx().egui_wants_keyboard_input() {
+                self.handle_keys(ui.ctx());
+            }
         }
 
         egui::CentralPanel::no_frame().show(ui, |ui| self.viewport_ui(ui));
@@ -1517,6 +1322,7 @@ impl eframe::App for CadgetApp {
         self.parts_question_ui(ui.ctx());
         self.unsaved_ui(ui.ctx());
         self.licenses_ui(ui.ctx());
+        self.hotkeys_ui(ui.ctx());
     }
 }
 
@@ -1536,10 +1342,12 @@ mod tests {
             include_str!("app.rs"),
             include_str!("app/chrome.rs"),
             include_str!("app/files.rs"),
+            include_str!("app/keys.rs"),
             include_str!("app/paint.rs"),
             include_str!("app/repair.rs"),
             include_str!("app/section.rs"),
             include_str!("dialog.rs"),
+            include_str!("hotkeys.rs"),
             include_str!("import.rs"),
             include_str!("outliner.rs"),
             include_str!("tools.rs"),

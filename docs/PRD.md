@@ -83,7 +83,12 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - 3MF import is not supported yet.
 - Performance target: a 1-million-triangle STL renders smoothly.
 
-### Navigation and hotkeys (all rebindable)
+### Navigation and hotkeys
+- The keys below are the defaults. Every action (tools, views, files, edit, switches) can get another
+  key, or none, in Edit → Hotkeys… or in `hotkeys.json` in the config directory. Fixed are `Esc`,
+  `Enter`, `Backspace`, the arrow keys, `Tab`, `Ctrl` tapped, `Ctrl+C`/`Ctrl+V`/`Ctrl+X` and the
+  mouse. Toolbar, menus, tooltips and hints show the keys as they are now. A key goes by what it
+  types, so it follows the keyboard layout.
 - Mouse: middle = orbit about the point under the cursor, Shift+middle = pan, wheel = zoom to
   cursor; a point on the ground far behind the view centre (near the horizon) is not used, so
   neither orbit nor zoom flies off.
@@ -301,6 +306,22 @@ of CPU (it took about 100 ms for 82k triangles before); a warm pick under 0.1 ms
 3 ms. Import 0.55 s (was 5.8 s), then once: edge analysis 0.12 s, render geometry 0.02 s
 (24 MB on the GPU instead of 157 MB), BVH 0.15 s on the first pick. A committed Move 0.08 s
 plus 0.02 s render geometry and the BVH again on the next pick.
+
+Hotkeys: one table (`cadget-app/src/hotkeys.rs`) lists every action with its id, name, group and
+default keys; `CadgetApp::act` (`src/app/keys.rs`) says what each does, for its key and its menu
+entry. Hints name keys by action (`{move}`), so they follow every change. `hotkeys.json` maps ids to
+a key such as `"Ctrl+Shift+S"`, a list of keys, or `null` for none, and holds only what differs from the defaults. If
+two of its entries name one key, the action listed first in the window keeps it; a key in the file
+wins over a default the file does not mention. Conflicts, unknown ids and unreadable entries are told in the
+status bar at startup and in the window; unknown ids and unreadable entries stay in the file. A file
+that is no JSON leaves all defaults, and is copied aside before the window writes a new one. In the
+window, a taken key is moved only after asking, and the other action then has none; one action or
+all can be reset. While an operation runs, digits and `,` `.` `;` `-` belong to its value, and once
+a value has begun `m`, `c`, `i`, `n`, `"` and Space do too, whatever action has that key. The views, Zoom
+to all, Drop and Delete wait until no operation is in progress. Only Undo and Redo repeat while held.
+
+Known limits of hotkeys: signs such as `/` or `?` do not tell apart whether Shift is held, as that
+depends on the layout; the pages in the Help menu, the licenses and the entries of the Agent menu are not in the table.
 
 The MVP is complete, and so is the first version of the HTML documentation.
 

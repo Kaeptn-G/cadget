@@ -56,6 +56,11 @@ What the tools of the app do is in `crates/cadget-app/src/tools.rs`, which knows
 clicks and typed values go in, a preview and a Command come out. `src/app/flows.rs` tests the whole
 app with mouse and keys, also without a window.
 
+Every action with a key or a menu entry is a line in the table in `src/hotkeys.rs` (id, name, default
+keys or none); `CadgetApp::act` in `src/app/keys.rs` says what it does, and `self.item(ui, Action::…)`
+in `src/app/chrome.rs` puts it into a menu. In hints, write `{id}` for its key and put what makes no
+sense without one in brackets: `"[ · {scale} again: scale one face]"`.
+
 ## Agents over MCP
 
 **Live, in the running app:** the app serves MCP over HTTP on `http://127.0.0.1:7280/mcp`

@@ -13,6 +13,7 @@ mod config;
 mod console;
 mod devshot;
 mod dialog;
+mod hotkeys;
 mod icons;
 mod import;
 mod input;

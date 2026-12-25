@@ -469,4 +469,47 @@ mod tests {
         assert_eq!(h.scene().bodies.len(), 1 + 2);
         assert!(h.app.status.contains("2 not manifold"), "{}", h.app.status);
     }
+
+    #[test]
+    fn the_question_about_parts_keeps_the_keys_to_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let two = [
+            cube(DVec3::ZERO, 10.0, false),
+            cube(DVec3::X * 10.0, 10.0, false),
+        ];
+        let path = stl(dir.path(), "pair.stl", &two.concat());
+        let mut h = Harness::new();
+        h.app.import_paths(vec![path]);
+        // It waits until the window for the hotkeys is closed.
+        h.app.open_hotkeys();
+        wait(&mut h);
+        h.key(Key::Enter);
+        assert!(h.app.parts_question.is_some() && h.app.import.is_none());
+        h.app.hotkeys_window = None;
+        h.run(Vec::new());
+        let before = h.app.tools.tool;
+        assert_ne!(before, ToolKind::Line);
+        h.key(Key::L);
+        assert_eq!(h.app.tools.tool, before);
+        h.key(Key::Enter);
+        wait(&mut h);
+        assert_eq!(h.scene().bodies.len(), 2);
+        h.key(Key::L);
+        assert_eq!(h.app.tools.tool, ToolKind::Line);
+    }
+
+    #[test]
+    fn separate_can_have_a_key() {
+        let mut h = Harness::new();
+        let two = [
+            cube(DVec3::ZERO, 10.0, false),
+            cube(DVec3::X * 10.0, 10.0, false),
+        ];
+        h.app.selection = vec![add(&mut h, &two.concat())];
+        let key = crate::hotkeys::Hotkey::parse("J").unwrap();
+        h.app.hotkeys.set(Action::Separate, vec![key]);
+        h.key(Key::J);
+        wait(&mut h);
+        assert_eq!(h.app.status, "separated into 2 bodies ✔");
+    }
 }

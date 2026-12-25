@@ -52,7 +52,7 @@ impl CadgetApp {
         self.status = "section view off".into();
     }
 
-    /// `X`: the section view with its tool; with the tool active, off again.
+    /// The Section key: the section view with its tool; with the tool active, off again.
     pub(super) fn section_key(&mut self) {
         if self.tools.tool == ToolKind::Section && self.tools.section.is_some() {
             self.close_section();
