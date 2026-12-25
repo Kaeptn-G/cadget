@@ -344,6 +344,7 @@ fn deleting_empties_and_removes_groups() {
         op: cadget_core::boolean::BooleanOp::Union,
         target: x,
         tool: y,
+        also: vec![],
         keep_tool: false,
     }))
     .unwrap();

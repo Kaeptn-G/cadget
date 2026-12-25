@@ -256,6 +256,13 @@ impl CadgetApp {
                 self.session().doc.redo();
             }
             ui.separator();
+            if ui.button("Copy  Ctrl+C").clicked() {
+                self.copy_selection(ui.ctx());
+            }
+            if ui.button("Paste  Ctrl+V").clicked() {
+                self.paste();
+            }
+            ui.separator();
             if ui.button("Drop  G").clicked() {
                 self.start_drop();
             }

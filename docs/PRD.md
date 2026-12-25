@@ -33,7 +33,8 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   then push/pull faces into solids; spheres are made directly as Bodies. No feature history, no parametric constraints.
 - Geometry lives in **Bodies**; Bodies can be organized in (nested) **Groups**. Bodies never
   merge just because they touch. Loose sketch geometry becomes a Body on its first push/pull.
-- Boolean operations between Bodies: union, subtract, intersect.
+- Boolean operations between Bodies: union, subtract, intersect; one Body may take
+  several others in one step.
 - Manifold check (and repair where possible); export always warns about non-manifold Bodies.
 - Move/copy, rotate, scale, place on a plane (drop onto the ground or a Face, or lay a chosen
   Face flat), measure (tape), select, delete, undo/redo.
@@ -85,6 +86,19 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   Face of another Body puts what was placed onto that Face's plane instead (Lay flat turning
   the same Face against it), as one undo step; a `Ctrl` tap switches to the other side of the
   plane. Both move only along the plane's normal, never sideways. Also in the Edit menu.
+- Copy and paste: `Ctrl+C` copies the selection; `Ctrl+V` hangs a copy on the cursor, held at the
+  middle of its underside, with Move. A click puts it down, typed values count from the original,
+  `Esc` gives it up. The copy becomes the selection; every paste is one undo step. What is pasted
+  is the original as it is by then; once deleted, it can no longer be pasted. Also in the Edit menu.
+- Tools on a selection: the key (or button) of Move, Rotate, Scale and Push/Pull starts on it at
+  once, as if its middle had been clicked. Move holds it at the middle of its underside, Rotate
+  turns by the angle of the mouse about the middle (about Z unless an arrow key picks the axis),
+  Scale goes by the distance of the mouse from the middle, Push/Pull takes the selected Sketch
+  Face, or the Face under the cursor of a selected Body. The mouse or a typed value, previewed at
+  once, sets the value; a click, the same key again or Enter takes it (after a number `M` is the
+  unit), `Esc` stops, and a click then picks another point. The section starts through the middle
+  of the selection. Boolean with two or more Bodies selected asks for the base; the others are
+  applied to it in one undo step, previewed while the cursor is on a base.
 - Measurement input: while a tool operation is in progress, just type values (`12.35⏎`, `20;15⏎`);
   `,` is accepted as decimal separator too (`12,35`). Digits switch views only when no operation is in progress.
 - Axis lock: arrow keys (→ X, ← Y, ↑ Z); Shift locks the current inference direction.
@@ -281,11 +295,12 @@ kernel, so open Bodies can be cut as well; vertices within the merge tolerance c
 plane, so planes along an existing Face leave no thin walls. Each side is one Body, even if it
 falls into separate pieces. In the window, Cut is a button of the Section tool.
 
-Section view: tool `X` starts with a plane parallel to the ground at half the model's height. A
+Section view: tool `X` starts with a plane parallel to the ground at half the height
+of the selected Bodies, else of the model. A
 click grips the plane, it follows the mouse along its normal (snapping to visible points) and a
 second click leaves it there; a typed distance works too, `Esc` puts it back. A `Ctrl` tap
 switches to tilting about the point gripped (arrows pick the axis, degrees can be typed). When
-moving, an arrow key sets the plane across that axis through the middle of the model. The card
+moving, an arrow key sets the plane across that axis through that middle. The card
 under the toolbar has Move/Tilt/Pins, Flip (show the other side), Cut and Close. The view hides
 everything visible on the side the normal points to and fills cut material with its own colour;
 grid and guides stay whole. It changes no Body and stays on with other tools; `X` then returns to

@@ -9,10 +9,16 @@ impl CadgetApp {
         cadget_core::measure::bounds(scene, &ids)
     }
 
-    /// Puts the section plane across `axis` through the middle of the model,
+    /// Puts the section plane across `axis` through the middle of the
+    /// selected Bodies, else of the model,
     /// hiding the side towards the viewer. Returns whether there is a model.
     pub(super) fn section_across(&mut self, axis: Axis) -> bool {
-        let bounds = Self::visible_bounds(self.session().doc.scene());
+        let selected = self.cut_targets();
+        let bounds = {
+            let session = self.session();
+            let scene = session.doc.scene();
+            cadget_core::measure::bounds(scene, &selected).or_else(|| Self::visible_bounds(scene))
+        };
         let Some((lo, hi)) = bounds else {
             self.status = "no visible body to look into".into();
             return false;

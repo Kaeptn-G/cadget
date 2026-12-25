@@ -16,6 +16,7 @@ impl CadgetApp {
                 self.open_group = None;
                 self.status = format!("opened {}", path.display());
                 self.selection.clear();
+                self.copied.clear();
                 self.frame_all();
             }
             Err(e) => self.status = format!("open failed: {e}"),

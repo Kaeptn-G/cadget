@@ -53,11 +53,17 @@ impl CadgetApp {
                 _ => Vec::new(),
             },
             selected_entities: match self.tools.pending {
+                // With one under the cursor the preview shows it as the base.
+                Some(Pending::BooleanBase) => match &self.tools.preview {
+                    Some(Command::Boolean(b)) => vec![b.target],
+                    _ => self.tools.targets.clone(),
+                },
                 Some(Pending::Boolean { target }) if self.tools.preview.is_none() => vec![target],
                 Some(
                     Pending::Move { .. }
                     | Pending::Rotate { .. }
                     | Pending::Scale { .. }
+                    | Pending::ScaleBy { .. }
                     | Pending::Placed { .. },
                 ) => self.tools.targets.clone(),
                 _ => self.selection.clone(),
@@ -332,11 +338,10 @@ impl CadgetApp {
     /// Scale: the fixed center and the dragged reference point.
     fn paint_scale_handles(&self, ui: &egui::Ui, rect: Rect) {
         use egui::{Color32, Stroke};
-        let Some(Pending::Scale {
-            center, reference, ..
-        }) = self.tools.pending
-        else {
-            return;
+        let (center, reference) = match self.tools.pending {
+            Some(Pending::Scale { center, reference }) => (center, reference),
+            Some(Pending::ScaleBy { center, .. }) => (center, None),
+            _ => return,
         };
         let painter = ui.painter_at(rect);
         let to_screen = self.projector(rect);
@@ -344,6 +349,11 @@ impl CadgetApp {
         let color = Color32::from_rgb(200, 0, 200);
         if let Some(c) = pos(center) {
             painter.circle_stroke(c, 5.0, Stroke::new(2.0, color));
+            let by = matches!(self.tools.pending, Some(Pending::ScaleBy { .. }));
+            if let Some(p) = ui.input(|i| i.pointer.hover_pos()).filter(|_| by) {
+                let line = Stroke::new(1.0, color);
+                painter.extend(egui::Shape::dashed_line(&[c, p], line, 6.0, 4.0));
+            }
             if let Some(r) = reference.and_then(pos) {
                 painter.line_segment([c, r], Stroke::new(1.0, color));
                 let handle = Rect::from_center_size(r, Vec2::splat(8.0));

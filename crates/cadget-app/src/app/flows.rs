@@ -245,3 +245,290 @@ fn section_moves_by_distance_goes_back_on_escape_and_cuts() {
     assert_eq!(h.scene().bodies.len(), 2);
     assert_eq!(h.app.selection.len(), 2);
 }
+
+#[test]
+fn paste_by_coordinates_then_again_by_click() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    h.copy();
+    let before = undo_steps(&h);
+    h.paste();
+    assert_eq!(h.app.tools.tool, ToolKind::Move);
+    h.enter("30;0;0");
+    assert_eq!(h.scene().bodies.len(), 2);
+    let copy = h.scene().bodies[1].id;
+    assert_eq!(h.app.selection, [copy]);
+    assert_eq!(h.bounds(copy)[0], [30.0, 0.0, 0.0]);
+    assert!(!h.app.tools.copy, "what is moved next is the copy itself");
+    assert_eq!(undo_steps(&h), before + 1);
+
+    // The middle of the underside goes where the click is.
+    h.paste();
+    h.click(v(-30.0, -30.0, 0.0));
+    assert_eq!(h.scene().bodies.len(), 3);
+    let second = h.scene().bodies[2].id;
+    assert_eq!(h.app.selection, [second]);
+    let [lo, hi] = h.bounds(second);
+    assert!(lo[2].abs() < 1e-6 && ((lo[0] + hi[0]) / 2.0 + 30.0).abs() < 1.0);
+    assert_eq!(h.bounds(id)[0], [0.0; 3]);
+    assert_eq!(undo_steps(&h), before + 2);
+}
+
+#[test]
+fn a_paste_can_be_given_up_and_needs_something_copied() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    h.copy();
+    assert!(h.app.status.starts_with("select something"));
+    h.paste();
+    assert!(h.app.status.starts_with("nothing to paste"));
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    h.copy();
+    h.paste();
+    h.ctrl_tap();
+    assert!(h.app.tools.copy, "a paste never moves the original");
+    h.key(Key::Escape);
+    assert!(!h.app.tools.copy && h.app.tools.pending.is_none());
+    h.app
+        .session()
+        .doc
+        .execute(&Command::Delete(Delete { id }))
+        .unwrap();
+    h.paste();
+    assert!(h.app.status.starts_with("nothing to paste"));
+}
+
+#[test]
+fn copying_with_the_keyboard_is_no_ctrl_tap() {
+    let (mut h, _) = with_box(ToolKind::Select);
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    h.key(Key::M);
+    h.copy();
+    assert!(!h.app.tools.copy);
+}
+
+#[test]
+fn move_starts_on_the_selection_and_the_key_ends_it() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    h.point(v(-30.0, -30.0, 0.0));
+    let before = undo_steps(&h);
+    h.key(Key::M);
+    // Its middle is at the cursor at once, without a click.
+    assert!(matches!(h.app.tools.preview, Some(Command::Move(_))));
+    h.point(v(-40.0, -30.0, 0.0));
+    h.key(Key::M);
+    let [lo, _] = h.bounds(id);
+    assert!((lo[0] + 50.0).abs() < 1.0 && (lo[1] + 40.0).abs() < 1.0 && lo[2].abs() < 1e-6);
+    assert!(h.app.tools.pending.is_none());
+    assert_eq!(undo_steps(&h), before + 1);
+
+    // Once more, with a typed value and a click, wherever the mouse is.
+    h.key(Key::M);
+    h.key(Key::ArrowRight);
+    h.point(v(30.0, 0.0, 0.0));
+    h.run(vec![egui::Event::Text("-5".into())]);
+    h.run(Vec::new());
+    let Some(Command::Move(m)) = &h.app.tools.preview else {
+        panic!("{:?}", h.app.tools.preview);
+    };
+    assert_eq!(m.offset, [-5.0, 0.0, 0.0], "the typed value shows at once");
+    h.click(v(0.0, 40.0, 0.0));
+    assert!((h.bounds(id)[0][0] - (lo[0] - 5.0)).abs() < 1e-6);
+}
+
+#[test]
+fn a_negative_distance_goes_against_the_mouse_after_its_preview() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    h.key(Key::M);
+    h.point(v(40.0, 10.0, 0.0));
+    let dir = h.app.tools.preview.clone();
+    let Some(Command::Move(m)) = dir else {
+        panic!("{dir:?}");
+    };
+    assert!(m.offset[0] > 0.0);
+    h.enter("-5");
+    assert!(h.bounds(id)[0][0] < 0.0);
+}
+
+#[test]
+fn scale_starts_on_the_selection_with_the_mouse_as_factor() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    h.point(v(40.0, 10.0, 5.0));
+    h.key(Key::S);
+    let factor = |h: &Harness| match &h.app.tools.preview {
+        Some(Command::Scale(s)) => s.factors[0],
+        p => panic!("{p:?}"),
+    };
+    assert_eq!(factor(&h), 1.0);
+    h.point(v(25.0, 10.0, 5.0));
+    assert!((factor(&h) - 0.5).abs() < 0.1, "{}", factor(&h));
+    h.point(v(70.0, 10.0, 5.0));
+    let f = factor(&h);
+    // A little more than 2: nearer to the viewer it is further on screen.
+    assert!(f > 1.9 && f < 2.4, "{f}");
+    h.key(Key::S);
+    let [lo, hi] = h.bounds(id);
+    assert!((hi[0] - lo[0] - 20.0 * f).abs() < 1e-6);
+    assert!((hi[0] + lo[0] - 20.0).abs() < 1e-6, "about the middle");
+
+    // S starts again, not Scale on a Face; S after a number takes it.
+    h.key(Key::S);
+    assert!(!h.app.tools.scale_faces);
+    h.run(vec![egui::Event::Text("0.5".into())]);
+    h.key(Key::S);
+    let [lo, hi] = h.bounds(id);
+    assert!((hi[0] - lo[0] - 10.0 * f).abs() < 1e-6);
+}
+
+#[test]
+fn rotate_starts_on_the_selection_and_arrows_pick_the_axis() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    h.app
+        .session()
+        .doc
+        .execute(&Command::Scale(cadget_core::command::Scale {
+            ids: vec![id],
+            center: [0.0; 3],
+            factors: [2.0, 1.0, 1.0],
+            copy: false,
+        }))
+        .unwrap();
+    h.select(&[v(20.0, 10.0, 10.0)]);
+    h.point(v(60.0, 10.0, 5.0));
+    h.key(Key::Q);
+    h.point(v(20.0, 50.0, 5.0));
+    let Some(Command::Rotate(r)) = &h.app.tools.preview else {
+        panic!("{:?}", h.app.tools.preview);
+    };
+    assert!((r.angle - 90.0).abs() < 5.0, "{}", r.angle);
+    h.enter("90");
+    assert_eq!(h.bounds(id), [[10.0, -10.0, 0.0], [30.0, 30.0, 10.0]]);
+    h.key(Key::Q);
+    h.key(Key::ArrowRight);
+    h.enter("90");
+    assert_eq!(h.bounds(id), [[10.0, 5.0, -15.0], [30.0, 15.0, 25.0]]);
+}
+
+#[test]
+fn push_pull_starts_on_a_selected_face_or_the_face_under_the_cursor() {
+    let mut h = Harness::new();
+    h.draw(0.0);
+    h.select(&[v(5.0, 5.0, 0.0)]);
+    h.key(Key::P);
+    h.point(v(5.0, 5.0, 12.0));
+    h.key(Key::P);
+    let id = h.scene().bodies[0].id;
+    let top = h.bounds(id)[1][2];
+    assert!((top - 12.0).abs() < 1.0, "{top}");
+    h.select(&[v(5.0, 5.0, h.bounds(id)[1][2])]);
+    assert_eq!(h.app.selection, [id]);
+    let height = h.bounds(id)[1][2];
+    h.key(Key::P);
+    h.enter("3");
+    assert!((h.bounds(id)[1][2] - height - 3.0).abs() < 1e-6);
+}
+
+#[test]
+fn escape_stops_and_a_click_then_picks_another_point() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    h.key(Key::S);
+    h.key(Key::Escape);
+    assert_eq!(h.app.selection, [id]);
+    h.click(DVec3::ZERO);
+    h.enter("2");
+    assert_eq!(h.bounds(id), [[0.0; 3], [40.0, 40.0, 20.0]]);
+}
+
+#[test]
+fn a_key_held_down_starts_only_once() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    let press = |repeat| egui::Event::Key {
+        key: Key::M,
+        physical_key: None,
+        pressed: true,
+        repeat,
+        modifiers: Modifiers::NONE,
+    };
+    h.run(vec![press(false)]);
+    for _ in 0..3 {
+        h.run(vec![press(true)]);
+    }
+    assert!(h.app.tools.pending.is_some());
+    assert_eq!(h.bounds(id)[0], [0.0; 3]);
+}
+
+#[test]
+fn boolean_on_selected_bodies_asks_for_the_base() {
+    let (mut h, base) = with_box(ToolKind::Select);
+    let a = h.boxed(v(15.0, 15.0, 5.0), v(20.0, 20.0, 10.0));
+    let b = h.boxed(v(-15.0, -15.0, 5.0), v(20.0, 20.0, 10.0));
+    h.select(&[
+        v(30.0, 30.0, 15.0),
+        v(-10.0, -10.0, 15.0),
+        v(10.0, 10.0, 10.0),
+    ]);
+    assert_eq!(h.app.selection, [a, b, base]);
+    let before = undo_steps(&h);
+    h.key(Key::B);
+    assert!(h.app.status.contains("click the base"));
+    h.click(v(45.0, 0.0, 0.0));
+    assert!(
+        h.app.status.starts_with("click one of the selected"),
+        "{}",
+        h.app.status
+    );
+    h.point(v(10.0, 10.0, 10.0));
+    let Some(Command::Boolean(c)) = &h.app.tools.preview else {
+        panic!("{:?}", h.app.tools.preview);
+    };
+    assert_eq!((c.target, c.tool, c.also.as_slice()), (base, a, &[b][..]));
+    h.click(v(10.0, 10.0, 10.0));
+    let scene = h.scene();
+    assert_eq!(scene.bodies.len(), 1);
+    assert_eq!(scene.bodies[0].id, base);
+    let volume = scene.bodies[0].mesh.volume();
+    assert!((volume - (4000.0 - 2.0 * 125.0)).abs() < 1e-6, "{volume}");
+    assert_eq!(undo_steps(&h), before + 1);
+}
+
+#[test]
+fn drop_a_clicked_selection_and_forget_the_other_side() {
+    let mut h = Harness::new();
+    let id = h.boxed(v(0.0, 0.0, 3.0), v(8.0, 8.0, 8.0));
+    h.select(&[v(4.0, 4.0, 11.0)]);
+    h.key(Key::G);
+    assert_eq!(h.bounds(id)[0][2], 0.0);
+    h.ctrl_tap();
+    assert_eq!(h.bounds(id)[1][2], 0.0);
+    h.key(Key::Space);
+    h.key(Key::G);
+    assert_eq!(h.bounds(id)[0][2], 0.0, "on the ground, not below it");
+}
+
+#[test]
+fn ctrl_held_for_a_click_is_no_tap() {
+    let (mut h, _) = with_box(ToolKind::Move);
+    h.modifiers = Modifiers::COMMAND;
+    h.run(Vec::new());
+    h.click(v(10.0, 10.0, 10.0));
+    h.modifiers = Modifiers::NONE;
+    h.run(Vec::new());
+    assert!(!h.app.tools.copy);
+}
+
+#[test]
+fn the_section_starts_through_the_selection() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    let other = h.boxed(v(40.0, 0.0, 0.0), v(10.0, 10.0, 60.0));
+    h.select(&[v(10.0, 10.0, 10.0)]);
+    h.key(Key::X);
+    assert_eq!(h.app.tools.section.unwrap().point.z, 5.0);
+    h.app.cut_at_section();
+    assert_eq!(h.scene().bodies.len(), 3);
+    assert_eq!(h.bounds(id)[1][2], 5.0);
+    assert_eq!(h.bounds(other)[1][2], 60.0);
+}

@@ -294,6 +294,7 @@ fn booleans_keep_the_target_kind() {
         op: BooleanOp::Subtract,
         target: mesh,
         tool: cutter,
+        also: vec![],
         keep_tool: false,
     }))
     .unwrap();

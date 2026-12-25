@@ -119,6 +119,37 @@ impl Harness {
         self.run(Vec::new());
     }
 
+    /// Ctrl and C or V, which egui reports as `event`, then lets go of Ctrl.
+    pub fn ctrl(&mut self, event: egui::Event) {
+        self.modifiers = Modifiers::COMMAND;
+        self.run(Vec::new());
+        self.run(vec![event]);
+        self.run(Vec::new());
+        self.modifiers = Modifiers::NONE;
+        self.run(Vec::new());
+    }
+
+    pub fn copy(&mut self) {
+        self.ctrl(egui::Event::Copy);
+    }
+
+    pub fn paste(&mut self) {
+        self.ctrl(egui::Event::Paste("Cadget".into()));
+    }
+
+    /// Selects by click, as [`Self::click`]; more than one with Ctrl held.
+    pub fn select(&mut self, points: &[DVec3]) {
+        self.key(Key::Space);
+        for (i, p) in points.iter().enumerate() {
+            if i > 0 {
+                self.modifiers = Modifiers::COMMAND;
+            }
+            self.click(*p);
+        }
+        self.modifiers = Modifiers::NONE;
+        self.run(Vec::new());
+    }
+
     /// A box with a corner at `corner`, as an agent could make it.
     pub fn boxed(&mut self, corner: DVec3, size: DVec3) -> EntityId {
         let mut session = self.app.session();

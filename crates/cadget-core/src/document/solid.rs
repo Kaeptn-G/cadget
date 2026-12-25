@@ -12,7 +12,22 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 pub(super) fn boolean(scene: &mut Scene, c: &Boolean) -> Result<Outcome, CommandError> {
-    if c.target == c.tool {
+    let mut outcome = Outcome {
+        modified: vec![c.target],
+        ..Default::default()
+    };
+    for &tool in std::iter::once(&c.tool).chain(&c.also) {
+        apply_tool(scene, c, tool)?;
+        if !c.keep_tool {
+            outcome.removed.push(tool);
+        }
+    }
+    Ok(outcome)
+}
+
+/// One step of a Boolean: `tool` applied to the target.
+fn apply_tool(scene: &mut Scene, c: &Boolean, tool_id: EntityId) -> Result<(), CommandError> {
+    if c.target == tool_id {
         return Err(CommandError::Invalid(
             "target and tool must be different Bodies".into(),
         ));
@@ -22,7 +37,7 @@ pub(super) fn boolean(scene: &mut Scene, c: &Boolean) -> Result<Outcome, Command
         .iter()
         .position(|b| b.id == c.target)
         .ok_or(CommandError::NotFound(c.target))?;
-    let tool = scene.body(c.tool).ok_or(CommandError::NotFound(c.tool))?;
+    let tool = scene.body(tool_id).ok_or(CommandError::NotFound(tool_id))?;
     let (a, b) = (scene.bodies[ti].mesh.clone(), tool.mesh.clone());
     let mut mesh = crate::boolean::boolean(&a, &b, c.op, || scene.alloc_id())
         .map_err(CommandError::Invalid)?;
@@ -36,15 +51,10 @@ pub(super) fn boolean(scene: &mut Scene, c: &Boolean) -> Result<Outcome, Command
         }
     }
     scene.bodies[ti].mesh = Arc::new(mesh);
-    let mut outcome = Outcome {
-        modified: vec![c.target],
-        ..Default::default()
-    };
     if !c.keep_tool {
-        scene.bodies.retain(|b| b.id != c.tool);
-        outcome.removed.push(c.tool);
+        scene.bodies.retain(|b| b.id != tool_id);
     }
-    Ok(outcome)
+    Ok(())
 }
 
 pub(super) fn push_pull(scene: &mut Scene, c: &PushPull) -> Result<Outcome, CommandError> {

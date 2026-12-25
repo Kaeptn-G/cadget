@@ -103,7 +103,7 @@ pub struct DrawLine {
     pub points: Vec<[f64; 3]>,
 }
 
-/// Combine two Bodies. The result replaces `target` (keeping its id and name); `tool`
+/// Combine two or more Bodies. The result replaces `target` (keeping its id and name); `tool`
 /// is removed unless `keep_tool` is true. Faces keep their ids where they survive.
 /// Fails if the result would be empty.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -114,7 +114,10 @@ pub struct Boolean {
     pub target: EntityId,
     /// Id of the other Body.
     pub tool: EntityId,
-    /// Keep the tool Body (default false).
+    /// Ids of further Bodies to apply to the target in the same way, one after the other.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<EntityId>,
+    /// Keep the tool Bodies (default false).
     #[serde(default)]
     pub keep_tool: bool,
 }

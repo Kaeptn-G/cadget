@@ -15,8 +15,7 @@ use cadget_agent::{Session, lock_session};
 use cadget_core::boolean::BooleanOp;
 use cadget_core::command::{ConvertBody, Repair};
 use cadget_core::command::{
-    Cut, Delete, MakeGroup, Move, Pins, PlaceOnPlane, Rename, Rotate, Scale, SetGroup, SetVisible,
-    Ungroup,
+    Cut, Delete, MakeGroup, Pins, PlaceOnPlane, Rename, SetGroup, SetVisible, Ungroup,
 };
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{
@@ -278,6 +277,8 @@ pub struct CadgetApp {
     ctrl_tap: Option<bool>,
     /// Selected Bodies, Groups, Sketch Faces, loose Edges and guides.
     selection: Vec<EntityId>,
+    /// What Ctrl+C copied; Ctrl+V pastes it as it is by then.
+    copied: Vec<EntityId>,
     /// The Group opened for editing: clicks select inside it. `None` is the top level.
     open_group: Option<EntityId>,
     outliner: Outliner,
@@ -333,6 +334,7 @@ impl CadgetApp {
             settings: if cfg!(test) { Settings::default() } else { Settings::load() },
             ctrl_tap: None,
             selection: Vec::new(),
+            copied: Vec::new(),
             open_group: None,
             outliner: Outliner::default(),
             export_warning: None,
@@ -452,6 +454,42 @@ impl CadgetApp {
 
     fn set_tool(&mut self, tool: ToolKind) {
         self.status = self.tools.set_tool(tool);
+        let cursor = self.cursor(self.viewport_rect, None);
+        if let Some(hint) = self.tools.hold(&cursor) {
+            self.status = hint.into();
+        }
+        if tool == ToolKind::Boolean {
+            let scene = cursor.scene;
+            let mut bodies = self.selection.clone();
+            bodies.retain(|id| scene.body(*id).is_some());
+            if bodies.len() > 1 {
+                self.status = self.tools.choose_base(bodies);
+            }
+        }
+    }
+
+    /// Ctrl+C: remembers the selection for [`Self::paste`].
+    fn copy_selection(&mut self, ctx: &egui::Context) {
+        if self.selection.is_empty() {
+            self.status = "select something to copy".into();
+            return;
+        }
+        self.copied = self.selection.clone();
+        let n = self.copied.len();
+        // Ctrl+V only arrives while the system's clipboard holds something.
+        ctx.copy_text(format!("Cadget: {n} copied"));
+        self.status = format!("{n} copied · Ctrl+V pastes");
+    }
+
+    /// Ctrl+V: a copy of what was copied hangs on the cursor until a click.
+    fn paste(&mut self) {
+        let scene = self.session().doc.scene().clone();
+        self.copied.retain(|id| scene.contains(*id));
+        self.status = if self.copied.is_empty() {
+            "nothing to paste · select something and press Ctrl+C".into()
+        } else {
+            self.tools.paste(&scene, self.copied.clone()).into()
+        };
     }
 
     fn cancel(&mut self) {
@@ -491,30 +529,26 @@ impl CadgetApp {
     fn enter(&mut self) {
         let scene = self.session().doc.scene().clone();
         let step = self.tools.enter(&scene);
-        // Copies made by typing become the selection.
-        let copies = matches!(
-            &step,
-            Step::Run(
-                Command::Move(Move { copy: true, .. })
-                    | Command::Rotate(Rotate { copy: true, .. })
-                    | Command::Scale(Scale { copy: true, .. })
-            )
-        );
-        if let Some(out) = self.take(step)
-            && copies
-        {
-            self.selection = out.created;
-        }
+        self.take(step);
     }
 
-    /// Does what a tool asks for; returns the outcome of a Command it ran.
-    fn take(&mut self, step: Step) -> Option<cadget_core::Outcome> {
+    /// Does what a tool asks for.
+    fn take(&mut self, step: Step) {
         match step {
             Step::Wait => {}
             Step::Say(text) => self.status = text,
-            Step::Run(cmd) => return self.execute(cmd),
+            Step::Run(cmd) => {
+                let copies = cmd.transform().is_some_and(|t| t.copy);
+                if let Some(out) = self.execute(cmd)
+                    && copies
+                {
+                    self.selection = out.created;
+                }
+            }
             Step::Line { edge, end } => {
-                let out = self.execute(edge)?;
+                let Some(out) = self.execute(edge) else {
+                    return;
+                };
                 let closed = {
                     let session = self.session();
                     let sketch = &session.doc.scene().sketch;
@@ -524,8 +558,9 @@ impl CadgetApp {
                 self.status = self.tools.line_drawn(end, closed).into();
             }
             Step::Guide { guide, done } => {
-                self.execute(guide)?;
-                self.status = done;
+                if self.execute(guide).is_some() {
+                    self.status = done;
+                }
             }
             Step::Place { ids, face, onto } => self.place(ids, face, onto),
             Step::Select => {
@@ -540,7 +575,6 @@ impl CadgetApp {
             }
             Step::Pin => self.pin_click(),
         }
-        None
     }
 
     /// `G` and the Drop button: the Drop tool, and a selection goes
@@ -881,6 +915,19 @@ impl CadgetApp {
     fn handle_keys(&mut self, ctx: &egui::Context) {
         let mut actions: Vec<Action> = Vec::new();
         ctx.input_mut(|i| {
+            // These come instead of the keys C and V.
+            for ev in &i.events {
+                match ev {
+                    egui::Event::Copy => {
+                        let ctx = ctx.clone();
+                        actions.push(Box::new(move |s| s.copy_selection(&ctx)));
+                    }
+                    egui::Event::Paste(_) | egui::Event::PasteImage(_) => {
+                        actions.push(Box::new(|s| s.paste()));
+                    }
+                    _ => {}
+                }
+            }
             let cmd = Modifiers::COMMAND;
             if i.consume_key(cmd | Modifiers::SHIFT, Key::Z) || i.consume_key(cmd, Key::Y) {
                 actions.push(Box::new(|s| {
@@ -1022,14 +1069,31 @@ impl CadgetApp {
                 (Key::D, ToolKind::LayFlat),
                 (Key::Space, ToolKind::Select),
             ] {
-                if !typing && i.consume_key(Modifiers::NONE, key) {
+                // Held down, the key must not start and end one operation after another.
+                let repeats = i.events.iter().any(
+                    |e| matches!(e, egui::Event::Key { key: k, repeat: true, .. } if *k == key),
+                );
+                // `M` after a number is the unit; the other letters end the operation.
+                let ends = tool == self.tools.tool && key != Key::M;
+                if (!typing || ends) && i.consume_key(Modifiers::NONE, key) && !repeats {
                     actions.push(Box::new(move |s| {
                         if tool == s.tools.tool {
+                            let scene = s.session().doc.scene().clone();
+                            if let Some(step) = s.tools.confirm(&scene) {
+                                return s.take(step);
+                            }
+                            if !s.tools.measurement.is_empty() {
+                                return;
+                            }
                             match tool {
                                 ToolKind::Boolean => {
                                     s.tools.boolean_op = next_op(s.tools.boolean_op)
                                 }
-                                ToolKind::Scale => s.tools.scale_faces = !s.tools.scale_faces,
+                                // With a selection it starts on that again.
+                                ToolKind::Scale => {
+                                    s.tools.scale_faces =
+                                        !s.tools.scale_faces && s.selection.is_empty()
+                                }
                                 _ => {}
                             }
                         }
@@ -1139,27 +1203,41 @@ impl CadgetApp {
                 self.open_group = None;
             }
         }
-        let (alt, ctrl, other_key) = ui.input(|i| {
-            // keys_down, unlike events, is not emptied by handle_keys.
+        let (alt, ctrl, other) = ui.input(|i| {
+            // keys_down, unlike events, is not emptied by handle_keys. It
+            // lacks C and V, which come as Copy and Paste.
             (
                 i.modifiers.alt,
                 i.modifiers.command,
-                i.keys_down.iter().any(|k| !is_modifier(*k)),
+                i.keys_down.iter().any(|k| !is_modifier(*k))
+                    || i.pointer.any_down()
+                    || i.events.iter().any(|e| {
+                        matches!(
+                            e,
+                            egui::Event::Copy
+                                | egui::Event::Cut
+                                | egui::Event::Paste(_)
+                                | egui::Event::PasteImage(_)
+                                | egui::Event::PointerButton { .. }
+                                | egui::Event::MouseWheel { .. }
+                        )
+                    }),
             )
         });
-        // A Ctrl tap (released without another key, so not Ctrl+Z) toggles copy.
+        // A Ctrl tap (released without another key or a click, so not Ctrl+Z)
+        // toggles copy.
         let tapped = match (ctrl, self.ctrl_tap) {
             (true, Some(alone)) => {
-                self.ctrl_tap = Some(alone && !other_key);
+                self.ctrl_tap = Some(alone && !other);
                 false
             }
             (true, None) => {
-                self.ctrl_tap = Some(!other_key);
+                self.ctrl_tap = Some(!other);
                 false
             }
             (false, tap) => {
                 self.ctrl_tap = None;
-                tap == Some(true)
+                tap == Some(true) && !other
             }
         };
         if tapped {
@@ -1188,13 +1266,16 @@ impl CadgetApp {
         });
         let snap = self.settings.auto_snap && !alt;
         self.update_cut_material();
-        // The section plane only snaps while it moves.
-        let snaps = self.tools.tool != ToolKind::Section
-            || self.tools.section_mode == SectionMode::Pins
-            || matches!(
-                self.tools.pending,
-                Some(Pending::Section { tilt: false, .. })
-            );
+        // The section plane only snaps while it moves, and scaling by the
+        // distance of the mouse never does.
+        let scales_by = matches!(self.tools.pending, Some(Pending::ScaleBy { .. }));
+        let snaps = !scales_by
+            && (self.tools.tool != ToolKind::Section
+                || self.tools.section_mode == SectionMode::Pins
+                || matches!(
+                    self.tools.pending,
+                    Some(Pending::Section { tilt: false, .. })
+                ));
         (self.inference, self.circle_centers) = match pointer {
             Some(p) if snaps => self.infer_at(rect, p, snap),
             _ => (None, Vec::new()),

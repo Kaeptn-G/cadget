@@ -268,6 +268,7 @@ fn boolean_command_subtracts_and_removes_the_tool() {
             op: BooleanOp::Subtract,
             target: a,
             tool: b,
+            also: vec![],
             keep_tool: false,
         }))
         .unwrap();
@@ -283,6 +284,34 @@ fn boolean_command_subtracts_and_removes_the_tool() {
 }
 
 #[test]
+fn boolean_applies_several_tools_in_one_step_or_none() {
+    let mut doc = Document::new();
+    let a = boxed(&mut doc, 0.0, 0.0, 10.0, 10.0, 10.0);
+    let b = boxed(&mut doc, 5.0, 5.0, 10.0, 10.0, 5.0);
+    let c = boxed(&mut doc, -5.0, -5.0, 10.0, 10.0, 5.0);
+    let before = doc.scene().clone();
+    let subtract = |also| {
+        Command::Boolean(Boolean {
+            op: BooleanOp::Subtract,
+            target: a,
+            tool: b,
+            also,
+            keep_tool: false,
+        })
+    };
+    for wrong in [a, b, EntityId(999)] {
+        assert!(doc.execute(&subtract(vec![wrong])).is_err());
+        assert_eq!(doc.scene(), &before);
+    }
+    let out = doc.execute(&subtract(vec![c])).unwrap();
+    assert_eq!((out.modified, out.removed), (vec![a], vec![b, c]));
+    body_mesh(&doc, a).check_manifold().unwrap();
+    assert!((body_mesh(&doc, a).volume() - 750.0).abs() < 1e-9);
+    assert!(doc.undo());
+    assert_eq!(doc.scene(), &before);
+}
+
+#[test]
 fn boolean_rejects_empty_results_and_bad_ids() {
     let mut doc = Document::new();
     let a = boxed(&mut doc, 0.0, 0.0, 1.0, 1.0, 1.0);
@@ -293,6 +322,7 @@ fn boolean_rejects_empty_results_and_bad_ids() {
             op,
             target,
             tool,
+            also: vec![],
             keep_tool: true,
         })
     };
@@ -331,7 +361,7 @@ proptest! {
             BooleanOp::Subtract => va - inter,
             BooleanOp::Intersect => inter,
         };
-        let res = doc.execute(&Command::Boolean(Boolean { op, target: ia, tool: ib, keep_tool: false }));
+        let res = doc.execute(&Command::Boolean(Boolean { op, target: ia, tool: ib, also: vec![], keep_tool: false }));
         if expected < 1e-9 {
             prop_assert!(res.is_err());
         } else {
@@ -718,6 +748,7 @@ fn a_kept_tool_shares_no_faces_with_the_result() {
         op: BooleanOp::Subtract,
         target,
         tool,
+        also: vec![],
         keep_tool: true,
     }))
     .unwrap();

@@ -44,6 +44,7 @@ fn subtract(doc: &mut Document, target: EntityId, tool: EntityId) {
         op: BooleanOp::Subtract,
         target,
         tool,
+        also: vec![],
         keep_tool: false,
     }))
     .unwrap();

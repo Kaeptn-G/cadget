@@ -96,6 +96,7 @@ fn a_sphere_can_be_subtracted_from_a_box() {
         op: BooleanOp::Subtract,
         target: block,
         tool: ball,
+        also: vec![],
         keep_tool: false,
     }))
     .unwrap();

@@ -9,7 +9,7 @@ use cadget_core::command::{
 };
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{Axis, Constraint, Inference, InferenceKind};
-use cadget_core::measure::{Along, ScaleValue, face_middle, scale_factors, tape_segment};
+use cadget_core::measure::{Along, ScaleValue, bounds, face_middle, scale_factors, tape_segment};
 use cadget_core::section::Section;
 use cadget_core::{BodyKind, Command, DVec3, EntityId, Hit, Ray, Scene};
 use cadget_render::Camera;
@@ -19,6 +19,10 @@ use crate::input::{Typed, fmt_mm, parse_typed, round_angle, round_to_zoom, signe
 
 /// Capture radius of Inference in screen points.
 pub const SNAP_RADIUS: f64 = 10.0;
+
+/// The least distance from the middle, in screen points, that counts as
+/// factor 1 when scaling the selection.
+const MIN_GRIP: f64 = 40.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ToolKind {
@@ -84,6 +88,9 @@ pub enum Pending {
     Boolean {
         target: EntityId,
     },
+    /// Boolean with several Bodies selected ([`Tools::targets`]): a click on
+    /// one makes it the base, and the others are applied to it.
+    BooleanBase,
     PushPull {
         face: EntityId,
         anchor: DVec3,
@@ -118,6 +125,16 @@ pub enum Pending {
         axis: DVec3,
         /// Unit direction of 0°, set by the second click.
         reference: Option<DVec3>,
+        /// Started on the selection: the mouse sets the 0° direction where
+        /// it is, and the arrow keys still pick the axis.
+        held: bool,
+    },
+    /// Scale, started on the selection: by how far the mouse is from `center`.
+    ScaleBy {
+        center: DVec3,
+        /// How far it was at factor 1, in screen points; set once the mouse
+        /// is in the viewport.
+        grip: Option<f64>,
     },
     Scale {
         /// The point that stays in place.
@@ -165,6 +182,8 @@ pub struct Tools {
     pub preview: Option<Command>,
     /// What the pending tape measures now: from and to.
     pub tape: Option<(DVec3, DVec3)>,
+    /// Where the mouse moves the target of the pending Move.
+    mouse_direction: Option<DVec3>,
     /// What is typed into the measurement box.
     pub measurement: String,
     /// What the pending Move, Rotate or Scale works on.
@@ -178,6 +197,8 @@ pub struct Tools {
     pub scale_faces: bool,
     /// Move, Rotate and Scale: make a copy (toggled with Ctrl).
     pub copy: bool,
+    /// The pending Move puts down a pasted copy; `copy` ends with it.
+    pub pasting: bool,
     /// Tape measure: make guides, not only measure (toggled with Ctrl).
     pub tape_guides: bool,
     /// Drop and Lay flat: place against the plane's normal (toggled with Ctrl).
@@ -198,6 +219,7 @@ impl Default for Tools {
             pending: None,
             preview: None,
             tape: None,
+            mouse_direction: None,
             measurement: String::new(),
             targets: Vec::new(),
             axis_lock: None,
@@ -205,6 +227,7 @@ impl Default for Tools {
             boolean_op: BooleanOp::Subtract,
             scale_faces: false,
             copy: false,
+            pasting: false,
             tape_guides: true,
             place_back: false,
             section: None,
@@ -359,9 +382,13 @@ impl Tools {
         if let Some(Pending::Section { from, .. }) = self.pending {
             self.section = Some(from);
         }
+        if std::mem::take(&mut self.pasting) {
+            self.copy = false;
+        }
         self.pending = None;
         self.preview = None;
         self.tape = None;
+        self.mouse_direction = None;
         self.measurement.clear();
         self.axis_lock = None;
         self.shift_lock = None;
@@ -372,7 +399,117 @@ impl Tools {
         self.cancel();
         self.tool = tool;
         self.copy = false;
+        self.place_back = false;
         self.hint()
+    }
+
+    /// Right after the tool was chosen with something selected: Move, Rotate,
+    /// Scale and Push/Pull start on it at once, as if its middle had been
+    /// clicked, and the mouse sets the value. Returns what to tell the user;
+    /// `None` when there is nothing to start on.
+    pub fn hold(&mut self, at: &Cursor) -> Option<&'static str> {
+        if at.selection.is_empty() {
+            return None;
+        }
+        let (pending, hint) = match self.tool {
+            ToolKind::Move => (
+                Pending::Move {
+                    base: underside(&at.scene, &at.selection)?,
+                },
+                "Move: move the mouse, or type a distance or x;y;z · click, M or Enter: done · arrows lock an axis · Ctrl toggles copy · Esc: stop",
+            ),
+            ToolKind::Rotate => (
+                Pending::Rotate {
+                    center: middle(&at.scene, &at.selection)?,
+                    axis: self.rotate_axis(DVec3::Z),
+                    reference: None,
+                    held: true,
+                },
+                "Rotate: move the mouse around the middle, or type degrees · click, Q or Enter: done · arrows pick the axis · Ctrl toggles copy · Esc: stop",
+            ),
+            ToolKind::Scale if !self.scale_faces => (
+                Pending::ScaleBy {
+                    center: middle(&at.scene, &at.selection)?,
+                    grip: None,
+                },
+                "Scale: move the mouse away from the middle or towards it, or type a factor, a size like 25mm, or x;y;z · click, S or Enter: done · arrows scale along one axis · Ctrl toggles copy · Esc: stop",
+            ),
+            ToolKind::PushPull => {
+                let face = held_face(at)?;
+                let (anchor, _) = face_middle(&at.scene, face)?;
+                (
+                    Pending::PushPull {
+                        face,
+                        anchor,
+                        normal: face_normal(&at.scene, face)?,
+                        start: at.view.to_screen(anchor),
+                    },
+                    "Push/Pull: move the mouse, or type a distance · click, P or Enter: done · Esc: stop",
+                )
+            }
+            _ => return None,
+        };
+        self.targets = at.selection.clone();
+        self.pending = Some(pending);
+        Some(hint)
+    }
+
+    /// Whether the pending operation sets one value of something that is
+    /// there: a typed value then shows at once, and a click or the tool's key
+    /// takes it.
+    fn adjusts(&self) -> bool {
+        matches!(
+            self.pending,
+            Some(
+                Pending::Move { .. }
+                    | Pending::Rotate { .. }
+                    | Pending::Scale { .. }
+                    | Pending::ScaleBy { .. }
+                    | Pending::ScaleFace { .. }
+                    | Pending::PushPull { .. }
+            )
+        )
+    }
+
+    /// The tool's key again: ends the operation with the value it has now.
+    /// `None` when it has none yet.
+    pub fn confirm(&mut self, scene: &Scene) -> Option<Step> {
+        if !self.adjusts() {
+            return None;
+        }
+        if !self.measurement.is_empty() {
+            return Some(self.enter(scene));
+        }
+        let cmd = self.preview.take()?;
+        Some(self.run(cmd))
+    }
+
+    /// Takes up Move with a copy of `ids` at the cursor, held at the middle
+    /// of its underside. Returns what to tell the user.
+    pub fn paste(&mut self, scene: &Scene, ids: Vec<EntityId>) -> &'static str {
+        self.set_tool(ToolKind::Move);
+        let Some(base) = underside(scene, &ids) else {
+            return "nothing to paste";
+        };
+        self.targets = ids;
+        self.pending = Some(Pending::Move { base });
+        self.copy = true;
+        self.pasting = true;
+        "paste: click where the copy goes, or type its distance or x;y;z from the original + Enter · arrows lock an axis · Esc: no copy"
+    }
+
+    /// Boolean on the selected `bodies`: asks which one is the base.
+    pub fn choose_base(&mut self, bodies: Vec<EntityId>) -> String {
+        let others = match bodies.len() {
+            2 => "the other is",
+            _ => "the others are",
+        };
+        self.targets = bodies;
+        self.pending = Some(Pending::BooleanBase);
+        format!(
+            "{}: click the base, {others} applied to it · B switches the operation · Esc: pick bodies one by one",
+            op_label(self.boolean_op)
+        )
     }
 
     /// How the tool works.
@@ -523,7 +660,8 @@ impl Tools {
     /// mouse currently moves the target.
     fn move_direction(&self) -> Option<DVec3> {
         let current = match &self.preview {
-            Some(Command::Move(m)) => DVec3::from_array(m.offset).try_normalize(),
+            // The preview may show the typed distance already.
+            Some(Command::Move(_)) => self.mouse_direction,
             Some(Command::DrawLine(l)) => {
                 (DVec3::from_array(l.points[1]) - DVec3::from_array(l.points[0])).try_normalize()
             }
@@ -624,7 +762,13 @@ impl Tools {
                     None => (Constraint::None, None),
                 }
             }
-            Some(Pending::Boolean { .. } | Pending::Placed { .. } | Pending::Section { .. })
+            Some(
+                Pending::Boolean { .. }
+                | Pending::BooleanBase
+                | Pending::ScaleBy { .. }
+                | Pending::Placed { .. }
+                | Pending::Section { .. },
+            )
             | None => (Constraint::None, None),
         }
     }
@@ -673,6 +817,8 @@ impl Tools {
                 Step::Say(self.tape_hint())
             }
             ToolKind::Scale if self.scale_faces => Step::Wait,
+            // Without the copy it would move the original.
+            ToolKind::Move if self.pasting => Step::Wait,
             ToolKind::Move | ToolKind::Rotate | ToolKind::Scale => {
                 self.copy = !self.copy;
                 say(if self.copy {
@@ -777,6 +923,8 @@ impl Tools {
     pub fn click(&mut self, at: &Cursor) -> Step {
         match self.pending {
             None => self.first_click(at),
+            // The typed value counts, not where the mouse is.
+            Some(_) if self.adjusts() && !self.measurement.is_empty() => self.enter(&at.scene),
             Some(pending) => self.next_click(pending, at),
         }
     }
@@ -942,6 +1090,7 @@ impl Tools {
                                 center,
                                 axis: self.rotate_axis(plane.normal).normalize(),
                                 reference: None,
+                                held: false,
                             },
                             "click where the angle starts, or type degrees + Enter",
                         )
@@ -965,6 +1114,10 @@ impl Tools {
         match pending {
             Pending::Placed { .. } => self.place_click(at),
             Pending::Section { .. } => self.drop_section(),
+            Pending::BooleanBase => match self.preview.take() {
+                Some(cmd) => self.run(cmd),
+                None => say("click one of the selected bodies: it is the base"),
+            },
             // `tape` is already the snapped and rounded segment.
             Pending::Tape { start, along } => match self.tape {
                 Some((_, to)) => self.tape_to(start, along, to),
@@ -999,6 +1152,7 @@ impl Tools {
                 center,
                 axis,
                 reference: None,
+                held,
             } => {
                 let v = at.inference.map(|i| i.point - center);
                 let reference = v.and_then(|v| (v - axis * v.dot(axis)).try_normalize());
@@ -1009,6 +1163,7 @@ impl Tools {
                     center,
                     axis,
                     reference,
+                    held,
                 });
                 say("click where the angle ends, or type degrees + Enter · Ctrl toggles copy")
             }
@@ -1019,6 +1174,7 @@ impl Tools {
             | Pending::Move { .. }
             | Pending::Rotate { .. }
             | Pending::Scale { .. }
+            | Pending::ScaleBy { .. }
             | Pending::ScaleFace { .. } => match self.preview.take() {
                 Some(cmd) => self.run(cmd),
                 None => Step::Wait,
@@ -1104,6 +1260,9 @@ impl Tools {
         let cmd = match (pending, values.as_slice()) {
             (Pending::Scale { center, reference }, _) => {
                 return self.enter_scale(scene, center, reference, &typed);
+            }
+            (Pending::ScaleBy { center, .. }, _) => {
+                return self.enter_scale(scene, center, None, &typed);
             }
             (Pending::ScaleFace { face, .. }, _) => {
                 return self.enter_scale_face(scene, face, &typed);
@@ -1225,8 +1384,24 @@ impl Tools {
 
     /// The Command the pending operation would execute at the current inference.
     /// Values from geometry snaps stay exact; free values are rounded to the zoom.
+    /// A typed value that can be used wins over the mouse.
     pub fn update_preview(&mut self, at: &mut Cursor) {
+        self.follow_mouse(at);
+        self.mouse_direction = match &self.preview {
+            Some(Command::Move(m)) => DVec3::from_array(m.offset).try_normalize(),
+            _ => None,
+        };
+        if self.adjusts()
+            && !self.measurement.is_empty()
+            && let Step::Run(cmd) = self.clone().enter(&at.scene)
+        {
+            self.preview = Some(cmd);
+        }
+    }
+
+    fn follow_mouse(&mut self, at: &mut Cursor) {
         self.preview = None;
+        self.follow_held(at);
         let inf = at.inference;
         let view = at.view.clone();
         let round = |v: f64, at: DVec3, exact: bool| {
@@ -1266,8 +1441,23 @@ impl Tools {
                         op: self.boolean_op,
                         target,
                         tool,
+                        also: Vec::new(),
                         keep_tool: false,
                     }));
+                }
+            }
+            Some(Pending::BooleanBase) => {
+                if let Some(target) = at.body.filter(|b| self.targets.contains(b)) {
+                    let mut others = self.targets.iter().copied().filter(|t| *t != target);
+                    self.preview = others.next().map(|tool| {
+                        Command::Boolean(Boolean {
+                            op: self.boolean_op,
+                            target,
+                            tool,
+                            also: others.collect(),
+                            keep_tool: false,
+                        })
+                    });
                 }
             }
             Some(Pending::PushPull {
@@ -1352,6 +1542,7 @@ impl Tools {
                 center,
                 axis,
                 reference: Some(reference),
+                ..
             }) => {
                 if let Some(i) = inf {
                     let v = i.point - center;
@@ -1389,6 +1580,23 @@ impl Tools {
                 }
             }
             Some(Pending::Scale { .. }) => {}
+            Some(Pending::ScaleBy {
+                center,
+                grip: Some(grip),
+            }) => {
+                if let Some(p) = at.pointer {
+                    // Gripped near the middle, a small move would scale far too much.
+                    let moved = p.distance(view.to_screen(center)) - grip;
+                    let f = 1.0 + moved / grip.max(MIN_GRIP);
+                    let f = ((f * 100.0).round() / 100.0).max(0.01);
+                    let factors = match self.scale_axis() {
+                        Some(a) => DVec3::ONE + a.dir() * (f - 1.0),
+                        None => DVec3::splat(f),
+                    };
+                    self.preview = Some(self.scale_command(center, factors));
+                }
+            }
+            Some(Pending::ScaleBy { .. }) => {}
             Some(Pending::ScaleFace {
                 face, center, grip, ..
             }) => {
@@ -1405,6 +1613,35 @@ impl Tools {
             }
             Some(Pending::Placed { .. }) => {}
             None => {}
+        }
+    }
+
+    /// What an operation on the selection still needs from the mouse: where
+    /// it is when it first is in the viewport counts as 0° or factor 1.
+    fn follow_held(&mut self, at: &Cursor) {
+        let (locked, pointer) = (self.rotate_axis(DVec3::Z), at.pointer);
+        match &mut self.pending {
+            Some(Pending::ScaleBy { center, grip }) if grip.is_none() => {
+                *grip = pointer.map(|p| p.distance(at.view.to_screen(*center)));
+            }
+            Some(Pending::Rotate {
+                center,
+                axis,
+                reference,
+                held: true,
+            }) => {
+                if *axis != locked {
+                    // The cursor is on the new plane from the next frame on.
+                    *axis = locked;
+                    *reference = None;
+                } else if let (None, Some(p), Some(i)) = (&reference, pointer, at.inference)
+                    && p.distance(at.view.to_screen(*center)) > SNAP_RADIUS
+                {
+                    let v = i.point - *center;
+                    *reference = (v - *axis * v.dot(*axis)).try_normalize();
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1482,6 +1719,38 @@ impl Tools {
         };
         (name, value)
     }
+}
+
+/// The middle of the box around `ids`; of guides alone, the point of the first.
+fn middle(scene: &Scene, ids: &[EntityId]) -> Option<DVec3> {
+    let guide = || scene.guides.iter().find(|g| ids.contains(&g.id));
+    bounds(scene, ids)
+        .map(|(lo, hi)| (lo + hi) / 2.0)
+        .or_else(|| Some(guide()?.point))
+}
+
+/// [`middle`], but as low as `ids` reach: what is held there stands on what is
+/// under the cursor.
+fn underside(scene: &Scene, ids: &[EntityId]) -> Option<DVec3> {
+    let mut p = middle(scene, ids)?;
+    if let Some((lo, _)) = bounds(scene, ids) {
+        p.z = lo.z;
+    }
+    Some(p)
+}
+
+/// What Push/Pull starts on: the only selected Sketch Face, else the Face
+/// under the cursor if its Body is selected and has Faces to pull.
+fn held_face(at: &Cursor) -> Option<EntityId> {
+    if let [id] = at.selection[..]
+        && at.scene.sketch.iter().any(|s| s.id == id)
+    {
+        return Some(id);
+    }
+    let h = at.hover?;
+    let body = at.scene.body(h.body?)?;
+    let selected = at.scene.bodies_in(&at.selection).contains(&body.id);
+    (selected && body.kind == BodyKind::Editable).then_some(h.face)
 }
 
 /// The normal of a Sketch Face or a Face of a Body.

@@ -229,6 +229,7 @@ fn cones_work_in_booleans() {
         op: cadget_core::boolean::BooleanOp::Subtract,
         target: cone,
         tool: plate,
+        also: vec![],
         keep_tool: false,
     }))
     .unwrap();
