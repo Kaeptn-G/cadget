@@ -46,6 +46,18 @@ impl Ray {
 
     /// Möller–Trumbore; returns the ray parameter.
     pub(crate) fn hit_triangle(&self, a: DVec3, b: DVec3, c: DVec3) -> Option<f64> {
+        self.hit_triangle_within(a, b, c, 0.0)
+    }
+
+    /// Like [`Self::hit_triangle`], for a triangle larger by `slack` times
+    /// its size: with a little of it no ray slips through between two.
+    pub(crate) fn hit_triangle_within(
+        &self,
+        a: DVec3,
+        b: DVec3,
+        c: DVec3,
+        slack: f64,
+    ) -> Option<f64> {
         let (e1, e2) = (b - a, c - a);
         let p = self.dir.cross(e2);
         let det = e1.dot(p);
@@ -55,12 +67,12 @@ impl Ray {
         let inv = 1.0 / det;
         let s = self.origin - a;
         let u = s.dot(p) * inv;
-        if !(0.0..=1.0).contains(&u) {
+        if !(-slack..=1.0 + slack).contains(&u) {
             return None;
         }
         let q = s.cross(e1);
         let v = self.dir.dot(q) * inv;
-        if v < 0.0 || u + v > 1.0 {
+        if v < -slack || u + v > 1.0 + slack {
             return None;
         }
         let t = e2.dot(q) * inv;
@@ -69,7 +81,7 @@ impl Ray {
 }
 
 /// The outward normal of one of `b`'s triangles, of any length.
-fn normal(b: &Body, tri: &Triangle) -> DVec3 {
+pub(crate) fn normal(b: &Body, tri: &Triangle) -> DVec3 {
     let [p, q, r] = tri.v.map(|i| b.mesh.vertices[i as usize]);
     (q - p).cross(r - p)
 }

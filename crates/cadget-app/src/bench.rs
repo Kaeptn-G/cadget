@@ -4,8 +4,9 @@
 
 use std::time::Instant;
 
-use cadget_core::command::{ImportKind, ImportMesh, Move};
-use cadget_core::inference::{Constraint, Query, infer};
+use cadget_core::command::{DrawCircle, ImportKind, ImportMesh, Move, PushPull};
+use cadget_core::inference::{Constraint, Query, hovered_circle_centers, infer};
+use cadget_core::sight::Eye;
 use cadget_core::{Command, DVec3, Document, Ray};
 use cadget_render::{BodyCache, Highlight, Palette, body_draws, body_geometry};
 use glam::DVec2;
@@ -116,6 +117,7 @@ fn a_million_triangles() {
         exclude: &[],
         section: None,
         cut: None,
+        eye: Some(Eye::Towards(DVec3::Z)),
     };
     time("inference", || infer(&scene, &q).unwrap());
     let mut cache = BodyCache::default();
@@ -168,4 +170,60 @@ fn a_million_triangles() {
         doc.scene().pick(&ray).unwrap()
     });
     time("undo", || assert!(doc.undo()));
+}
+
+/// Many Edges behind a large mesh, all within the capture radius: each is
+/// tested for being visible, and none is.
+#[test]
+#[ignore = "benchmark; run in release with --ignored --nocapture"]
+fn hidden_edges_behind_a_million_triangles() {
+    let (vertices, triangles) = sphere(50.0, 8);
+    let mut doc = Document::new();
+    for i in 0..20 {
+        let circle = DrawCircle {
+            center: [25.0, 5.0, -10.0 - i as f64],
+            radius: 10.0,
+            segments: Some(200),
+            ..Default::default()
+        };
+        let face = doc.execute(&Command::DrawCircle(circle)).unwrap().created[0];
+        let distance = 0.5;
+        doc.execute(&Command::PushPull(PushPull { face, distance }))
+            .unwrap();
+    }
+    doc.execute(&Command::ImportMesh(ImportMesh {
+        name: None,
+        vertices,
+        triangles,
+        keep_position: true,
+        kind: ImportKind::Auto,
+    }))
+    .unwrap();
+    let scene = doc.scene();
+    let ray = Ray {
+        origin: DVec3::new(25.3, 5.4, 500.0),
+        dir: DVec3::NEG_Z,
+    };
+    scene.pick(&ray).unwrap();
+    for px_per_mm in [10.0, 2.0, 0.8] {
+        let to_screen = |p: DVec3| Some(DVec2::new(p.x, -p.y) * px_per_mm);
+        for eye in [None, Some(Eye::Towards(DVec3::Z))] {
+            let q = Query {
+                ray,
+                cursor: DVec2::new(25.3, -5.4) * px_per_mm,
+                to_screen: &to_screen,
+                radius_px: 10.0,
+                start: None,
+                constraint: Constraint::None,
+                snap: true,
+                exclude: &[],
+                section: None,
+                cut: None,
+                eye,
+            };
+            let label = format!("{px_per_mm} px/mm, hides: {}", eye.is_some());
+            time(&label, || infer(scene, &q).unwrap());
+            time("  centers", || hovered_circle_centers(scene, &q));
+        }
+    }
 }

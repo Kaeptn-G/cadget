@@ -1,5 +1,6 @@
 //! Z-up orbit camera with perspective and orthographic projection.
 
+use cadget_core::sight::Eye;
 use cadget_core::{DVec3, Ray};
 use glam::{DMat4, DQuat, DVec2, DVec4};
 
@@ -52,6 +53,15 @@ impl Default for Camera {
 impl Camera {
     pub fn eye(&self) -> DVec3 {
         self.target + self.back() * self.distance
+    }
+
+    /// Where the lines of sight lead.
+    pub fn viewer(&self) -> Eye {
+        if self.ortho {
+            Eye::Towards(self.back())
+        } else {
+            Eye::At(self.eye())
+        }
     }
 
     /// Unit vector from the target to the eye.
