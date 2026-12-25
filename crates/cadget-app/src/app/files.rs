@@ -208,7 +208,7 @@ impl CadgetApp {
         if let Some(job) = &self.import {
             self.status = format!("still importing {}…", job.what);
         }
-        self.import.is_some()
+        self.import.is_some() || self.parts_question.is_some()
     }
 
     /// Imports STL files on another thread; the window stays usable
@@ -223,18 +223,69 @@ impl CadgetApp {
     }
 
     /// Finishes an import once its thread is done: selects and frames the
-    /// new Bodies and reports what became of the files.
+    /// new Bodies and reports what became of the files. If some of them hold
+    /// several parts it asks first ([`Self::parts_question_ui`]).
     pub(super) fn poll_import(&mut self, ctx: &egui::Context) {
         let Some(done) = self.import.as_ref().and_then(|job| job.poll(ctx)) else {
             return;
         };
         self.import = None;
+        let done = match done {
+            ImportStep::Ask(files) => {
+                self.status = "waiting for your answer".into();
+                self.parts_question = Some(files);
+                return;
+            }
+            ImportStep::Done(done) => done,
+        };
         let status = done.describe(self.session().doc.scene());
         self.status = status;
         if !done.created.is_empty() {
             self.selection = done.created;
             self.frame_all();
         }
+    }
+
+    /// Asks what to do with the parts in the files being imported, once for
+    /// all of them.
+    pub(super) fn parts_question_ui(&mut self, ctx: &egui::Context) {
+        let Some(text) = self.parts_question.as_ref().map(Files::question) else {
+            return;
+        };
+        let (mut separate, mut one, mut cancel) = (false, false, false);
+        let modal = egui::Modal::new(egui::Id::unique("cadget parts")).show(ctx, |ui| {
+            ui.set_max_width(380.0);
+            ui.heading("Several parts");
+            ui.add_space(4.0);
+            ui.label(text);
+            ui.label(
+                "Separated, every part is a body of its own, in a group with the file's name.",
+            );
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                separate = ui.button("Separate").clicked();
+                one = ui.button("Keep as one body").clicked();
+                cancel = ui.button("Cancel").clicked();
+            });
+        });
+        // Escape and a click beside it cancel, Enter separates unless a button has the focus.
+        cancel |= modal.should_close();
+        separate |=
+            ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.key_pressed(Key::Enter));
+        if cancel {
+            self.parts_question = None;
+            self.status = "import cancelled".into();
+        } else if (separate || one)
+            && let Some(files) = self.parts_question.take()
+        {
+            self.finish_import(files, separate);
+        }
+    }
+
+    pub(super) fn finish_import(&mut self, files: Files, separate: bool) {
+        let job = ImportJob::finish(files, separate, self.session.clone(), self.open_group);
+        self.status = format!("importing {}…", job.what);
+        self.import = Some(job);
     }
 
     /// Imports the STL files dragged into the window. While some hover over

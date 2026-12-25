@@ -59,9 +59,17 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - STL has no unit: values are taken as mm, and the import is placed on the ground (lowest point
   at z = 0, centred on the origin in x and y). On import vertices are welded on the 0.00001 mm
   grid (which also removes float32 noise such as 12.3500004), degenerate and repeated triangles
-  are dropped and triangles are turned outward consistently. "Repair" additionally fills holes
-  of up to 256 edges. A mesh becomes Editable when it is closed and merging coplanar triangles
+  are dropped and triangles are turned outward consistently (a cavity inward). A mesh becomes Editable when it is closed and merging coplanar triangles
   at least halves the number of Faces.
+- An STL file with several closed parts: the import asks, once for all files, whether to
+  **Separate** them (a Body per part, numbered, in a Group named after the file, in the open Group
+  if there is one) or to keep one Body per file. Parts that touch along edges or faces count one
+  by one, a cavity belongs to its part. The same can be done later with Edit → Separate into parts
+  or in the outliner. Agents pass `separate`; without it they get one Body.
+- Repair keeps parts that touch apart, drops faces left over (repeats, walls inside the solid,
+  fins), adds missing ones and fills holes of any size. A manifold Body stays as it is. What
+  could only be guessed stays, too: the status line says how many places are left, they are marked
+  red, also through the Body, and a card zooms from one to the next until the Body changes.
 - Export warns about non-manifold Bodies (open edges are drawn red, the outliner marks them ⚠)
   and lets the user export anyway; agents must pass `force`.
 - One export (`Ctrl+E`) for both formats: the file dialog offers 3MF and STL, first the one used
@@ -243,7 +251,11 @@ original; group editing by double click in the viewport; outliner with selection
 drag and drop and visibility; hidden Bodies are left out of exports); STL import
 (`cadget-core::import`: weld, clean-up, orientation, hole filling, coplanar merge; `import_mesh`,
 `convert_body` and `repair` Commands, `import_stl` agent tool; Mesh Bodies show only sharp
-edges, cannot be push/pulled or drawn on, and stay Mesh Bodies through booleans; File → Import
+edges, cannot be push/pulled or drawn on, and stay Mesh Bodies through booleans; repair
+(`cadget-core::repair`, `cadget-core::shells`: triangles around a shared edge are paired by their
+angle into wedges of solid, which gives the shells; shells that touch get vertices of their own at
+the same place, so the Body is Manifold and must not be welded by position again) and the
+`separate` Command; Repair and Separate run on another thread like the import; File → Import
 STL `Ctrl+I`; outliner ⚠ marker with Repair and Convert; export warning dialog, `force` for
 agents); 3MF export (`cadget-io::threemf`, the default of File → Export, `export_3mf` agent
 tool); large meshes (meshes are shared between the scene, its copies and undo snapshots;
@@ -356,11 +368,16 @@ Known limits of placing: a Face laid down lies on the plane even where other par
 Body reach below it; nothing moves sideways, so a Body put onto another Body's Face can land on
 that Face's plane beside the Face.
 
-Known limits of import: repair does not fix edges shared by more than two triangles or
-self-intersections; holes of more than 256 edges stay open; a boolean with a Mesh Body as tool
+Known limits of import and repair: surfaces that intersect themselves are neither reported nor
+repaired; a wall that two touching parts share, where each should have its own, counts as a wall
+inside the solid, and repair joins the parts; a hole whose boundary overlaps itself seen from the
+front is only filled up to 256 edges; a fill does not check whether it runs into another part of
+the Body; Separate puts open pieces outside of all closed parts together into one last Body;
+a boolean with a Mesh Body as tool
 leaves its triangles as small Faces of an Editable target.
 
-Known limits of large meshes: changes made in the window (Move, Push/Pull, Boolean, …) still
+Known limits of large meshes: changes made in the window (Move, Push/Pull, Boolean, …; not Repair
+and Separate) still
 run on the UI thread, about 0.1 s for a committed Move of a million triangles, longer for a
 boolean; building the render geometry and uploading it (about 0.02 s) happens there too. If
 the session changes while an import or agent tool works on its copy, the work is redone under

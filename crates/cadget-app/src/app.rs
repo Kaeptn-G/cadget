@@ -13,7 +13,7 @@ use cadget_agent::http::HttpServer;
 use cadget_agent::{Session, lock_session};
 
 use cadget_core::boolean::BooleanOp;
-use cadget_core::command::{ConvertBody, Repair};
+use cadget_core::command::ConvertBody;
 use cadget_core::command::{
     Cut, Delete, MakeGroup, Pins, PlaceOnPlane, Rename, SetGroup, SetVisible, Ungroup,
 };
@@ -29,7 +29,7 @@ use cadget_core::{BodyKind, Command, DVec3, Document, EntityId, Hit, Ray, Scene}
 
 use crate::config::{McpOptions, Settings};
 use crate::dialog::{ExportFormat, FileDialog, Next, Purpose};
-use crate::import::{ImportJob, is_stl};
+use crate::import::{Files, ImportJob, Step as ImportStep, is_stl};
 use cadget_render::BodyDraw;
 use cadget_render::{Camera, Highlight, Renderer, SceneGeometry, StandardView, body_draws, wgpu};
 use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2, Rect, Sense, Vec2};
@@ -45,6 +45,7 @@ use crate::tools::{
 mod chrome;
 mod files;
 mod paint;
+mod repair;
 mod section;
 
 pub fn run(file: Option<PathBuf>, mcp: McpOptions) -> eframe::Result {
@@ -141,7 +142,8 @@ fn preview_of(cmd: &Command, doc: &Document) -> PreviewCache {
 }
 
 /// Executes `cmd` on `doc` as one undo step. A Body that push/pull or an
-/// import makes while the Group `open` is open goes into that Group.
+/// import makes while the Group `open` is open goes into that Group, or the
+/// Group an import made of several.
 pub(crate) fn execute_in(
     doc: &mut Document,
     cmd: &Command,
@@ -150,15 +152,14 @@ pub(crate) fn execute_in(
     doc.transaction(|d| {
         let out = d.execute(cmd)?;
         if let (Some(g), Command::PushPull(_) | Command::ImportMesh(_)) = (open, cmd) {
-            let bodies: Vec<EntityId> = out
-                .created
-                .iter()
-                .copied()
-                .filter(|id| d.scene().body(*id).is_some())
+            let scene = d.scene();
+            let ids: Vec<EntityId> = (out.created.iter().copied())
+                .filter(|id| scene.body(*id).is_some() || scene.group(*id).is_some())
+                .filter(|id| scene.parent(*id).is_none())
                 .collect();
-            if !bodies.is_empty() {
+            if !ids.is_empty() {
                 d.execute(&Command::SetGroup(SetGroup {
-                    ids: bodies,
+                    ids,
                     group: Some(g),
                 }))?;
             }
@@ -243,6 +244,11 @@ impl McpState {
 pub struct CadgetApp {
     session: Arc<Mutex<Session>>,
     import: Option<ImportJob>,
+    /// Files to import that hold several parts, while the app asks what to do.
+    parts_question: Option<Files>,
+    /// A Repair or Separate that is running.
+    work: Option<repair::Work>,
+    unrepaired: Option<repair::Unrepaired>,
     /// Files dragged into the window on Wayland; egui knows of them elsewhere.
     #[cfg(target_os = "linux")]
     wayland_drop: Option<crate::wayland_drop::WaylandDrop>,
@@ -313,6 +319,9 @@ impl CadgetApp {
         let mut app = CadgetApp {
             session,
             import: None,
+            parts_question: None,
+            work: None,
+            unrepaired: None,
             #[cfg(target_os = "linux")]
             wayland_drop: crate::wayland_drop::WaylandDrop::new(cc),
             ask: None,
@@ -817,20 +826,9 @@ impl CadgetApp {
             A::Rename(id, name) => {
                 self.execute(Command::Rename(Rename { id, name }));
             }
-            A::Repair(id) => {
-                if self.execute(Command::Repair(Repair { id })).is_some() {
-                    let issue = self
-                        .session()
-                        .doc
-                        .scene()
-                        .body(id)
-                        .and_then(|b| b.mesh.manifold_report().describe());
-                    self.status = match issue {
-                        Some(i) => format!("repaired what could be repaired · still: {i}"),
-                        None => "repaired ✔ manifold".into(),
-                    };
-                }
-            }
+            A::Repair(id) => self.repair(id),
+            A::Separate(id) if self.selection.contains(&id) => self.separate_selection(),
+            A::Separate(id) => self.separate(vec![id]),
             A::Convert(id, to) => {
                 self.execute(Command::ConvertBody(ConvertBody { id, to }));
             }
@@ -1489,6 +1487,8 @@ impl eframe::App for CadgetApp {
         self.poll_dialog(ui.ctx(), frame);
         self.poll_drop(ui.ctx());
         self.poll_import(ui.ctx());
+        self.poll_work(ui.ctx());
+        self.check_unrepaired();
         if let Some(shot) = &mut self.devshot {
             shot.frame(ui.ctx());
         }
@@ -1506,13 +1506,15 @@ impl eframe::App for CadgetApp {
             .send_viewport_cmd(egui::ViewportCommand::Title(title));
         // A text field (renaming in the outliner) gets the keys first.
         self.poll_close(ui.ctx());
-        if !ui.ctx().egui_wants_keyboard_input() && self.unsaved.is_none() {
+        let asking = self.unsaved.is_some() || self.parts_question.is_some();
+        if !ui.ctx().egui_wants_keyboard_input() && !asking {
             self.handle_keys(ui.ctx());
         }
 
         egui::CentralPanel::no_frame().show(ui, |ui| self.viewport_ui(ui));
         self.chrome(ui.ctx());
         self.export_warning_ui(ui.ctx());
+        self.parts_question_ui(ui.ctx());
         self.unsaved_ui(ui.ctx());
         self.licenses_ui(ui.ctx());
     }
@@ -1535,6 +1537,7 @@ mod tests {
             include_str!("app/chrome.rs"),
             include_str!("app/files.rs"),
             include_str!("app/paint.rs"),
+            include_str!("app/repair.rs"),
             include_str!("app/section.rs"),
             include_str!("dialog.rs"),
             include_str!("import.rs"),

@@ -276,6 +276,13 @@ impl CadgetApp {
             if ui.button("Ungroup  Ctrl+Shift+G").clicked() {
                 self.ungroup_selection();
             }
+            if ui
+                .button("Separate into parts")
+                .on_hover_text("Make a body of each closed part of the selected bodies")
+                .clicked()
+            {
+                self.separate_selection();
+            }
             ui.separator();
             if ui.button("Delete all guides").clicked() {
                 self.delete_guides();
@@ -431,6 +438,7 @@ impl CadgetApp {
             ToolKind::Section if self.tools.section.is_some() => self.section_card(ctx, c, below),
             _ => {}
         }
+        self.unrepaired_card(ctx, c, below);
     }
 
     /// Turns the section view on or off, from the View menu.

@@ -471,6 +471,7 @@ mod tests {
                 triangles: vec![[0, 1, 2]],
                 keep_position: true,
                 kind: ImportKind::Auto,
+                separate: false,
             }),
         );
         let refused = export(doc.scene(), false);

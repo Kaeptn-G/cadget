@@ -94,6 +94,7 @@ fn a_million_triangles() {
             triangles,
             keep_position: false,
             kind: ImportKind::Auto,
+            separate: false,
         }))
         .unwrap()
         .created[0]
@@ -172,6 +173,83 @@ fn a_million_triangles() {
     time("undo", || assert!(doc.undo()));
 }
 
+#[test]
+#[ignore = "benchmark; run in release with --ignored --nocapture"]
+fn repairing_a_million_triangles() {
+    use cadget_core::command::{Repair, Separate};
+    // A ball that fills the hollow of a larger one, with holes in both: every
+    // Edge of the ball is shared by four triangles.
+    let (small, faces) = sphere(40.0, 7);
+    let (large, _) = sphere(50.0, 7);
+    let n = small.len() as u32;
+    let turned = faces.iter().map(|&[a, b, c]| [a, c, b]);
+    let around = faces.iter().map(|t| t.map(|i| i + n));
+    let mut triangles: Vec<[u32; 3]> = faces.iter().copied().chain(turned).chain(around).collect();
+    let mut i = 0u32;
+    triangles.retain(|_| {
+        i += 1;
+        !i.is_multiple_of(10_007)
+    });
+    eprintln!("{} triangles", triangles.len());
+    let mesh = ImportMesh {
+        name: None,
+        vertices: small.into_iter().chain(large).collect(),
+        triangles,
+        keep_position: true,
+        kind: ImportKind::Auto,
+        separate: false,
+    };
+    time("count the parts, before an import asks", || {
+        mesh.part_count()
+    });
+    let mut doc = Document::new();
+    let import = Command::ImportMesh(mesh);
+    let id = time("import", || doc.execute(&import).unwrap().created[0]);
+    time("repair", || {
+        doc.execute(&Command::Repair(Repair { id })).unwrap()
+    });
+    let body = doc.scene().body(id).unwrap();
+    assert_eq!(body.cached().report().describe(), None);
+    let ids = vec![id];
+    let made = time("separate", || {
+        doc.execute(&Command::Separate(Separate { ids })).unwrap()
+    });
+    assert_eq!(made.created.len(), 1 + 2);
+
+    // A mesh with an open end: a hole with a hundred thousand Edges.
+    let n = 100_000;
+    let at = |i: u32, z: f64| {
+        let a = std::f64::consts::TAU * i as f64 / n as f64;
+        [a.cos() * 500.0, a.sin() * 500.0, z]
+    };
+    let cup = ImportMesh {
+        name: None,
+        vertices: (0..n)
+            .flat_map(|i| [at(i, 0.0), at(i, 9.0)])
+            .chain([[0.0; 3]])
+            .collect(),
+        triangles: (0..n)
+            .flat_map(|i| {
+                let j = (i + 1) % n;
+                [
+                    [2 * i, 2 * j, 2 * j + 1],
+                    [2 * i, 2 * j + 1, 2 * i + 1],
+                    [2 * n, 2 * j, 2 * i],
+                ]
+            })
+            .collect(),
+        keep_position: true,
+        kind: ImportKind::Mesh,
+        separate: false,
+    };
+    let id = doc.execute(&Command::ImportMesh(cup)).unwrap().created[0];
+    time("fill a hole of 100 000 edges", || {
+        doc.execute(&Command::Repair(Repair { id })).unwrap()
+    });
+    let body = doc.scene().body(id).unwrap();
+    assert_eq!(body.cached().report().describe(), None);
+}
+
 /// Many Edges behind a large mesh, all within the capture radius: each is
 /// tested for being visible, and none is.
 #[test]
@@ -197,6 +275,7 @@ fn hidden_edges_behind_a_million_triangles() {
         triangles,
         keep_position: true,
         kind: ImportKind::Auto,
+        separate: false,
     }))
     .unwrap();
     let scene = doc.scene();

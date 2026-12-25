@@ -24,60 +24,138 @@ pub fn is_stl(path: &Path) -> bool {
 pub struct ImportJob {
     /// What it imports, for messages.
     pub what: String,
-    result: Receiver<Imported>,
+    result: Receiver<Step>,
+}
+
+/// How far an import came by itself.
+pub enum Step {
+    /// Some files hold several parts: ask, then go on with [`ImportJob::finish`].
+    Ask(Files),
+    Done(Imported),
+}
+
+/// Files that were read and not added yet.
+#[derive(Default)]
+pub struct Files {
+    /// The name of each, and the Command that adds it or why there is none.
+    list: Vec<(String, Result<Command, String>)>,
+    /// How many closed parts each holds.
+    parts: Vec<usize>,
 }
 
 /// What became of the files.
 #[derive(Debug, Default)]
 pub struct Imported {
+    /// The new Bodies, or the Group for each file separated into parts.
     pub created: Vec<EntityId>,
     /// Name of each file that could not be imported, and why.
     pub failed: Vec<(String, String)>,
 }
 
 impl ImportJob {
-    /// Imports `paths` as one undo step, into the Group `open` if there is one.
+    /// Imports `paths` as one undo step, into the Group `open` if there is
+    /// one; but asks first if a file holds several parts.
     pub fn start(
         paths: Vec<PathBuf>,
         session: Arc<Mutex<Session>>,
         open: Option<EntityId>,
     ) -> Self {
-        let what = match &paths[..] {
-            [path] => body_name(path),
-            _ => format!("{} files", paths.len()),
+        let names: Vec<String> = paths.iter().map(|p| body_name(p)).collect();
+        Self::spawn(&names, move || {
+            let files = Files::new(paths.iter().map(|p| (body_name(p), read(p))).collect());
+            match files.parts.iter().any(|n| *n > 1) {
+                true => Step::Ask(files),
+                false => Step::Done(files.import(&session, open)),
+            }
+        })
+    }
+
+    /// Goes on after [`Step::Ask`]; with `separate` every part becomes a Body.
+    pub fn finish(
+        mut files: Files,
+        separate: bool,
+        session: Arc<Mutex<Session>>,
+        open: Option<EntityId>,
+    ) -> Self {
+        let names: Vec<String> = files.list.iter().map(|(n, _)| n.clone()).collect();
+        for (_, command) in &mut files.list {
+            if let Ok(Command::ImportMesh(m)) = command {
+                m.separate = separate;
+            }
+        }
+        Self::spawn(&names, move || Step::Done(files.import(&session, open)))
+    }
+
+    fn spawn(names: &[String], work: impl FnOnce() -> Step + Send + 'static) -> Self {
+        let what = match names {
+            [name] => name.clone(),
+            _ => format!("{} files", names.len()),
         };
         let (tx, result) = channel();
         std::thread::Builder::new()
             .name("cadget import".into())
-            .spawn(move || {
-                let files: Vec<_> = paths.iter().map(|p| (body_name(p), read(p))).collect();
-                let done = cadget_agent::run_detached(&session, |s| add(&mut s.doc, &files, open));
-                let _ = tx.send(done.unwrap_or_else(|e| {
-                    Imported {
-                        failed: files
-                            .into_iter()
-                            .map(|(name, _)| (name, e.clone()))
-                            .collect(),
-                        ..Default::default()
-                    }
-                }));
-            })
+            .spawn(move || tx.send(work()))
             .expect("spawn a thread");
         ImportJob { what, result }
     }
 
     /// Once per frame: the result, when it is there.
-    pub fn poll(&self, ctx: &egui::Context) -> Option<Imported> {
+    pub fn poll(&self, ctx: &egui::Context) -> Option<Step> {
         match self.result.try_recv() {
-            Ok(done) => Some(done),
+            Ok(step) => Some(step),
             Err(TryRecvError::Empty) => {
                 ctx.request_repaint_after(std::time::Duration::from_millis(50));
                 None
             }
-            Err(TryRecvError::Disconnected) => Some(Imported {
+            Err(TryRecvError::Disconnected) => Some(Step::Done(Imported {
                 failed: vec![(self.what.clone(), "the import stopped".into())],
                 ..Default::default()
-            }),
+            })),
+        }
+    }
+}
+
+impl Files {
+    fn new(list: Vec<(String, Result<Command, String>)>) -> Self {
+        let count = |c: &Result<Command, String>| match c {
+            Ok(Command::ImportMesh(m)) => m.part_count(),
+            _ => 1,
+        };
+        let parts = list.iter().map(|(_, c)| count(c)).collect();
+        Files { list, parts }
+    }
+
+    fn import(&self, session: &Mutex<Session>, open: Option<EntityId>) -> Imported {
+        let done = cadget_agent::run_detached(session, |s| add(&mut s.doc, &self.list, open));
+        done.unwrap_or_else(|e| Imported {
+            failed: (self.list.iter())
+                .map(|(name, _)| (name.clone(), e.clone()))
+                .collect(),
+            ..Default::default()
+        })
+    }
+
+    /// Which files hold how many parts.
+    pub fn question(&self) -> String {
+        let several: Vec<(&str, usize)> = (self.list.iter().zip(&self.parts))
+            .filter(|(_, n)| **n > 1)
+            .map(|((name, _), n)| (name.as_str(), *n))
+            .collect();
+        match several[..] {
+            [(name, n)] => format!("{name} holds {n} parts."),
+            _ => {
+                let mut list: Vec<String> = (several.iter().take(5))
+                    .map(|(name, n)| format!("{name} ({n})"))
+                    .collect();
+                if several.len() > 5 {
+                    list.push(format!("{} more", several.len() - 5));
+                }
+                let (some, all) = (several.len(), self.list.len());
+                format!(
+                    "{some} of {all} files hold several parts: {}.",
+                    list.join(", ")
+                )
+            }
         }
     }
 }
@@ -94,8 +172,8 @@ fn read(path: &Path) -> Result<Command, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Adds a Body for each of `files`. The first stands at the origin, the
-/// others in a row to its right, so that they do not overlap.
+/// Adds a Body, or a Group of several, for each of `files`. The first stands
+/// at the origin, the others in a row to its right, so that they do not overlap.
 fn add(
     doc: &mut Document,
     files: &[(String, Result<Command, String>)],
@@ -119,7 +197,7 @@ fn add(
     done
 }
 
-/// Adds one Body, `GAP` to the right of `right`, which becomes its right end.
+/// Adds one file, `GAP` to the right of `right`, which becomes its right end.
 fn add_one(
     doc: &mut Document,
     command: &Command,
@@ -127,8 +205,11 @@ fn add_one(
     right: &mut Option<f64>,
 ) -> Result<Vec<EntityId>, CommandError> {
     let (ids, end) = doc.transaction(|doc| {
-        let ids = execute_in(doc, command, open)?.created;
-        let bodies = ids.iter().filter_map(|id| doc.scene().body(*id));
+        let made = execute_in(doc, command, open)?.created;
+        // Without what is in a Group that is new, too.
+        let within = |id: &EntityId| doc.scene().ancestors(*id).iter().any(|g| made.contains(g));
+        let ids: Vec<EntityId> = made.iter().copied().filter(|id| !within(id)).collect();
+        let bodies = made.iter().filter_map(|id| doc.scene().body(*id));
         let xs = bodies.flat_map(|b| b.mesh.vertices.iter().map(|v| v.x));
         let (lo, hi) = xs.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
             (lo.min(x), hi.max(x))
@@ -150,11 +231,8 @@ fn add_one(
 impl Imported {
     /// For the status line. `scene` has the new Bodies.
     pub fn describe(&self, scene: &Scene) -> String {
-        let bodies: Vec<_> = self
-            .created
-            .iter()
-            .filter_map(|id| scene.body(*id))
-            .collect();
+        let bodies = scene.bodies_in(&self.created);
+        let bodies: Vec<_> = bodies.iter().filter_map(|id| scene.body(*id)).collect();
         let issue = |b: &&cadget_core::Body| b.cached().report().describe();
         let mut text = match &bodies[..] {
             [] => String::new(),
@@ -211,6 +289,7 @@ mod tests {
             triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]],
             keep_position: false,
             kind: ImportKind::Auto,
+            separate: false,
         });
         (name.into(), Ok(command))
     }

@@ -20,7 +20,8 @@ use crate::scene::{EntityId, Scene};
 use cut::cut;
 use draw::{add_guide, draw_circle, draw_line, draw_rectangle, draw_sphere};
 use groups::{make_group, rename, set_group, set_visible, ungroup};
-use import::{convert_body, import_mesh, repair};
+pub(crate) use import::cleaned;
+use import::{convert_body, import_mesh, repair, separate};
 use place::place_on_plane;
 use solid::{boolean, delete, push_pull, scale_face};
 use transform::{move_entities, rotate_entities, scale_entities};
@@ -197,6 +198,7 @@ fn apply_command(scene: &mut Scene, cmd: &Command) -> Result<Outcome, CommandErr
         Command::ImportMesh(c) => import_mesh(scene, c),
         Command::ConvertBody(c) => convert_body(scene, c),
         Command::Repair(c) => repair(scene, c),
+        Command::Separate(c) => separate(scene, c),
     }
 }
 

@@ -111,6 +111,7 @@ fn import(
         triangles,
         keep_position,
         kind,
+        separate: false,
     }))
     .map(|o| o.created[0])
 }

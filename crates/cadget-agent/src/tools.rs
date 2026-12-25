@@ -167,7 +167,8 @@ A string \"$N\" in place of an id means the first id created by command N of thi
                 "path": { "type": "string", "description": "The .stl file" },
                 "name": { "type": "string", "description": "Body name (default: the file name)" },
                 "keep_position": { "type": "boolean", "description": "Keep the file's coordinates (default false)" },
-                "kind": { "type": "string", "enum": ["auto", "editable", "mesh"], "description": "Default auto" }
+                "kind": { "type": "string", "enum": ["auto", "editable", "mesh"], "description": "Default auto" },
+                "separate": { "type": "boolean", "description": "If the file holds several closed parts, make a body of each, in a group with the name, like separate; created then lists the group first (default false: one body)" }
             }, "required": ["path"] }),
         ),
         tool("undo", "Undo the last change.", json!({ "type": "object", "properties": {} })),
@@ -409,6 +410,10 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
             if let Command::ImportMesh(m) = &mut cmd {
                 m.keep_position = args
                     .get("keep_position")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                m.separate = args
+                    .get("separate")
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
                 if let Some(k) = args.get("kind") {
