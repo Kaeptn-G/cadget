@@ -18,12 +18,13 @@ is the radius, in millimetres.
 
 ## Pull it up
 
-The flat shape becomes a solid, 40 mm high. Cadget calls it a *body*.
+This is how most things work: click what you mean, then press the key of what to do with it. The
+flat shape becomes a solid, 40 mm high. Cadget calls it a *body*.
 
 ```cadget
 { "play": [
-  { "tool": "push/pull" },
   { "click": [0, 0, 0], "say": "Click the circle" },
+  { "tool": "push/pull" },
   { "type": "40", "run": { "command": "push_pull", "face": "face@0,0,0", "distance": 40 } }
 ] }
 ```
@@ -43,13 +44,14 @@ a ring 2 mm wide: the wall of the box.
 
 ## Push it in
 
-A minus sign pushes into the body instead of pulling out of it. The body is 40 mm high, so 2 mm
+The click selects the whole box, and push/pull takes the face under the cursor, so leave the mouse
+where it is. A minus sign pushes into the body instead of pulling out of it. The body is 40 mm high, so 2 mm
 are left for the floor.
 
 ```cadget
 { "play": [
-  { "tool": "push/pull" },
   { "click": [0, 0, 40], "say": "Click the disc" },
+  { "tool": "push/pull" },
   { "type": "-38", "run": { "command": "push_pull", "face": "face@0,0,40", "distance": -38 } }
 ] }
 ```
@@ -67,8 +69,9 @@ yourself.
   { "tool": "circle" },
   { "click": [75, 0, 0], "say": "Click the red axis, right of the box", "snap": "On red axis" },
   { "type": "30", "run": { "command": "draw_circle", "center": [75, 0, 0], "radius": 30 } },
-  { "tool": "push/pull" },
+  { "tool": "select" },
   { "click": [75, 0, 0], "say": "Click the new circle" },
+  { "tool": "push/pull" },
   { "type": "3", "run": { "command": "push_pull", "face": "face@75,0,0", "distance": 3 } }
 ] }
 ```
@@ -84,8 +87,9 @@ too loose on your printer, change this number.
   { "tool": "circle" },
   { "click": [75, 0, 3], "say": "Click the center of the plate", "snap": "Center" },
   { "type": "27.8", "run": { "command": "draw_circle", "center": [75, 0, 3], "radius": 27.8 } },
-  { "tool": "push/pull" },
+  { "tool": "select" },
   { "click": [75, 0, 3], "say": "Click the disc" },
+  { "tool": "push/pull" },
   { "type": "5", "run": { "command": "push_pull", "face": "face@75,0,3", "distance": 5 } }
 ] }
 ```
@@ -99,8 +103,9 @@ A solid lip only costs filament. What remains is a ring 2 mm wide on a plate 3 m
   { "tool": "circle" },
   { "click": [75, 0, 8], "say": "Click the center of the lip", "snap": "Center" },
   { "type": "25.8", "run": { "command": "draw_circle", "center": [75, 0, 8], "radius": 25.8 } },
-  { "tool": "push/pull" },
+  { "tool": "select" },
   { "click": [75, 0, 8], "say": "Click the disc" },
+  { "tool": "push/pull" },
   { "type": "-5", "run": { "command": "push_pull", "face": "face@75,0,8", "distance": -5 } }
 ] }
 ```
@@ -121,13 +126,14 @@ the face it should rest on. The lid turns over by itself, and the two faces lie 
 
 ## Put it on the box
 
-The arrow key keeps the lid on the red axis, so it cannot slip up, down or sideways while you move
-it. Move over the rim of the box to find its center.
+Once you press the key, the lid hangs on the cursor, held at the middle of its underside. The arrow
+key keeps it on the red axis, so it cannot slip up, down or sideways. Move over the rim of the box to
+find its center.
 
 ```cadget
 { "play": [
+  { "click": [75, 0, 43], "say": "Click the lid" },
   { "tool": "move" },
-  { "click": [75, 0, 43], "say": "Click the center of the lid", "snap": "Center" },
   { "key": "→", "say": "Lock the red axis" },
   { "click": [0, 0, 40], "say": "Click the center of the box", "snap": "Center",
     "run": { "command": "move", "ids": ["body@75,0,43"], "offset": [-75, 0, 0] } }
@@ -143,7 +149,7 @@ Nothing has been cut: press <kbd>X</kbd> again and the box is whole.
 
 ```cadget
 { "play": [
-  { "tool": "section", "section": { "point": [0, 0, 21.5], "normal": [0, 0, 1] } },
+  { "tool": "section", "section": { "point": [0, 0, 39], "normal": [0, 0, 1] } },
   { "key": "←", "say": "Cut across the green axis", "section": { "point": [0, 0, 0], "normal": [0, -1, 0] } }
 ] }
 ```

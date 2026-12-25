@@ -53,6 +53,10 @@ pub struct MoveModel {
     pub button: Option<String>,
     pub key: Option<String>,
     pub click: Option<[f64; 3]>,
+    /// With Ctrl held.
+    pub ctrl: bool,
+    /// Which of `shapes` the click selects.
+    pub selects: Option<usize>,
     #[serde(rename = "type")]
     pub typed: Option<String>,
     pub say: String,
@@ -197,6 +201,10 @@ impl Shapes {
     }
 }
 
+fn shape_in(shown: &[(EntityId, usize)], id: EntityId) -> Option<usize> {
+    Some(shown.iter().find(|(i, _)| *i == id)?.1)
+}
+
 fn only_shapes(shown: &[(EntityId, usize)]) -> Vec<usize> {
     shown.iter().map(|(_, i)| *i).collect()
 }
@@ -237,6 +245,8 @@ pub fn model(tour: &Tour) -> Model {
                 button: m.what.button.clone(),
                 key: m.what.key.clone(),
                 click: m.what.click,
+                ctrl: m.what.ctrl,
+                selects: m.selects.and_then(|id| shape_in(&last, id)),
                 typed: m.what.typed.clone(),
                 say: say(m),
                 snap: m.what.snap.clone(),
@@ -271,7 +281,7 @@ pub fn say(m: &crate::tour::Done) -> String {
         (None, _, _) if m.what.button.is_some() => {
             format!("Click {}", m.what.button.as_deref().unwrap_or_default())
         }
-        (None, Some(t), _) => format!("Choose {}", t.name),
+        (None, Some(t), _) => format!("Press {} for {}", t.key, t.name),
         (None, None, Some(v)) => format!("Type {v}"),
         _ => String::new(),
     }
@@ -284,7 +294,7 @@ fn change_by(
     shown: &[(EntityId, usize)],
     shapes: &[Shape],
 ) -> Option<Change> {
-    let shape_of = |id: EntityId| Some(shown.iter().find(|(i, _)| *i == id)?.1);
+    let shape_of = |id| shape_in(shown, id);
     let point = |p: DVec3| p.as_vec3().to_array().map(round);
     match command {
         Command::DrawCircle(_) | Command::DrawRectangle(_) => {

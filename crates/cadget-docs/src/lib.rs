@@ -352,7 +352,8 @@ fn tour_page(name: &str, t: &Tour) -> String {
 <article>
 <section class="intro">
 <h1>{}</h1>
-{}</section>
+{}<p>Every step starts with the arrow in hand. In the app, press <kbd>Space</kbd> to get it.</p>
+</section>
 {steps}</article>
 {}</div>
 </main>

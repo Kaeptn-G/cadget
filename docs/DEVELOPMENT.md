@@ -26,7 +26,8 @@ cargo run -p cadget-docs                     # writes target/site/index.html
 ```
 
 Tours (`docs/site/tours/*.md`) are Markdown with one `##` section per step; a `cadget` code block
-in a step lists what the reader does (choose a tool, click a button of its card, press a key, click, type a value) and the
+in a step lists what the reader does (press the key of a tool, click a button of its card, press
+another key, click, type a value; each step starts with Select in hand) and the
 commands that come of it (`crates/cadget-docs/src/tour.rs`). They run through `cadget-core` when
 the site is built, so a tour that no longer works, or whose tool or typed value does not match its
 command, fails the tests.
