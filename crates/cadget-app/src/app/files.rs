@@ -48,7 +48,9 @@ impl CadgetApp {
                     self.unless_unsaved(ctx, Next::Open(path));
                 }
                 (Purpose::Save(next), Some(path)) => self.save_to(ctx, path, next),
-                (Purpose::Export(mesh), Some(path)) => self.write_stl(&mesh, &path),
+                (Purpose::Export { scene, format }, Some(path)) => {
+                    self.write_export(&scene, format, path);
+                }
                 _ => {}
             },
         }
@@ -154,10 +156,10 @@ impl CadgetApp {
     }
 
     /// Ctrl+E: warns first if a visible Body is not Manifold.
-    pub(super) fn export_stl(&mut self) {
+    pub(super) fn export(&mut self) {
         let problems = cadget_io::export_problems(self.session().doc.scene());
         if problems.is_empty() {
-            self.ask_for_stl();
+            self.ask_for_export();
         } else {
             self.export_warning = Some(problems);
         }
@@ -190,7 +192,7 @@ impl CadgetApp {
             self.export_warning = None;
         }
         if go {
-            self.ask_for_stl();
+            self.ask_for_export();
         }
     }
 
@@ -262,24 +264,60 @@ impl CadgetApp {
         self.import_paths(paths);
     }
 
-    pub(super) fn ask_for_stl(&mut self) {
-        let mesh = cadget_io::scene_to_mesh(self.session().doc.scene(), true);
-        match mesh {
-            Ok(mesh) => self.ask_for_file(Purpose::Export(mesh)),
-            Err(e) => self.status = format!("export failed: {e}"),
+    fn ask_for_export(&mut self) {
+        let scene = Box::new(self.session().doc.scene().clone());
+        if scene.visible_bodies().next().is_none() {
+            self.status = format!("export failed: {}", cadget_io::IoError::Empty);
+            return;
         }
+        let format = self.settings.export_format;
+        self.ask_for_file(Purpose::Export { scene, format });
     }
 
-    pub(super) fn write_stl(&mut self, mesh: &cadget_io::TriangleMesh, path: &std::path::Path) {
-        let result = cadget_io::write_file(path, |w| cadget_io::write_stl_binary(mesh, w));
-        self.status = match result {
-            Ok(()) => format!(
-                "exported {} triangles to {}",
-                mesh.triangles.len(),
-                path.display()
-            ),
-            Err(e) => format!("export failed: {e}"),
+    /// Writes `scene` to `path`, in the format its extension names. Without
+    /// one it is `format`, whose extension is added.
+    fn write_export(&mut self, scene: &Scene, format: ExportFormat, mut path: PathBuf) {
+        let named = ExportFormat::of(&path);
+        let format = named.unwrap_or(format);
+        if named.is_none() {
+            let mut name = path.into_os_string();
+            name.push(format!(".{}", format.extension()));
+            path = name.into();
+            // The dialog has not asked about replacing this one.
+            if path.exists() {
+                self.status = format!(
+                    "export failed: {} exists already; type the full name to replace it",
+                    path.display()
+                );
+                return;
+            }
+        }
+        // The user has seen the warning about Bodies that are not Manifold.
+        let mut triangles = 0;
+        let result = match format {
+            ExportFormat::ThreeMf => cadget_io::write_file(&path, |w| {
+                triangles = cadget_io::write_3mf(scene, true, w)?.triangles;
+                Ok(())
+            }),
+            ExportFormat::Stl => cadget_io::scene_to_mesh(scene, true).and_then(|mesh| {
+                triangles = mesh.triangles.len();
+                cadget_io::write_file(&path, |w| Ok(cadget_io::write_stl_binary(&mesh, w)?))
+            }),
         };
+        if let Err(e) = result {
+            self.status = format!("export failed: {e}");
+            return;
+        }
+        self.status = format!("exported {triangles} triangles to {}", path.display());
+        if self.settings.export_format != format {
+            self.settings.export_format = format;
+            // Tests must not change the settings of whoever runs them.
+            if !cfg!(test)
+                && let Err(e) = self.settings.save()
+            {
+                self.status += &format!(", but its format was not remembered: {e}");
+            }
+        }
     }
 }
 
@@ -389,5 +427,72 @@ mod tests {
         assert_eq!(shown(&mut h), 1);
         h.draw(50.0);
         assert_eq!(shown(&mut h), 2);
+    }
+
+    /// An app with one box, and a folder to export it to.
+    fn with_a_box() -> (Harness, tempfile::TempDir) {
+        let mut h = Harness::new();
+        h.draw(0.0);
+        let face = h.app.session().doc.scene().sketch[0].id;
+        let distance = 5.0;
+        let pull = Command::PushPull(cadget_core::command::PushPull { face, distance });
+        h.app.session().doc.execute(&pull).unwrap();
+        (h, tempfile::tempdir().unwrap())
+    }
+
+    /// Ctrl+E, and `path` as the answer of the dialog.
+    fn export(h: &mut Harness, path: PathBuf) -> ExportFormat {
+        h.app.export();
+        let Some(Purpose::Export { scene, format }) = h.app.ask.take() else {
+            panic!("no dialog: {}", h.app.status);
+        };
+        h.app.write_export(&scene, format, path);
+        format
+    }
+
+    fn is_zip(path: &std::path::Path) -> bool {
+        std::fs::read(path).unwrap().starts_with(b"PK")
+    }
+
+    #[test]
+    fn the_extension_decides_the_format_and_it_is_remembered() {
+        let (mut h, dir) = with_a_box();
+        let file = |name: &str| dir.path().join(name);
+        assert_eq!(export(&mut h, file("a.3mf")), ExportFormat::ThreeMf);
+        assert!(is_zip(&file("a.3mf")), "{}", h.app.status);
+        // Offered 3MF, typed STL.
+        assert_eq!(export(&mut h, file("a.STL")), ExportFormat::ThreeMf);
+        let stl = std::fs::File::open(file("a.STL")).unwrap();
+        assert_eq!(cadget_io::read_stl(stl).unwrap().triangles.len(), 12);
+        // From now on STL, also for a name without a known extension.
+        assert_eq!(export(&mut h, file("bracket 1.5")), ExportFormat::Stl);
+        assert!(!is_zip(&file("bracket 1.5.stl")));
+        assert!(!file("bracket 1.5").exists());
+    }
+
+    #[test]
+    fn an_added_extension_replaces_no_file() {
+        let (mut h, dir) = with_a_box();
+        let there = dir.path().join("part.3mf");
+        std::fs::write(&there, "old").unwrap();
+        export(&mut h, dir.path().join("part"));
+        assert!(h.app.status.contains("exists already"), "{}", h.app.status);
+        assert_eq!(std::fs::read(&there).unwrap(), b"old");
+        // Chosen by its full name, the dialog has asked.
+        export(&mut h, there.clone());
+        assert!(is_zip(&there));
+    }
+
+    #[test]
+    fn a_failed_export_is_reported_and_not_remembered() {
+        let (mut h, dir) = with_a_box();
+        export(&mut h, dir.path().join("no folder").join("part.stl"));
+        assert!(h.app.status.starts_with("export failed"));
+        assert_eq!(h.app.settings.export_format, ExportFormat::ThreeMf);
+        let mut empty = Harness::new();
+        empty.draw(0.0); // a Sketch is not exported
+        empty.app.export();
+        assert!(empty.app.ask.is_none());
+        assert!(empty.app.status.contains("nothing to export"));
     }
 }

@@ -27,7 +27,7 @@ use cadget_core::select::{RectMode, edge_near, guide_near, select_in_rect};
 use cadget_core::{BodyKind, Command, DVec3, Document, EntityId, Hit, Ray, Scene};
 
 use crate::config::{McpOptions, Settings};
-use crate::dialog::{FileDialog, Next, Purpose};
+use crate::dialog::{ExportFormat, FileDialog, Next, Purpose};
 use crate::import::{ImportJob, is_stl};
 use cadget_render::BodyDraw;
 use cadget_render::{Camera, Highlight, Renderer, SceneGeometry, StandardView, body_draws, wgpu};
@@ -962,7 +962,7 @@ impl CadgetApp {
                 actions.push(Box::new(|s| s.open_dialog()));
             }
             if i.consume_key(cmd, Key::E) {
-                actions.push(Box::new(|s| s.export_stl()));
+                actions.push(Box::new(|s| s.export()));
             }
             if i.consume_key(cmd, Key::I) {
                 actions.push(Box::new(|s| s.import_stl()));
