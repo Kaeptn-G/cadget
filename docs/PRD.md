@@ -13,7 +13,7 @@ Parametric CAD is precise but heavy and slow to learn.
 ## Goal
 
 A lightweight, local, cross-platform CAD tool for 3D printing with direct push/pull modeling that
-models at 0.01 mm precision, always produces printable (manifold) STL files, and can be
+models at 0.01 mm precision, always produces printable (manifold) files, and can be
 driven and reshaped by the user's AI agent of choice.
 
 ## Users
@@ -52,7 +52,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 
 ### Files
 - Native project format `.cadget`: versioned, ZIP containing JSON.
-- STL import and export, binary and ASCII.
+- STL import, binary and ASCII. Export as 3MF or STL (binary; ASCII for agents).
 - STL import merges coplanar triangles into Faces when the mesh is suitable (an **Editable
   Body**); otherwise it becomes a **Mesh Body** that can be transformed and used in booleans
   but not push/pulled. Conversion can be requested manually.
@@ -64,7 +64,15 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   at least halves the number of Faces.
 - Export warns about non-manifold Bodies (open edges are drawn red, the outliner marks them ⚠)
   and lets the user export anyway; agents must pass `force`.
-- 3MF export after the MVP.
+- One export (`Ctrl+E`) for both formats: the file dialog offers 3MF and STL, first the one used
+  last (`export_format` in `settings.json`), at the start 3MF. The extension of the chosen file
+  decides, because the dialogs do not report the filter; without a known extension the format
+  offered first is used and its extension added, but then no existing file is replaced.
+- 3MF holds the unit and the names. A top-level Group becomes one object with a named part per
+  Body in it (Bodies of nested Groups too, because slicers know no parts of parts), so its
+  Bodies keep their places relative to each other; any other Body is an object of its own.
+  Hidden Bodies, Sketches and Guides are left out, and there are no colors.
+- 3MF import is not supported yet.
 - Performance target: a 1-million-triangle STL renders smoothly.
 
 ### Navigation and hotkeys (all rebindable)
@@ -175,7 +183,7 @@ What comes after the MVP, and the decisions about it, is in the
 - Core developed test-first.
 - Property tests: every operation leaves Bodies manifold; undo restores the exact prior state.
 - Command replay tests: JSON command sequences against snapshots (doubles as agent-API tests).
-- STL round-trip fixtures.
+- STL round-trip fixtures; 3MF exports are read back.
 - Thin UI tests.
 - CI tests on Linux and Windows for every push to `main`, pull request and release tag;
   release packaging via cargo-dist
@@ -184,7 +192,7 @@ What comes after the MVP, and the decisions about it, is in the
 
 ## Architecture (Cargo workspace)
 - `cadget-core`: geometry, scene, commands, undo. No UI, GPU or network dependencies.
-- `cadget-io`: STL, `.cadget`, later 3MF.
+- `cadget-io`: STL, 3MF export, `.cadget`.
 - `cadget-render`: wgpu rendering (also used headless by `render_view`).
 - `cadget-script`: Luau embedding.
 - `cadget-agent`: MCP server (HTTP + stdio) and chat providers.
@@ -226,12 +234,13 @@ Rotate and Scale work on guides; guides are drawn dashed and also in `render_vie
 the outliner (`group`, `ungroup`, `set_group`, `rename`, `set_visible` Commands; Groups nest and
 hold Bodies and Groups, empty ones disappear, copies keep the tree and land next to the
 original; group editing by double click in the viewport; outliner with selection, renaming,
-drag and drop and visibility; hidden Bodies are left out of STL export); STL import
+drag and drop and visibility; hidden Bodies are left out of exports); STL import
 (`cadget-core::import`: weld, clean-up, orientation, hole filling, coplanar merge; `import_mesh`,
 `convert_body` and `repair` Commands, `import_stl` agent tool; Mesh Bodies show only sharp
 edges, cannot be push/pulled or drawn on, and stay Mesh Bodies through booleans; File → Import
 STL `Ctrl+I`; outliner ⚠ marker with Repair and Convert; export warning dialog, `force` for
-agents); large meshes (meshes are shared between the scene, its copies and undo snapshots;
+agents); 3MF export (`cadget-io::threemf`, the default of File → Export, `export_3mf` agent
+tool); large meshes (meshes are shared between the scene, its copies and undo snapshots;
 triangles, edges, manifold report, volume and a picking BVH are cached per mesh
 (`cadget-core::cache`), and a Move, Rotate or uniform Scale passes the edge analysis on to the
 new mesh; edges are grouped by sorting, not hashing (`cadget-core::edges`), and sorting and
