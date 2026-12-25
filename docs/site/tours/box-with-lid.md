@@ -157,7 +157,7 @@ Nothing has been cut: press <kbd>X</kbd> again and the box is whole.
 ## Export for the printer
 
 Both parts print best the way you made them, flat on the ground and without supports. So take back
-the move and the turn, then save the STL file and open it in your slicer.
+the move and the turn, then export a 3MF file and open it in your slicer.
 
 To change the box later, also save the project with <kbd>Ctrl</kbd>+<kbd>S</kbd>.
 
@@ -165,6 +165,6 @@ To change the box later, also save the project with <kbd>Ctrl</kbd>+<kbd>S</kbd>
 { "play": [
   { "key": "Ctrl+Z", "say": "Take back the move", "undo": 1 },
   { "key": "Ctrl+Z", "say": "Take back the turn", "undo": 1 },
-  { "key": "Ctrl+E", "say": "Export the STL file" }
+  { "key": "Ctrl+E", "say": "Export the file for your slicer" }
 ] }
 ```

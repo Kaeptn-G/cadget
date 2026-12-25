@@ -163,6 +163,6 @@ To change it later, also save the project with <kbd>Ctrl</kbd>+<kbd>S</kbd>.
 
 ```cadget
 { "play": [
-  { "key": "Ctrl+E", "say": "Export the STL file" }
+  { "key": "Ctrl+E", "say": "Export the file for your slicer" }
 ] }
 ```

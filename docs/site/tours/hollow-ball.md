@@ -87,6 +87,6 @@ drop of glue.
 
 ```cadget
 { "play": [
-  { "key": "Ctrl+E", "say": "Export the STL file" }
+  { "key": "Ctrl+E", "say": "Export the file for your slicer" }
 ] }
 ```
