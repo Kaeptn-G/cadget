@@ -19,6 +19,7 @@ pub mod pins;
 pub mod scene;
 pub mod section;
 pub mod select;
+pub mod sight;
 pub mod sketch;
 mod taper;
 pub mod tolerance;

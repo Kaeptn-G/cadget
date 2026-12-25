@@ -24,6 +24,7 @@ use cadget_core::inference::{
 use cadget_core::pins::CutMaterial;
 use cadget_core::section::Section;
 use cadget_core::select::{RectMode, edge_near, guide_near, select_in_rect};
+use cadget_core::sight::{Eye, Sight};
 use cadget_core::{BodyKind, Command, DVec3, Document, EntityId, Hit, Ray, Scene};
 
 use crate::config::{McpOptions, Settings};
@@ -1261,8 +1262,10 @@ impl CadgetApp {
             let session = self.session();
             let scene = session.doc.scene();
             let section = self.tools.section.as_ref();
-            edge_near(scene, &project, cursor, SNAP_RADIUS / 2.0, section)
-                .or_else(|| guide_near(scene, &ray, &project, cursor, SNAP_RADIUS / 2.0))
+            let sight = Sight::new(scene, self.eye(), &project, &[], section);
+            let (radius, sees) = (SNAP_RADIUS / 2.0, |p| sight.sees(p));
+            edge_near(scene, &ray, &project, cursor, radius, section, &sees)
+                .or_else(|| guide_near(scene, &ray, &project, cursor, radius, &sees))
         });
         let snap = self.settings.auto_snap && !alt;
         self.update_cut_material();
@@ -1329,6 +1332,11 @@ impl CadgetApp {
         }
     }
 
+    /// Where Bodies hide things from; `None` while they are transparent.
+    fn eye(&self) -> Option<Eye> {
+        (!self.transparent).then(|| self.camera.viewer())
+    }
+
     /// The inference at `pos` and the centers of the circles under it.
     fn infer_at(&self, rect: Rect, pos: Pos2, snap: bool) -> (Option<Inference>, Vec<DVec3>) {
         let (constraint, start) = self.tools.constraint();
@@ -1358,6 +1366,7 @@ impl CadgetApp {
             exclude: &exclude,
             section: self.tools.section.as_ref(),
             cut: self.cut_material.as_ref().map(|(_, m)| m),
+            eye: self.eye(),
         };
         let session = self.session();
         let scene = session.doc.scene();

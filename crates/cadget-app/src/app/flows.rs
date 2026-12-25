@@ -3,6 +3,7 @@
 
 use super::testing::Harness;
 use super::*;
+use cadget_core::command::AddGuide;
 
 fn v(x: f64, y: f64, z: f64) -> DVec3 {
     DVec3::new(x, y, z)
@@ -531,6 +532,95 @@ fn the_section_starts_through_the_selection() {
     assert_eq!(h.scene().bodies.len(), 3);
     assert_eq!(h.bounds(id)[1][2], 5.0);
     assert_eq!(h.bounds(other)[1][2], 60.0);
+}
+
+/// The cylinder's bottom circle, on screen inside the top one, is behind the Body.
+#[test]
+fn a_circle_on_a_cylinder_does_not_stick_to_the_circle_below() {
+    let mut h = Harness::new();
+    h.key(Key::C);
+    h.click(DVec3::ZERO);
+    h.enter("10");
+    h.key(Key::P);
+    h.click(v(3.0, 2.0, 0.0));
+    h.enter("20");
+    h.app.camera.set_view(StandardView::Top);
+    h.key(Key::C);
+    let center = v(0.0, 0.0, 20.0);
+    h.click(center);
+    // Where the bottom circle appears on the top Face.
+    let eye = h.app.camera.eye();
+    let below = v(6.0, 8.0, 0.0);
+    let over = eye + (below - eye) * ((20.0 - eye.z) / -eye.z);
+    let radius = over.distance(center);
+    assert!(radius < 9.0, "{radius}");
+    h.point(over);
+    let snapped = |h: &Harness| h.app.inference.unwrap().kind.is_exact();
+    assert!(!snapped(&h));
+    h.key(Key::V);
+    h.point(over);
+    assert!(snapped(&h), "transparent bodies hide nothing");
+    h.key(Key::V);
+    h.click(over);
+    let scene = h.scene();
+    // The circle divides the top Face: its Edges are where the cursor was.
+    let drawn = scene.bodies[0].mesh.vertices.iter().any(|p| {
+        let r = p.distance(center);
+        r > 1.0 && (r - radius).abs() < 0.05
+    });
+    assert!(drawn, "{}", h.app.status);
+}
+
+#[test]
+fn move_snaps_to_visible_corners_and_past_what_is_moved() {
+    let mut h = Harness::new();
+    let a = h.boxed(v(0.0, 5.0, 0.0), DVec3::splat(10.0));
+    h.boxed(v(30.0, 5.0, 0.0), DVec3::splat(10.0));
+    h.key(Key::M);
+    // From the front top corner to the same one of the other box.
+    h.click(v(10.0, 5.0, 10.0));
+    h.click(v(40.0, 5.0, 10.0));
+    assert_eq!(h.bounds(a)[0], [30.0, 5.0, 0.0]);
+    h.app.session().doc.undo();
+    // The foot of the box at its back does not attract the cursor ...
+    h.app.camera.orbit(DVec2::new(40.0, 0.0));
+    let hidden = v(2.0, 15.0, 0.0);
+    h.app.set_tool(ToolKind::Tape);
+    h.point(hidden);
+    assert_eq!(h.app.inference.unwrap().kind, InferenceKind::OnFace);
+    // ... but the box being moved is not in the way.
+    let mark = AddGuide {
+        point: hidden.to_array(),
+        direction: None,
+    };
+    h.app
+        .session()
+        .doc
+        .execute(&Command::AddGuide(mark))
+        .unwrap();
+    h.app.set_tool(ToolKind::Move);
+    h.click(v(10.0, 5.0, 10.0));
+    h.point(hidden);
+    assert_eq!(h.app.inference.unwrap().kind, InferenceKind::GuidePoint);
+}
+
+#[test]
+fn a_guide_behind_a_box_is_not_clicked() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    let line = AddGuide {
+        point: [0.0, 25.0, 0.0],
+        direction: Some([1.0, 0.0, 0.0]),
+    };
+    let line = Command::AddGuide(line);
+    let guide = h.app.session().doc.execute(&line).unwrap().created[0];
+    h.app.camera.set_view(StandardView::Front);
+    h.app.camera.pitch = 0.2;
+    let behind = v(7.0, 25.0, 0.0);
+    h.click(behind);
+    assert_eq!(h.app.selection, [id]);
+    h.key(Key::V);
+    h.click(behind);
+    assert_eq!(h.app.selection, [guide]);
 }
 
 /// How the tour puts the lid on the box.
