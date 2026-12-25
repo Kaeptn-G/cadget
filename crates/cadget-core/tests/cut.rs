@@ -269,6 +269,7 @@ fn open_box(doc: &mut Document) -> EntityId {
         name: None,
         keep_position: true,
         kind: ImportKind::Mesh,
+        separate: false,
     };
     doc.execute(&Command::ImportMesh(import)).unwrap().created[0]
 }

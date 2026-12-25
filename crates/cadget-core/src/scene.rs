@@ -285,6 +285,13 @@ impl Scene {
                 });
                 if let Some(issue) = report.describe() {
                     body["manifold_issue"] = issue.into();
+                    let places = cached.problem_places();
+                    body["problem_places"] = serde_json::json!({
+                        "count": places.len(),
+                        "largest": places.iter().take(10)
+                            .map(|[lo, hi]| serde_json::json!({ "min": p(*lo), "max": p(*hi) }))
+                            .collect::<Vec<_>>(),
+                    });
                 }
                 if b.kind == BodyKind::Mesh {
                     // A Mesh Body may have millions of triangles: no Face list.

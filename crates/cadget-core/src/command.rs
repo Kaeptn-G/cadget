@@ -33,6 +33,7 @@ pub enum Command {
     ImportMesh(ImportMesh),
     ConvertBody(ConvertBody),
     Repair(Repair),
+    Separate(Separate),
 }
 
 /// Draw a rectangle on the plane through `corner` with the given `normal` (default up, +Z).
@@ -271,6 +272,18 @@ pub struct ImportMesh {
     /// auto (default), editable or mesh.
     #[serde(default)]
     pub kind: ImportKind,
+    /// If the mesh holds several closed parts, make a Body of each, in a Group called
+    /// `name`, as separate does; `created` then lists the Group first. Default false: one Body.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub separate: bool,
+}
+
+impl ImportMesh {
+    /// How many closed parts the mesh holds; 1 if it is one Body in any case.
+    pub fn part_count(&self) -> usize {
+        crate::document::cleaned(&self.vertices, &self.triangles)
+            .map_or(1, |(mesh, _)| mesh.parts().closed.max(1))
+    }
 }
 
 /// Turn a Body into an Editable Body (coplanar triangles merged into polygon Faces;
@@ -284,14 +297,27 @@ pub struct ConvertBody {
     pub to: crate::scene::BodyKind,
 }
 
-/// Repair a Body's mesh: weld vertices, drop degenerate and repeated triangles, turn
-/// triangles to face outward consistently and fill holes of up to 256 edges. Edges
-/// shared by more than two triangles are not fixed. get_scene shows what is left
-/// (`manifold`, `manifold_issue`). An Editable Body stays editable if it can.
+/// Repair a Body's mesh: weld vertices, drop degenerate and repeated triangles, walls inside
+/// the solid and fins, keep parts that touch apart, turn triangles to face outward
+/// consistently and fill holes. A Manifold Body stays as it is. What cannot be repaired
+/// without guessing stays, too: get_scene shows it (`manifold`, `manifold_issue`,
+/// `problem_places`). An Editable Body stays editable if it can.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Repair {
     /// Id of the Body.
     pub id: EntityId,
+}
+
+/// Take Bodies that hold several closed parts apart, such as an imported file with a box and
+/// its lid: every part becomes a Body of its own, called after the Body with a number, in a
+/// Group with the Body's name. Parts that touch are told apart; a cavity belongs to the part
+/// around it. Nothing moves. The Body itself is removed; `created` lists each Group, followed
+/// by its Bodies. Bodies with one part stay as they are; fails if no Body has several.
+/// To divide a Body along a plane use cut.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Separate {
+    /// Ids of Bodies or Groups.
+    pub ids: Vec<EntityId>,
 }
 
 /// Delete a Body, Sketch Face, loose Edge, guide or Group (with everything inside it).
@@ -471,6 +497,7 @@ impl Command {
             spec::<ImportMesh>("import_mesh"),
             spec::<ConvertBody>("convert_body"),
             spec::<Repair>("repair"),
+            spec::<Separate>("separate"),
         ]
     }
 
@@ -516,6 +543,7 @@ impl Command {
             Command::ImportMesh(_) => "import_mesh",
             Command::ConvertBody(_) => "convert_body",
             Command::Repair(_) => "repair",
+            Command::Separate(_) => "separate",
         }
     }
 }

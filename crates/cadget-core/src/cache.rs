@@ -26,6 +26,7 @@ struct Derived {
     edges: OnceLock<Arc<EdgeAnalysis>>,
     bvh: OnceLock<Bvh>,
     volume: OnceLock<f64>,
+    places: OnceLock<Vec<[DVec3; 2]>>,
 }
 
 type Cache = HashMap<usize, (Weak<FaceMesh>, Arc<Derived>)>;
@@ -157,6 +158,14 @@ impl Cached<'_> {
     pub fn feature_edges(&self) -> (&[[u32; 2]], &[[u32; 2]]) {
         let e = self.edges();
         (&e.sharp, &e.problems)
+    }
+
+    /// Where the Body is not Manifold: the bounds of each run of connected
+    /// problem edges, the longest run first.
+    pub fn problem_places(&self) -> &[[DVec3; 2]] {
+        self.d
+            .places
+            .get_or_init(|| self.mesh.places_of(&self.edges().problems))
     }
 
     pub fn volume(&self) -> f64 {

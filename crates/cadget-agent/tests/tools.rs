@@ -31,6 +31,7 @@ fn every_tool_has_an_object_schema_and_description() {
         "import_mesh",
         "convert_body",
         "repair",
+        "separate",
         "import_stl",
         "get_scene",
         "measure",
@@ -476,4 +477,41 @@ fn a_full_disk_is_reported_by_export_and_save() {
     }
     assert!(call_tool(&mut s, "save", json!({"path": "/dev/full"})).is_err());
     assert!(s.is_dirty() && s.path.is_none());
+}
+
+#[test]
+fn an_stl_file_with_two_parts_is_separated_on_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let stl = dir.path().join("pair.stl");
+    let mut s = Session::default();
+    for x in [0.0, 10.0] {
+        let face = rectangle(&mut s, x)["created"][0].clone();
+        call(
+            &mut s,
+            "push_pull",
+            json!({ "face": face, "distance": 5.0 }),
+        );
+    }
+    call(&mut s, "export_stl", json!({ "path": stl }));
+
+    let mut s = Session::default();
+    let one = call(&mut s, "import_stl", json!({ "path": stl }));
+    assert_eq!(one["created"].as_array().unwrap().len(), 1, "as before");
+    call(&mut s, "undo", json!({}));
+    let r = call(
+        &mut s,
+        "import_stl",
+        json!({ "path": stl, "separate": true }),
+    );
+    let made = r["created"].as_array().unwrap().clone();
+    let scene = call(&mut s, "get_scene", json!({}));
+    assert_eq!(scene["groups"][0]["name"], "pair");
+    assert_eq!(scene["groups"][0]["id"], made[0]);
+    let bodies = scene["bodies"].as_array().unwrap();
+    assert_eq!(bodies.len(), 2);
+    for b in bodies {
+        assert_eq!(b["volume_mm3"], 500.0);
+        assert_eq!(b["manifold"], true);
+        assert!(made.contains(&b["id"]));
+    }
 }

@@ -138,6 +138,7 @@ pub fn import_command(r: impl Read + Seek, name: &str) -> Result<Command, IoErro
         triangles: m.triangles,
         keep_position: false,
         kind: ImportKind::Auto,
+        separate: false,
     }))
 }
 
@@ -260,6 +261,7 @@ mod tests {
             triangles: without_top,
             keep_position: true,
             kind: ImportKind::Auto,
+            separate: false,
         }))
         .unwrap();
         assert_eq!(

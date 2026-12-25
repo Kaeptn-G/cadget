@@ -211,6 +211,7 @@ mod tests {
             triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]],
             keep_position: false,
             kind: ImportKind::Auto,
+            separate: false,
         });
         (name.into(), Ok(command))
     }

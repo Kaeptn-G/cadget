@@ -1,17 +1,24 @@
-//! Commands that bring in, convert and repair meshes.
+//! Commands that bring in, convert, repair and take apart meshes.
 
-use super::groups::name_arg;
+use super::groups::{attach, bodies_or_groups, detach, name_arg};
 use super::{body_index, finite};
-use crate::command::{CommandError, ConvertBody, ImportKind, ImportMesh, Outcome, Repair};
+use crate::command::{
+    CommandError, ConvertBody, ImportKind, ImportMesh, Outcome, Repair, Separate,
+};
 use crate::edges::TriEdges;
-use crate::import::{MAX_HOLE_EDGES, TriMesh, snap};
+use crate::import::{TriMesh, snap};
 use crate::mesh::FaceMesh;
-use crate::scene::{Body, BodyKind, Scene};
+use crate::scene::{Body, BodyKind, EntityId, Group, Scene};
+use crate::shells::Parts;
 use glam::DVec3;
+use std::collections::HashMap;
 use std::sync::Arc;
 
+/// What separate fails with if every Body is one part.
+const NOT_SEVERAL: &str = "no Body here holds several closed parts (repair parts with holes first)";
+
 /// The welded, cleaned and oriented mesh, with its Edges.
-pub(super) fn cleaned(
+pub(crate) fn cleaned(
     vertices: &[[f64; 3]],
     triangles: &[[u32; 3]],
 ) -> Result<(TriMesh, TriEdges), CommandError> {
@@ -74,22 +81,17 @@ pub(super) fn import_mesh(scene: &mut Scene, c: &ImportMesh) -> Result<Outcome, 
             .iter_mut()
             .for_each(|v| *v = (*v - shift).map(snap));
     }
-    let kind = match c.kind {
-        ImportKind::Mesh => BodyKind::Mesh,
-        ImportKind::Editable => BodyKind::Editable,
-        ImportKind::Auto if mesh.is_closed_with(&edges) && mesh.looks_angular_with(&edges) => {
-            BodyKind::Editable
+    if c.separate {
+        let parts = mesh.clone().parts();
+        if parts.parts.len() > 1 {
+            let bodies = part_bodies(scene, &parts, &name, c.kind)?;
+            return Ok(Outcome {
+                created: add_parts(scene, bodies, name, None),
+                ..Default::default()
+            });
         }
-        ImportKind::Auto => BodyKind::Mesh,
-    };
-    let (kind, faces) = match body_mesh(scene, &mesh, kind) {
-        Ok(f) => (kind, f),
-        // Auto falls back to a Mesh Body if the Faces cannot be rebuilt.
-        Err(_) if c.kind == ImportKind::Auto => {
-            (BodyKind::Mesh, body_mesh(scene, &mesh, BodyKind::Mesh)?)
-        }
-        Err(e) => return Err(e),
-    };
+    }
+    let (kind, faces) = imported_faces(scene, &mesh, &edges, c.kind)?;
     let id = scene.alloc_id();
     scene.bodies.push(Body {
         id,
@@ -102,6 +104,149 @@ pub(super) fn import_mesh(scene: &mut Scene, c: &ImportMesh) -> Result<Outcome, 
         created: vec![id],
         ..Default::default()
     })
+}
+
+/// The Faces of a clean `mesh`, and which kind of Body they make.
+fn imported_faces(
+    scene: &mut Scene,
+    mesh: &TriMesh,
+    edges: &TriEdges,
+    kind: ImportKind,
+) -> Result<(BodyKind, FaceMesh), CommandError> {
+    let to = match kind {
+        ImportKind::Mesh => BodyKind::Mesh,
+        ImportKind::Editable => BodyKind::Editable,
+        ImportKind::Auto if mesh.is_closed_with(edges) && mesh.looks_angular_with(edges) => {
+            BodyKind::Editable
+        }
+        ImportKind::Auto => BodyKind::Mesh,
+    };
+    match body_mesh(scene, mesh, to) {
+        Ok(f) => Ok((to, f)),
+        // Auto falls back to a Mesh Body if the Faces cannot be rebuilt.
+        Err(_) if kind == ImportKind::Auto => {
+            Ok((BodyKind::Mesh, body_mesh(scene, mesh, BodyKind::Mesh)?))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// A Body for each of `parts`, called `name` with a number.
+fn part_bodies(
+    scene: &mut Scene,
+    parts: &Parts,
+    name: &str,
+    kind: ImportKind,
+) -> Result<Vec<Body>, CommandError> {
+    let mut out = Vec::with_capacity(parts.parts.len());
+    for (i, mesh) in parts.meshes().enumerate() {
+        let (kind, faces) = imported_faces(scene, &mesh, &mesh.edge_uses(), kind)?;
+        out.push(part_body(scene, name, i, kind, faces));
+    }
+    Ok(out)
+}
+
+fn part_body(scene: &mut Scene, name: &str, i: usize, kind: BodyKind, mesh: FaceMesh) -> Body {
+    Body {
+        id: scene.alloc_id(),
+        name: format!("{name} {}", i + 1),
+        kind,
+        mesh: Arc::new(mesh),
+        hidden: false,
+    }
+}
+
+/// Adds `bodies` in a new Group called `name`, in place of the Body `instead`
+/// if given. Returns the ids of the Group and the Bodies.
+fn add_parts(
+    scene: &mut Scene,
+    bodies: Vec<Body>,
+    name: String,
+    instead: Option<EntityId>,
+) -> Vec<EntityId> {
+    let id = scene.alloc_id();
+    let children: Vec<EntityId> = bodies.iter().map(|b| b.id).collect();
+    let old = instead.and_then(|x| scene.bodies.iter().position(|b| b.id == x));
+    let at = old.unwrap_or(scene.bodies.len());
+    let hidden = old.is_some_and(|i| scene.bodies.remove(i).hidden);
+    scene.bodies.splice(at..at, bodies);
+    let created = std::iter::once(id)
+        .chain(children.iter().copied())
+        .collect();
+    scene.groups.push(Group {
+        id,
+        name,
+        children,
+        hidden,
+    });
+    if let Some(x) = instead {
+        let parent = scene.parent(x);
+        attach(scene, id, parent, Some(x));
+        detach(scene, x);
+    }
+    created
+}
+
+pub(super) fn separate(scene: &mut Scene, c: &Separate) -> Result<Outcome, CommandError> {
+    bodies_or_groups(scene, &c.ids)?;
+    let mut outcome = Outcome::default();
+    for id in scene.bodies_in(&c.ids) {
+        let body = scene.bodies[body_index(scene, id)?].clone();
+        let whole = body.cached().report().is_manifold();
+        let mesh = TriMesh::from_faces(&body.mesh);
+        let bodies = if whole {
+            // Its vertices tell already which parts only touch.
+            let parts = mesh.parts();
+            if parts.parts.len() < 2 {
+                continue;
+            }
+            match body.kind {
+                BodyKind::Editable => face_parts(&body.mesh, &parts)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, m)| part_body(scene, &body.name, i, body.kind, m))
+                    .collect(),
+                BodyKind::Mesh => part_bodies(scene, &parts, &body.name, ImportKind::Auto)?,
+            }
+        } else {
+            let mut mesh = mesh.weld();
+            mesh.drop_bad_triangles();
+            if mesh.triangles.is_empty() {
+                continue;
+            }
+            mesh.orient();
+            let parts = mesh.parts();
+            if parts.parts.len() < 2 {
+                continue;
+            }
+            part_bodies(scene, &parts, &body.name, ImportKind::Auto)?
+        };
+        let created = add_parts(scene, bodies, body.name, Some(id));
+        outcome.created.extend(created);
+        outcome.removed.push(id);
+    }
+    if outcome.created.is_empty() {
+        return Err(CommandError::Invalid(NOT_SEVERAL.into()));
+    }
+    Ok(outcome)
+}
+
+/// The Faces of a Manifold Body for each of its `parts`, ids and all.
+fn face_parts(mesh: &FaceMesh, parts: &Parts) -> Vec<FaceMesh> {
+    let faces: Vec<EntityId> = mesh.triangles().iter().map(|t| t.face).collect();
+    let mut part_of: HashMap<EntityId, usize> = HashMap::new();
+    for (i, tris) in parts.parts.iter().enumerate() {
+        part_of.extend(tris.iter().map(|&t| (faces[t], i)));
+    }
+    let mut out = vec![FaceMesh::default(); parts.parts.len()];
+    for f in &mesh.faces {
+        out[part_of[&f.id]].faces.push(f.clone());
+    }
+    for m in &mut out {
+        m.vertices.clone_from(&mesh.vertices);
+        m.compact();
+    }
+    out
 }
 
 pub(super) fn convert_body(scene: &mut Scene, c: &ConvertBody) -> Result<Outcome, CommandError> {
@@ -119,14 +264,21 @@ pub(super) fn convert_body(scene: &mut Scene, c: &ConvertBody) -> Result<Outcome
 
 pub(super) fn repair(scene: &mut Scene, c: &Repair) -> Result<Outcome, CommandError> {
     let bi = body_index(scene, c.id)?;
-    let mut mesh = TriMesh::from_faces(&scene.bodies[bi].mesh).weld();
-    mesh.drop_bad_triangles();
-    if mesh.triangles.is_empty() {
-        return Err(CommandError::Invalid("nothing is left to repair".into()));
-    }
-    mesh.orient();
-    if mesh.fill_holes(MAX_HOLE_EDGES) > 0 {
-        mesh.orient();
+    let outcome = Outcome {
+        modified: vec![c.id],
+        ..Default::default()
+    };
+    let mut mesh = TriMesh::from_faces(&scene.bodies[bi].mesh);
+    if scene.bodies[bi].cached().report().is_manifold() {
+        // Nothing to mend, but it may be inside out.
+        if mesh.orient() == 0 {
+            return Ok(outcome);
+        }
+    } else {
+        mesh = mesh.repaired();
+        if mesh.triangles.is_empty() {
+            return Err(CommandError::Invalid("nothing is left to repair".into()));
+        }
     }
     let kind = scene.bodies[bi].kind;
     let (kind, faces) = match body_mesh(scene, &mesh, kind) {
@@ -136,8 +288,5 @@ pub(super) fn repair(scene: &mut Scene, c: &Repair) -> Result<Outcome, CommandEr
     let body = &mut scene.bodies[bi];
     body.mesh = Arc::new(faces);
     body.kind = kind;
-    Ok(Outcome {
-        modified: vec![c.id],
-        ..Default::default()
-    })
+    Ok(outcome)
 }
