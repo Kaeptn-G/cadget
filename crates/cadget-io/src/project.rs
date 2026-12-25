@@ -50,8 +50,11 @@ pub fn load_project(r: impl Read + Seek) -> Result<Scene, IoError> {
     Ok(scene)
 }
 
-fn zip_err(e: zip::result::ZipError) -> IoError {
-    IoError::Format(e.to_string())
+pub(crate) fn zip_err(e: zip::result::ZipError) -> IoError {
+    match e {
+        zip::result::ZipError::Io(e) => IoError::Io(e),
+        e => IoError::Format(e.to_string()),
+    }
 }
 
 fn json_err(e: serde_json::Error) -> IoError {
