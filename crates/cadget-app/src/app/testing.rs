@@ -12,6 +12,8 @@ pub(super) struct Harness {
     /// The commands sent to the window so far.
     pub sent: Vec<egui::ViewportCommand>,
     pub modifiers: Modifiers,
+    /// The texts on screen after the last frame, and where they are.
+    pub texts: Vec<(String, Rect)>,
     time: f64,
 }
 
@@ -29,6 +31,7 @@ impl Harness {
             frame: eframe::Frame::_new_kittest(),
             sent: Vec::new(),
             modifiers: Modifiers::NONE,
+            texts: Vec::new(),
             time: 0.0,
         };
         h.run(Vec::new()); // the first frame only lays things out
@@ -58,9 +61,55 @@ impl Harness {
             .clone()
             .run_ui(input, |ui| self.app.ui(ui, &mut self.frame));
         out.textures_delta.clear();
+        self.texts.clear();
+        for shape in &out.shapes {
+            collect_texts(&shape.shape, &mut self.texts);
+        }
         let window = out.viewport_output.remove(&egui::ViewportId::ROOT);
         self.sent
             .extend(window.map(|w| w.commands).unwrap_or_default());
+    }
+
+    /// Whether a text with `part` in it is on screen.
+    pub fn shows(&self, part: &str) -> bool {
+        self.texts.iter().any(|(t, _)| t.contains(part))
+    }
+
+    /// Moves the mouse to `pos` on screen and clicks.
+    pub fn click_at(&mut self, pos: Pos2) {
+        self.time += 1.0;
+        self.run(vec![egui::Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            self.run(vec![egui::Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: self.modifiers,
+            }]);
+        }
+        self.run(Vec::new());
+    }
+
+    /// Clicks the button that says `text`, the one drawn last.
+    pub fn press(&mut self, text: &str) {
+        let at = self.texts.iter().rfind(|(t, _)| t == text);
+        let at = at.unwrap_or_else(|| panic!("no '{text}' in {:?}", self.texts));
+        self.click_at(at.1.center());
+    }
+
+    /// Presses `key` as a keyboard does: with the text it types.
+    pub fn type_key(&mut self, key: Key, text: &str) {
+        for pressed in [true, false] {
+            let mut events = vec![egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat: false,
+                modifiers: self.modifiers,
+            }];
+            events.extend(pressed.then(|| egui::Event::Text(text.into())));
+            self.run(events);
+        }
     }
 
     /// Presses and releases `key`.
@@ -176,5 +225,18 @@ impl Harness {
         let plane = DrawPlane::new(DVec3::Z);
         let square = rectangle(DVec3::X * x, plane, 10.0, 10.0);
         self.app.session().doc.execute(&square).unwrap();
+    }
+}
+
+fn collect_texts(shape: &egui::Shape, texts: &mut Vec<(String, Rect)>) {
+    match shape {
+        egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect_texts(s, texts)),
+        egui::Shape::Text(t) => {
+            texts.push((
+                t.galley.text().into(),
+                t.galley.rect.translate(t.pos.to_vec2()),
+            ));
+        }
+        _ => {}
     }
 }

@@ -1,6 +1,7 @@
 //! What the tools do, without a window: a [`Cursor`] and clicks, keys or typed
 //! values go in; a preview, a [`Step`] for the app and what to tell the user
-//! come out. Nothing here changes the scene (ADR 0003).
+//! come out. Nothing here changes the scene (ADR 0003). Hints name the keys
+//! by their action, as in `[ · {scale} again]`; see `Hotkeys::fill`.
 
 use cadget_core::boolean::BooleanOp;
 use cadget_core::command::{
@@ -193,7 +194,7 @@ pub struct Tools {
     /// Direction locked by holding Shift.
     pub shift_lock: Option<DVec3>,
     pub boolean_op: BooleanOp,
-    /// Scale tool: scale one Face of a Body instead of whole things (S again toggles).
+    /// Scale tool: scale one Face of a Body instead of whole things (its key again toggles).
     pub scale_faces: bool,
     /// Move, Rotate and Scale: make a copy (toggled with Ctrl).
     pub copy: bool,
@@ -416,7 +417,7 @@ impl Tools {
                 Pending::Move {
                     base: underside(&at.scene, &at.selection)?,
                 },
-                "Move: move the mouse, or type a distance or x;y;z · click, M or Enter: done · arrows lock an axis · Ctrl toggles copy · Esc: stop",
+                "Move: move the mouse, or type a distance or x;y;z · click[, {!move}] or Enter: done · arrows lock an axis · Ctrl toggles copy · Esc: stop",
             ),
             ToolKind::Rotate => (
                 Pending::Rotate {
@@ -425,14 +426,14 @@ impl Tools {
                     reference: None,
                     held: true,
                 },
-                "Rotate: move the mouse around the middle, or type degrees · click, Q or Enter: done · arrows pick the axis · Ctrl toggles copy · Esc: stop",
+                "Rotate: move the mouse around the middle, or type degrees · click[, {!rotate}] or Enter: done · arrows pick the axis · Ctrl toggles copy · Esc: stop",
             ),
             ToolKind::Scale if !self.scale_faces => (
                 Pending::ScaleBy {
                     center: middle(&at.scene, &at.selection)?,
                     grip: None,
                 },
-                "Scale: move the mouse away from the middle or towards it, or type a factor, a size like 25mm, or x;y;z · click, S or Enter: done · arrows scale along one axis · Ctrl toggles copy · Esc: stop",
+                "Scale: move the mouse away from the middle or towards it, or type a factor, a size like 25mm, or x;y;z · click[, {!scale}] or Enter: done · arrows scale along one axis · Ctrl toggles copy · Esc: stop",
             ),
             ToolKind::PushPull => {
                 let face = held_face(at)?;
@@ -444,7 +445,7 @@ impl Tools {
                         normal: face_normal(&at.scene, face)?,
                         start: at.view.to_screen(anchor),
                     },
-                    "Push/Pull: move the mouse, or type a distance · click, P or Enter: done · Esc: stop",
+                    "Push/Pull: move the mouse, or type a distance · click[, {!push_pull}] or Enter: done · Esc: stop",
                 )
             }
             _ => return None,
@@ -507,7 +508,7 @@ impl Tools {
         self.targets = bodies;
         self.pending = Some(Pending::BooleanBase);
         format!(
-            "{}: click the base, {others} applied to it · B switches the operation · Esc: pick bodies one by one",
+            "{}: click the base, {others} applied to it[ · {{!boolean}} switches the operation] · Esc: pick bodies one by one",
             op_label(self.boolean_op)
         )
     }
@@ -515,7 +516,7 @@ impl Tools {
     /// How the tool works.
     fn hint(&self) -> String {
         match self.tool {
-            ToolKind::Select => "Select: click a body (Ctrl adds, Shift toggles), drag a window → or a crossing ←, Ctrl+A all".into(),
+            ToolKind::Select => "Select: click a body (Ctrl adds, Shift toggles), drag a window → or a crossing ←[, {select_all} all]".into(),
             ToolKind::Line => {
                 "Line: click the start point, then each next point · a closed loop becomes a face, a line across a face splits it".into()
             }
@@ -526,10 +527,10 @@ impl Tools {
                 "Circle: click the center on a face or the ground, then type the radius or click".into()
             }
             ToolKind::Sphere => {
-                "Sphere: click the center, then type the radius or click · G then drops it onto the ground".into()
+                "Sphere: click the center, then type the radius or click[ · {drop} then drops it onto the ground]".into()
             }
             ToolKind::Boolean => format!(
-                "Boolean ({}): click the target body, then the tool body · B again switches the operation",
+                "Boolean ({}): click the target body, then the tool body[ · {{boolean}} again switches the operation]",
                 op_label(self.boolean_op)
             ),
             ToolKind::PushPull => {
@@ -539,10 +540,10 @@ impl Tools {
                 "Move: click a point on a body or sketch face to pick it up · Ctrl toggles copy".into()
             }
             ToolKind::Scale if self.scale_faces => {
-                "Scale a face: click it, then move the mouse or type a factor or a size like 8mm · 0 makes a tip · S again: scale whole bodies".into()
+                "Scale a face: click it, then move the mouse or type a factor or a size like 8mm · 0 makes a tip[ · {scale} again: scale whole bodies]".into()
             }
             ToolKind::Scale => {
-                "Scale: click the point that stays in place, then the point to drag · arrows scale along one axis · Ctrl toggles copy · S again: scale one face".into()
+                "Scale: click the point that stays in place, then the point to drag · arrows scale along one axis · Ctrl toggles copy[ · {scale} again: scale one face]".into()
             }
             ToolKind::Rotate => {
                 "Rotate: click the center on a body or sketch face (arrows pick the axis, else the face's) · Ctrl toggles copy".into()
@@ -568,8 +569,8 @@ impl Tools {
 
     pub fn section_hint(&self) -> String {
         match self.section_mode {
-            SectionMode::Move => "Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Ctrl: tilt · X: off".into(),
-            SectionMode::Tilt => "Section: click and move the mouse to tilt the plane, or type degrees + Enter · arrows pick the axis · Ctrl: move · X: off".into(),
+            SectionMode::Move => "Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Ctrl: tilt[ · {section}: off]".into(),
+            SectionMode::Tilt => "Section: click and move the mouse to tilt the plane, or type degrees + Enter · arrows pick the axis · Ctrl: move[ · {section}: off]".into(),
             SectionMode::Pins => "Pins: click cut material to set a pin, click a pin to take it away · Cut makes the holes and the pins · Ctrl: move the plane".into(),
         }
     }
@@ -773,7 +774,7 @@ impl Tools {
         }
     }
 
-    /// Whether the tool takes a point next, such as the origin with `O`.
+    /// Whether the tool takes a point next, such as the origin.
     pub fn takes_point(&self) -> bool {
         match self.pending {
             None => matches!(
@@ -965,7 +966,7 @@ impl Tools {
                 };
                 self.pending = Some(Pending::Boolean { target });
                 return Step::Say(format!(
-                    "{}: now click the tool body (B switches the operation)",
+                    "{}: now click the tool body[ ({{!boolean}} switches the operation)]",
                     op_label(self.boolean_op)
                 ));
             }

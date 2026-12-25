@@ -153,7 +153,7 @@ impl CadgetApp {
         }
     }
 
-    /// Ctrl+E: warns first if a visible Body is not Manifold.
+    /// Export STL: warns first if a visible Body is not Manifold.
     pub(super) fn export_stl(&mut self) {
         let problems = cadget_io::export_problems(self.session().doc.scene());
         if problems.is_empty() {
@@ -194,7 +194,7 @@ impl CadgetApp {
         }
     }
 
-    /// Ctrl+I: asks for STL files to import as new Bodies.
+    /// Import STL: asks for STL files to import as new Bodies.
     pub(super) fn import_stl(&mut self) {
         if !self.still_importing() {
             self.ask_for_file(Purpose::Import);
