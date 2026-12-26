@@ -45,7 +45,7 @@
         -->
         <Property Id='APPLICATIONFOLDER' Secure='yes'/>
         <Property Id='INSTALLEDFOLDER' Secure='yes'>
-            <ComponentSearch Id='InstalledFolder' Guid='810D7724-03D9-5B4E-AEF3-CA1B2C1A4B59' Type='directory'/>
+            <ComponentSearch Id='InstalledFolder' Guid='810D7724-03D9-5B4E-AEF3-CA1B2C1A4B59' Type='file'/>
         </Property>
         <SetProperty Id='APPLICATIONFOLDER' Value='[INSTALLEDFOLDER]' After='AppSearch' Sequence='first'>INSTALLEDFOLDER AND NOT APPLICATIONFOLDER</SetProperty>
 
