@@ -38,6 +38,7 @@ use glam::DVec2;
 
 use crate::lang::{self, LanguageChoice, tr};
 use crate::outliner::{self, Outliner};
+use crate::templates::Shelf;
 use crate::theme::{self, ThemeChoice};
 use crate::tools::{
     Cursor, DrawPlane, Pending, SNAP_RADIUS, SectionMode, Step, ToolKind, Tools, View, next_op,
@@ -50,6 +51,7 @@ mod keys;
 mod paint;
 mod repair;
 mod section;
+mod templates;
 
 pub fn run(file: Option<PathBuf>, mcp: McpOptions) -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -144,8 +146,8 @@ fn preview_of(cmd: &Command, doc: &Document) -> PreviewCache {
     }
 }
 
-/// Executes `cmd` on `doc` as one undo step. A Body that push/pull or an
-/// import makes while the Group `open` is open goes into that Group, or the
+/// Executes `cmd` on `doc` as one undo step. A Body that push/pull, an
+/// import or a template makes while the Group `open` is open goes into that Group, or the
 /// Group an import made of several.
 pub(crate) fn execute_in(
     doc: &mut Document,
@@ -154,7 +156,11 @@ pub(crate) fn execute_in(
 ) -> Result<cadget_core::Outcome, cadget_core::CommandError> {
     doc.transaction(|d| {
         let out = d.execute(cmd)?;
-        if let (Some(g), Command::PushPull(_) | Command::ImportMesh(_)) = (open, cmd) {
+        if let (
+            Some(g),
+            Command::PushPull(_) | Command::ImportMesh(_) | Command::PlaceTemplate(_),
+        ) = (open, cmd)
+        {
             let scene = d.scene();
             let ids: Vec<EntityId> = (out.created.iter().copied())
                 .filter(|id| scene.body(*id).is_some() || scene.group(*id).is_some())
@@ -295,6 +301,10 @@ pub struct CadgetApp {
     /// The Group opened for editing: clicks select inside it. `None` is the top level.
     open_group: Option<EntityId>,
     outliner: Outliner,
+    /// The user's own templates.
+    shelf: Shelf,
+    /// The question about a template that is open.
+    template_question: Option<templates::Question>,
     /// Bodies that are not Manifold, shown in a dialog before an export goes ahead.
     export_warning: Option<Vec<cadget_io::ExportProblem>>,
     /// What waits for the answer whether to save the unsaved changes.
@@ -368,6 +378,11 @@ impl CadgetApp {
             copied: Vec::new(),
             open_group: None,
             outliner: Outliner::default(),
+            shelf: Shelf::new(match cfg!(test) {
+                true => None,
+                false => crate::config::template_folder(),
+            }),
+            template_question: None,
             export_warning: None,
             unsaved: None,
             quit: false,
@@ -503,6 +518,9 @@ impl CadgetApp {
     }
 
     fn set_tool(&mut self, tool: ToolKind) {
+        if tool == ToolKind::Templates {
+            self.shelf.refresh();
+        }
         self.status = self.tools.set_tool(tool);
         let cursor = self.cursor(self.viewport_rect, None);
         if let Some(hint) = self.tools.hold(&cursor) {
@@ -589,9 +607,13 @@ impl CadgetApp {
             Step::Say(text) => self.status = text,
             Step::Run(cmd) => {
                 let copies = cmd.transform().is_some_and(|t| t.copy);
-                if let Some(out) = self.execute(cmd)
-                    && copies
+                let placed = matches!(cmd, Command::PlaceTemplate(_));
+                if let Some(mut out) = self.execute(cmd)
+                    && (copies || placed)
                 {
+                    // What became Faces of a Body cannot be selected.
+                    let scene = self.session().doc.scene().clone();
+                    out.created.retain(|id| scene.contains(*id));
                     self.selection = out.created;
                 }
             }
@@ -1320,7 +1342,10 @@ impl eframe::App for CadgetApp {
         if self.unsaved.is_none() {
             if self.hotkeys_window.is_some() {
                 self.capture_key(ui.ctx());
-            } else if self.parts_question.is_none() && !ui.ctx().egui_wants_keyboard_input() {
+            } else if self.parts_question.is_none()
+                && self.template_question.is_none()
+                && !ui.ctx().egui_wants_keyboard_input()
+            {
                 self.handle_keys(ui.ctx());
             }
         }
@@ -1332,6 +1357,7 @@ impl eframe::App for CadgetApp {
         self.unsaved_ui(ui.ctx());
         self.licenses_ui(ui.ctx());
         self.hotkeys_ui(ui.ctx());
+        self.template_question_ui(ui.ctx());
     }
 }
 
@@ -1355,10 +1381,12 @@ mod tests {
             include_str!("app/paint.rs"),
             include_str!("app/repair.rs"),
             include_str!("app/section.rs"),
+            include_str!("app/templates.rs"),
             include_str!("dialog.rs"),
             include_str!("hotkeys.rs"),
             include_str!("import.rs"),
             include_str!("outliner.rs"),
+            include_str!("templates.rs"),
             include_str!("tools.rs"),
         ];
         let ctx = egui::Context::default();

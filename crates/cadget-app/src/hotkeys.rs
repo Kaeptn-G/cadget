@@ -87,6 +87,7 @@ actions! {
         Section "section", of(Icon::Section).name, [of(Icon::Section).key];
         SectionFlip "section_flip", "Section: show the other side", [];
         SectionCut "section_cut", "Section: cut", [];
+        Templates "templates", of(Icon::Templates).name, [of(Icon::Templates).key];
         Origin "origin", "Next point at the origin", ["O"];
     }
     View {
@@ -118,6 +119,8 @@ actions! {
         Group "group", "Group", ["Ctrl+G"];
         Ungroup "ungroup", "Ungroup", ["Ctrl+Shift+G"];
         Separate "separate", "Separate into parts", [];
+        SaveTemplate "save_template", "Save as template…", [];
+        TemplateFolder "template_folder", "Open the template folder", [];
         DeleteGuides "delete_guides", "Delete all guides", [];
         Hotkeys "hotkeys", "Hotkeys…", [];
     }

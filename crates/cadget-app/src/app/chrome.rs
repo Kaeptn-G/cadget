@@ -32,6 +32,7 @@ fn tool_of(icon: Icon) -> ToolKind {
         Icon::Tape => ToolKind::Tape,
         Icon::Boolean => ToolKind::Boolean,
         Icon::Section => ToolKind::Section,
+        Icon::Templates => ToolKind::Templates,
         _ => ToolKind::Select,
     }
 }
@@ -241,6 +242,8 @@ impl CadgetApp {
             if ui.button(format!("{}  Ctrl+V", tr!("Paste"))).clicked() {
                 self.paste();
             }
+            self.item(ui, Action::SaveTemplate);
+            self.item(ui, Action::TemplateFolder);
             ui.separator();
             self.item(ui, Action::Drop);
             self.item(ui, Action::LayFlat);
@@ -388,8 +391,17 @@ impl CadgetApp {
     }
 
     fn tools_card(&mut self, ctx: &egui::Context, c: &Colors) {
+        // In the middle, but beside the header where a narrow window has no room.
+        let card = |id| ctx.memory(|m| m.area_rect(Id::unique(id)));
+        let aside = match (card("cadget header"), card("cadget tools")) {
+            (Some(header), Some(tools)) => {
+                let left = ctx.content_rect().center().x - tools.width() / 2.0;
+                (header.right() + 8.0 - left).max(0.0)
+            }
+            _ => 0.0,
+        };
         let r = Area::new(Id::unique("cadget tools"))
-            .anchor(Align2::CENTER_TOP, vec2(0.0, INSET))
+            .anchor(Align2::CENTER_TOP, vec2(aside, INSET))
             .show(ctx, |ui| {
                 c.card().show(ui, |ui| {
                     ui.horizontal(|ui| {
@@ -435,6 +447,7 @@ impl CadgetApp {
             ToolKind::Boolean => self.boolean_card(ctx, c, below),
             ToolKind::Scale => self.scale_card(ctx, c, below),
             ToolKind::Section if self.tools.section.is_some() => self.section_card(ctx, c, below),
+            ToolKind::Templates => self.templates_card(ctx, c, below),
             _ => {}
         }
         self.unrepaired_card(ctx, c, below);

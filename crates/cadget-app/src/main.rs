@@ -19,6 +19,7 @@ mod import;
 mod input;
 mod lang;
 mod outliner;
+mod templates;
 mod theme;
 mod tools;
 #[cfg(target_os = "linux")]
@@ -40,6 +41,9 @@ const LICENSES: &str = include_str!("../assets/licenses.txt");
 
 fn main() -> std::process::ExitCode {
     console::attach_parent();
+    if let Some(folder) = config::template_folder() {
+        cadget_agent::set_template_folder(folder);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("mcp") => run_mcp(&args[1..]),
