@@ -35,6 +35,20 @@
         <Property Id='ARPHELPLINK' Value='https://github.com/Kaeptn-G/cadget'/>
         <SetProperty Id='ARPINSTALLLOCATION' Value='[APPLICATIONFOLDER]' After='CostFinalize'/>
 
+        <!--
+          An update goes where Cadget is. The folder of the last installation is
+          read into a property of its own, because a search overwrites its
+          property, and APPLICATIONFOLDER may come from the command line: the app
+          passes it. 'first' keeps the second pass, after the dialogs, from
+          undoing what the user picked there. Secure takes that choice along
+          when Windows asks for an administrator.
+        -->
+        <Property Id='APPLICATIONFOLDER' Secure='yes'/>
+        <Property Id='INSTALLEDFOLDER' Secure='yes'>
+            <RegistrySearch Id='InstalledFolder' Root='HKLM' Key='Software\Cadget' Name='InstallFolder' Type='raw' Win64='yes'/>
+        </Property>
+        <SetProperty Id='APPLICATIONFOLDER' Value='[INSTALLEDFOLDER]' After='AppSearch' Sequence='first'>INSTALLEDFOLDER AND NOT APPLICATIONFOLDER</SetProperty>
+
         <Directory Id='TARGETDIR' Name='SourceDir'>
             <Directory Id='ProgramMenuFolder'/>
             <Directory Id='ProgramFiles64Folder'>
@@ -47,6 +61,9 @@
                     </Component>
                     <Component Id='Libraries' Guid='*' Win64='yes'>
                         <File Id='LibrariesFile' Name='LICENSES-LIBRARIES.txt' Source='$(var.Here)..\assets\licenses.txt' KeyPath='yes'/>
+                    </Component>
+                    <Component Id='Folder' Guid='*' Win64='yes'>
+                        <RegistryValue Root='HKLM' Key='Software\Cadget' Name='InstallFolder' Type='string' Value='[APPLICATIONFOLDER]' KeyPath='yes'/>
                     </Component>
                     <Directory Id='Bin' Name='bin'>
                         <!-- So that agents and terminals find `cadget`. -->
@@ -73,6 +90,7 @@
             <ComponentRef Id='License'/>
             <ComponentRef Id='Notice'/>
             <ComponentRef Id='Libraries'/>
+            <ComponentRef Id='Folder'/>
             <ComponentRef Id='Path'/>
             <ComponentRef Id='Program'/>
         </Feature>
