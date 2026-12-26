@@ -3,16 +3,20 @@
 //! Each Command has a params struct whose doc comments and JSON schema are
 //! the single source for MCP tools, chat tools and script bindings.
 
+use std::sync::Arc;
+
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 
-use crate::scene::EntityId;
+use crate::outline::Outline;
+use crate::scene::{EntityId, Scene};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum Command {
     DrawRectangle(DrawRectangle),
     DrawCircle(DrawCircle),
+    DrawOutline(DrawOutline),
     DrawSphere(DrawSphere),
     DrawLine(DrawLine),
     PushPull(PushPull),
@@ -34,6 +38,7 @@ pub enum Command {
     ConvertBody(ConvertBody),
     Repair(Repair),
     Separate(Separate),
+    PlaceTemplate(PlaceTemplate),
 }
 
 /// Draw a rectangle on the plane through `corner` with the given `normal` (default up, +Z).
@@ -92,6 +97,25 @@ pub struct DrawCircle {
     /// Number of segments; default follows the chord tolerance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<u32>,
+}
+
+/// Draw one of the flat outlines that come with Cadget as templates: hexagon, slot, rounded
+/// rectangle, teardrop, keyhole or D shape. Like draw_circle, one inside a Body Face with the
+/// same normal is imprinted into it (push_pull it for a pocket or a peg), otherwise it becomes
+/// a loose Sketch Face. The sizes are exact: for a part that has to fit in, add about 0.3 mm.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DrawOutline {
+    /// The shape with its sizes in mm, such as {"shape": "hexagon", "across_flats": 10.3}.
+    pub outline: Outline,
+    /// Where its middle goes [x, y, z] in mm.
+    pub center: [f64; 3],
+    /// Plane normal [x, y, z]; default [0, 0, 1].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal: Option<[f64; 3]>,
+    /// Direction of the outline's x axis; its y axis is normal × x. Default as for
+    /// draw_rectangle, so on walls y points up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_axis: Option<[f64; 3]>,
 }
 
 /// Draw straight Edges through `points` (a polyline; repeat the first point to close it).
@@ -320,6 +344,33 @@ pub struct Separate {
     pub ids: Vec<EntityId>,
 }
 
+/// Put a template the user has saved into the scene (list_templates names them; for the
+/// outlines that come with Cadget use draw_outline). It keeps the size it was saved in. The
+/// middle of its underside goes to `point`, its bottom onto the plane with `normal`. Bodies and
+/// Groups stay on their own, also where they touch others; Sketch Faces inside a Body Face
+/// with the same normal are imprinted into it as by draw_circle. `created` lists Groups and
+/// Bodies first.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlaceTemplate {
+    /// Name of the template.
+    pub name: String,
+    /// Where the middle of its underside goes [x, y, z] in mm; default the origin.
+    #[serde(default)]
+    pub point: [f64; 3],
+    /// The direction that is up for the template; default [0, 0, 1]. Use a Face's normal to
+    /// put it on that Face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal: Option<[f64; 3]>,
+    /// Direction of the template's x axis; default as for draw_rectangle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_axis: Option<[f64; 3]>,
+    /// What is in it, as [`crate::template_of`] makes it. Whoever takes the Command puts it
+    /// in; agents only give the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub content: Option<Arc<Scene>>,
+}
+
 /// Delete a Body, Sketch Face, loose Edge, guide or Group (with everything inside it).
 /// A Group left empty is removed too.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -477,6 +528,7 @@ impl Command {
         vec![
             spec::<DrawRectangle>("draw_rectangle"),
             spec::<DrawCircle>("draw_circle"),
+            spec::<DrawOutline>("draw_outline"),
             spec::<DrawSphere>("draw_sphere"),
             spec::<DrawLine>("draw_line"),
             spec::<PushPull>("push_pull"),
@@ -498,6 +550,7 @@ impl Command {
             spec::<ConvertBody>("convert_body"),
             spec::<Repair>("repair"),
             spec::<Separate>("separate"),
+            spec::<PlaceTemplate>("place_template"),
         ]
     }
 
@@ -523,6 +576,7 @@ impl Command {
         match self {
             Command::DrawRectangle(_) => "draw_rectangle",
             Command::DrawCircle(_) => "draw_circle",
+            Command::DrawOutline(_) => "draw_outline",
             Command::DrawSphere(_) => "draw_sphere",
             Command::DrawLine(_) => "draw_line",
             Command::PushPull(_) => "push_pull",
@@ -544,6 +598,7 @@ impl Command {
             Command::ConvertBody(_) => "convert_body",
             Command::Repair(_) => "repair",
             Command::Separate(_) => "separate",
+            Command::PlaceTemplate(_) => "place_template",
         }
     }
 }
