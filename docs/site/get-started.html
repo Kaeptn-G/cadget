@@ -24,6 +24,22 @@ remove an installation from the terminal, delete the file <code>~/.cargo/bin/cad
 <pre><code>curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Kaeptn-G/cadget/releases/download/v0.1.5/cadget-app-installer.sh | sh</code></pre>
 <p class="note">* Nobody has tested Cadget on a Mac yet, so new versions are not built for it for now. If you try it, please <a href="https://github.com/Kaeptn-G/cadget/issues">tell us</a> how it goes.</p>
 
+<h2 id="updates">Updates</h2>
+<p>On the first start, Cadget asks whether it may look for new versions. If you say yes, it asks GitHub at most
+once a day. If you say no, it never goes online by itself. You can change this in the menu with
+<b>Help → Look for updates daily</b>, and look at any time with <b>Help → Check for updates…</b>. Cadget sends nothing
+about you or your models. As with every website, GitHub sees your internet address.</p>
+<ul>
+<li><b>Windows, with the installer:</b> Cadget downloads the new installer, checks that it arrived unchanged, closes and
+opens it. It replaces the Cadget you have, in the same folder.</li>
+<li><b>Ubuntu and Debian, with the package:</b> the same, but the package opens in your software center.</li>
+<li><b>Everything else:</b> Cadget tells you that there is a new version and shows its page. Install it as you did
+the first time.</li>
+</ul>
+<p>Before it closes, Cadget asks whether to save your changes.</p>
+<p class="note">Only once: if you chose a folder of your own on Windows for version 0.1.6 or older, choose it again when you
+install the next one. From then on the installer remembers it.</p>
+
 <h2 id="look">Look around</h2>
 <p>You need a mouse with a wheel that you can press.</p>
 <ul>

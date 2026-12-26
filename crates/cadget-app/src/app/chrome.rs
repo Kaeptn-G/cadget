@@ -319,6 +319,14 @@ impl CadgetApp {
                 }
             }
             ui.separator();
+            self.item(ui, Action::CheckUpdates);
+            let mut daily = self.updates.automatic();
+            let action = Action::LookForUpdates;
+            let label = self.hotkeys.label(action.title(), action);
+            if ui.checkbox(&mut daily, label).clicked() {
+                self.act(action, ui.ctx());
+            }
+            ui.separator();
             if ui.button(tr!("Licenses")).clicked() {
                 self.show_licenses = true;
             }

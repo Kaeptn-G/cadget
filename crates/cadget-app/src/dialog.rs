@@ -15,6 +15,8 @@ pub enum Next {
     Open(PathBuf),
     /// Close the window.
     Quit,
+    /// Open the installer of a new version, then close the window.
+    Install,
 }
 
 /// What the file is for.

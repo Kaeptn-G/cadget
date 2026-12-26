@@ -5,6 +5,14 @@
 ### New
 
 - **Cadget speaks German.** It follows the language of your system; View → Language picks another.
+- **Updates from within Cadget.** If you say yes on the first start, Cadget looks once a day for a new
+  version. Help → Check for updates… does it at any time. The installer for Windows and the packages for
+  Ubuntu and Debian are downloaded, checked and opened for you.
+
+### Better
+
+- **The installer for Windows remembers its folder.** An update goes where Cadget is. If you chose a folder
+  of your own for 0.1.6 or older, choose it once more this time.
 
 ### Fixed
 

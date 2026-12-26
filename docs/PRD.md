@@ -155,6 +155,22 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Command palette: `Ctrl+K` searches all commands, macros and scripts.
 - Z is up. A ground plane at z = 0 with grid.
 
+### Updates
+- On the first start Cadget asks whether it may look for new versions. Without a yes nothing goes
+  online; closing the question asks again on the next start. After a yes it looks at most once a day,
+  counted over restarts and all open windows (`updates.json` in the config directory). Help → Look for
+  updates daily changes the answer, Help → Check for updates… looks at any time. `cadget mcp` never looks.
+- It asks GitHub for the latest release and sends nothing about the user, the computer or the model.
+  Drafts, prereleases and versions that are not newer are passed over. Being offline is only told to
+  someone who asked.
+- What follows depends on how Cadget was installed: the MSI and the Debian package are downloaded,
+  checked and opened, after the question about unsaved changes, and then Cadget closes. For anything
+  else it only shows the page of the version.
+- A download counts only if its size and SHA-256 are those GitHub lists for it; it is checked again right
+  before it is opened. Otherwise it is deleted. This finds broken downloads, not a hijacked account.
+- An update replaces the installation where it is: the app passes its folder to the MSI, and the MSI
+  remembers the folder in the registry (`HKLM\Software\Cadget`, `InstallFolder`).
+
 ### AI agent integration
 - Every model change is a serializable **Command** with a name, parameters and JSON schema,
   dispatched through one **Command Bus**. UI, undo, scripts, MCP and chat all use it.
@@ -307,6 +323,12 @@ of CPU (it took about 100 ms for 82k triangles before); a warm pick under 0.1 ms
 3 ms. Import 0.55 s (was 5.8 s), then once: edge analysis 0.12 s, render geometry 0.02 s
 (24 MB on the GPU instead of 157 MB), BVH 0.15 s on the first pick. A committed Move 0.08 s
 plus 0.02 s render geometry and the BVH again on the next pick.
+
+Updates: `cadget-app/src/updates.rs` asks, downloads and checks, with the network and the system behind
+a trait so that tests need neither; `src/app/updates.rs` shows it. HTTPS comes from `ureq` and `rustls`, the
+certificates from the system. Known limits: the installers are not signed; versions up to 0.1.6 have
+not stored their folder, so whoever installs the next version by hand has to pick a folder of their own
+again; other open Cadget windows are not closed.
 
 Hotkeys: one table (`cadget-app/src/hotkeys.rs`) lists every action with its id, name, group and
 default keys; `CadgetApp::act` (`src/app/keys.rs`) says what each does, for its key and its menu
