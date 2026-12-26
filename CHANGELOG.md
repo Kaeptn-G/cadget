@@ -10,6 +10,9 @@
 - **Updates from within Cadget.** If you say yes on the first start, Cadget looks once a day for a new
   version. Help → Check for updates… does it at any time. The installer for Windows and the packages for
   Ubuntu and Debian are downloaded, checked and opened for you.
+- **Templates.** The new tool `E` brings outlines for nuts, slots, cases, keyholes, motor shafts and holes
+  without supports. Click the middle on a face, type the size, then push or pull. Edit → Save as template…
+  keeps what is selected for all your projects. AI agents can use both.
 
 ### Better
 

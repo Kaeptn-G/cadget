@@ -25,7 +25,6 @@
   "Opening the installer…": "Das Installationsprogramm wird geöffnet…",
   "Later": "Später",
   "Hide": "Ausblenden",
-  "Cancel": "Abbrechen",
   "Close": "Schließen",
 
   "Cadget could not look for a new version: {error}": "Cadget konnte nicht nach einer neuen Version suchen: {error}",
