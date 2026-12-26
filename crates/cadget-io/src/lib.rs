@@ -8,9 +8,11 @@ use cadget_core::{Command, DVec3, Scene};
 
 mod file;
 mod project;
+mod templates;
 mod threemf;
 pub use file::write_file;
 pub use project::{FORMAT_VERSION, load_project, save_project};
+pub use templates::{TemplateFile, TemplateFolder};
 pub use threemf::{Written, write_3mf};
 
 #[derive(Debug, thiserror::Error)]
