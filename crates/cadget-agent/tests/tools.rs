@@ -14,6 +14,7 @@ fn every_tool_has_an_object_schema_and_description() {
         "draw_rectangle",
         "draw_circle",
         "draw_sphere",
+        "thread",
         "draw_line",
         "push_pull",
         "boolean",

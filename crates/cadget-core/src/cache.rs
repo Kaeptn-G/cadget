@@ -126,6 +126,10 @@ impl Body {
 }
 
 impl Cached<'_> {
+    pub(crate) fn vertices(&self) -> &[DVec3] {
+        &self.mesh.vertices
+    }
+
     /// Every Face's triangles, Face by Face.
     pub fn triangles(&self) -> &[Triangle] {
         self.d.triangles.get_or_init(|| self.mesh.triangles())

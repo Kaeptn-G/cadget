@@ -14,6 +14,7 @@ pub enum Command {
     DrawRectangle(DrawRectangle),
     DrawCircle(DrawCircle),
     DrawSphere(DrawSphere),
+    Thread(Thread),
     DrawLine(DrawLine),
     PushPull(PushPull),
     Boolean(Boolean),
@@ -74,6 +75,40 @@ pub struct DrawSphere {
     /// Segments around the equator, 4 to 512; default follows the chord tolerance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<u32>,
+}
+
+/// Make a screw thread: a threaded rod as a new Editable Body, or with `hole_in` a threaded
+/// hole in that Body. It is right-handed with the ISO metric profile (60°) and starts at
+/// `center`, the middle of the rod or hole on a Face or the ground. A rod is exactly `diameter`
+/// wide; a hole is wider by `clearance`, so that a printed rod and also a bought screw of the
+/// same size turn in it. The thread rises from nothing over half a turn at each closed end, and
+/// a hole has a small countersink where it starts. For a hole through the Body make `length` at
+/// least as long as the Body is thick there: the thread is then open at both ends. Rods stay
+/// separate Bodies; join one to a head with boolean (union). Below M6 a heat-set insert usually
+/// holds better than a printed thread.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Thread {
+    /// Middle of the thread where it starts [x, y, z] in mm.
+    pub center: [f64; 3],
+    /// Outer diameter of the screw in mm: 10 for M10.
+    pub diameter: f64,
+    /// Pitch in mm, how far one turn goes, at most 0.46 of the diameter; default the coarse
+    /// pitch of the metric thread, which M3, M4, M5, M6, M8, M10, M12, M14, M16, M18 and M20
+    /// have. Give it for every other diameter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<f64>,
+    /// Length of the rod along the normal (negative: against it), or depth of the hole against
+    /// the normal, into the Body (the sign does not matter); at least two pitches.
+    pub length: f64,
+    /// Normal of the Face it starts on, pointing out of the Body; default [0, 0, 1].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal: Option<[f64; 3]>,
+    /// Id of the Body to cut a threaded hole into; omit for a rod.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hole_in: Option<EntityId>,
+    /// How much wider in diameter the hole is than the screw, in mm; default 0.3. Rods ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<f64>,
 }
 
 /// Draw a circle (as a polygon within the 0.01 mm chord tolerance) on the plane through
@@ -478,6 +513,7 @@ impl Command {
             spec::<DrawRectangle>("draw_rectangle"),
             spec::<DrawCircle>("draw_circle"),
             spec::<DrawSphere>("draw_sphere"),
+            spec::<Thread>("thread"),
             spec::<DrawLine>("draw_line"),
             spec::<PushPull>("push_pull"),
             spec::<Boolean>("boolean"),
@@ -524,6 +560,7 @@ impl Command {
             Command::DrawRectangle(_) => "draw_rectangle",
             Command::DrawCircle(_) => "draw_circle",
             Command::DrawSphere(_) => "draw_sphere",
+            Command::Thread(_) => "thread",
             Command::DrawLine(_) => "draw_line",
             Command::PushPull(_) => "push_pull",
             Command::Boolean(_) => "boolean",
