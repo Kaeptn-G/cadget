@@ -37,6 +37,7 @@ impl CadgetApp {
     fn start_new(&mut self) {
         *self.session() = Session::default();
         self.tools = Tools::default();
+        self.tools.thread = self.settings.thread;
         // Ids and revisions mean something else now.
         self.preview_cache = None;
         self.cut_material = None;
@@ -585,6 +586,7 @@ mod tests {
         h.app.set_tool(ToolKind::Boolean);
         h.app.start_section();
         assert!(h.app.tools.section.is_some());
+        h.app.settings.thread.diameter = 8.0;
         let shared = h.app.session.clone();
 
         new(&mut h);
@@ -596,6 +598,7 @@ mod tests {
         assert!(h.app.open_group.is_none() && h.app.export_warning.is_none());
         assert!(h.app.tools.section.is_none() && h.app.tools.pending.is_none());
         assert_eq!(h.app.tools.tool, Tools::default().tool);
+        assert_eq!(h.app.tools.thread.diameter, 8.0);
         assert_eq!(h.app.status, "new project");
         assert!(h.shows("untitled"));
         assert!(

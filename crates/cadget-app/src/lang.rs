@@ -117,6 +117,7 @@ const GERMAN: &[(&str, &str)] = &[
     ("recent.json", include_str!("lang/de/recent.json")),
     ("updates.json", include_str!("lang/de/updates.json")),
     ("templates.json", include_str!("lang/de/templates.json")),
+    ("thread.json", include_str!("lang/de/thread.json")),
 ];
 
 static TO_GERMAN: LazyLock<HashMap<String, String>> = LazyLock::new(|| {

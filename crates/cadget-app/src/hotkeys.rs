@@ -84,6 +84,7 @@ actions! {
         Rectangle "rectangle", of(Icon::Rectangle).name, [of(Icon::Rectangle).key];
         Circle "circle", of(Icon::Circle).name, [of(Icon::Circle).key];
         Sphere "sphere", of(Icon::Sphere).name, [of(Icon::Sphere).key];
+        Thread "thread", of(Icon::Thread).name, [of(Icon::Thread).key];
         PushPull "push_pull", of(Icon::PushPull).name, [of(Icon::PushPull).key];
         Move "move", of(Icon::Move).name, [of(Icon::Move).key];
         Rotate "rotate", of(Icon::Rotate).name, [of(Icon::Rotate).key];

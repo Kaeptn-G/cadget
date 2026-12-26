@@ -4,6 +4,7 @@
   "Rectangle": "Two corners, or a typed width and depth.",
   "Circle": "A center and a radius, on the ground or on any face.",
   "Sphere": "A ball from its center and radius.",
+  "Thread": "A screw thread: a rod, or a hole in a body. M3 to M20 or any size.",
   "Push/Pull": "Pull a face out into a solid, or push it in for a hole.",
   "Move": "Pick up a point and put it down on another. Ctrl makes a copy.",
   "Rotate": "Turn about a point, by eye or by typed degrees.",

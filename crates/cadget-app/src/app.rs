@@ -17,6 +17,7 @@ use cadget_core::command::ConvertBody;
 use cadget_core::command::{
     Cut, Delete, MakeGroup, Pins, PlaceOnPlane, Rename, SetGroup, SetVisible, Ungroup,
 };
+use cadget_core::document::preview_thread;
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{
     Axis, Inference, InferenceKind, Query, hovered_circle_centers, infer,
@@ -53,6 +54,7 @@ mod paint;
 mod repair;
 mod section;
 mod templates;
+mod thread;
 mod updates;
 
 pub fn run(file: Option<PathBuf>, mcp: McpOptions) -> eframe::Result {
@@ -131,6 +133,14 @@ fn preview_of(cmd: &Command, doc: &Document) -> PreviewCache {
         _ => (Some(cmd.clone()), None),
     };
     let scene = match run {
+        // A plain cylinder until the length is set: a thread has thousands of Faces.
+        Some(Command::Thread(t)) => {
+            let mut scene = current.clone();
+            match preview_thread(&mut scene, &t) {
+                Ok(_) => scene,
+                Err(_) => current.clone(),
+            }
+        }
         Some(c) => {
             let mut tmp = Document::from_scene(current.clone());
             match tmp.execute(&c) {
@@ -148,8 +158,8 @@ fn preview_of(cmd: &Command, doc: &Document) -> PreviewCache {
     }
 }
 
-/// Executes `cmd` on `doc` as one undo step. A Body that push/pull, an
-/// import or a template makes while the Group `open` is open goes into that Group, or the
+/// Executes `cmd` on `doc` as one undo step. A Body that push/pull, a thread, an import or a
+/// template makes while the Group `open` is open goes into that Group, or the
 /// Group an import made of several.
 pub(crate) fn execute_in(
     doc: &mut Document,
@@ -160,7 +170,10 @@ pub(crate) fn execute_in(
         let out = d.execute(cmd)?;
         if let (
             Some(g),
-            Command::PushPull(_) | Command::ImportMesh(_) | Command::PlaceTemplate(_),
+            Command::PushPull(_)
+            | Command::Thread(_)
+            | Command::ImportMesh(_)
+            | Command::PlaceTemplate(_),
         ) = (open, cmd)
         {
             let scene = d.scene();
@@ -407,6 +420,7 @@ impl CadgetApp {
             viewport,
             viewport_rect: Rect::NOTHING,
         };
+        app.tools.thread = app.settings.thread;
         let theme = crate::devshot::theme_override().unwrap_or(app.settings.theme);
         theme::install(&cc.egui_ctx, theme);
         if let Some(path) = file {
@@ -1402,6 +1416,7 @@ mod tests {
             include_str!("app/paint.rs"),
             include_str!("app/repair.rs"),
             include_str!("app/section.rs"),
+            include_str!("app/thread.rs"),
             include_str!("app/updates.rs"),
             include_str!("app/templates.rs"),
             include_str!("dialog.rs"),

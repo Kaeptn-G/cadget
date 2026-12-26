@@ -25,6 +25,7 @@ mod shells;
 pub mod sight;
 pub mod sketch;
 mod taper;
+pub mod thread;
 pub mod tolerance;
 pub mod triangulate;
 mod validate;

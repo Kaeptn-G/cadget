@@ -636,3 +636,84 @@ fn a_held_move_on_a_locked_axis_goes_to_a_snapped_point() {
     assert_eq!(h.bounds(id)[0], [50.0, 0.0, 0.0]);
     assert_eq!(h.bounds(post)[0][0], 60.0);
 }
+
+#[test]
+fn a_threaded_rod_by_typed_length_and_by_mouse() {
+    let mut h = Harness::new();
+    h.key(Key::H);
+    h.run(Vec::new());
+    assert!(h.shows("Pitch") && !h.shows("Clearance") && !h.shows("heat-set"));
+    h.click(DVec3::ZERO);
+    h.point(v(0.0, 0.0, 12.0));
+    // While it is dragged a plain cylinder stands for it.
+    let shown = |h: &Harness| h.app.preview_cache.as_ref().unwrap().scene.clone();
+    assert!(shown(&h).bodies[0].mesh.faces.len() < 100);
+    h.enter("20");
+    let scene = h.scene();
+    assert_eq!(scene.bodies[0].name, "Thread M10x1.5");
+    assert!(scene.bodies[0].mesh.faces.len() > 1000);
+    assert_eq!(h.bounds(scene.bodies[0].id)[1][2], 20.0);
+    assert_eq!(undo_steps(&h), 1);
+
+    // By mouse; the key of the tool takes the length, too.
+    h.click(v(40.0, 0.0, 0.0));
+    h.point(v(40.0, 0.0, 15.0));
+    h.key(Key::H);
+    assert_eq!(h.scene().bodies.len(), 2);
+    // Too short: nothing is made, and it says why.
+    h.click(v(-40.0, 0.0, 0.0));
+    h.enter("1");
+    assert!(h.app.status.contains("at least 3.00 mm"));
+    assert_eq!(undo_steps(&h), 2);
+}
+
+#[test]
+fn a_threaded_hole_cuts_the_clicked_body_in_one_step() {
+    let (mut h, id) = with_box(ToolKind::Thread);
+    let faces = h.scene().bodies[0].mesh.faces.len();
+    let steps = undo_steps(&h);
+    h.ctrl_tap();
+    assert!(h.app.tools.thread_hole && h.shows("Clearance"));
+    h.click(v(60.0, 0.0, 0.0));
+    assert!(h.app.status.contains("click one") && h.app.tools.pending.is_none());
+    h.click(v(14.0, 8.0, 10.0));
+    h.point(v(14.0, 8.0, 7.0));
+    assert!(matches!(&h.app.tools.preview, Some(Command::Thread(t)) if t.length > 0.0));
+    h.enter("10");
+    let scene = h.scene();
+    assert_eq!((scene.bodies.len(), undo_steps(&h)), (1, steps + 1));
+    let body = scene.body(id).unwrap();
+    assert!(body.mesh.faces.len() > faces + 100 && body.cached().report().is_manifold());
+    // The button switches as well, also while the length is open.
+    h.click(v(60.0, 0.0, 0.0));
+    h.run(Vec::new());
+    h.press("Rod");
+    assert!(!h.app.tools.thread_hole);
+    h.click(v(60.0, 0.0, 0.0));
+    h.press("Hole");
+    assert!(h.app.status.contains("Esc"));
+    h.ctrl_tap();
+    h.enter("12");
+    assert_eq!(h.scene().bodies.len(), 2);
+}
+
+#[test]
+fn the_thread_card_offers_sizes_and_warns_of_small_ones() {
+    let mut h = Harness::new();
+    h.key(Key::H);
+    h.run(Vec::new());
+    h.press("M10");
+    assert!(h.shows("M8 × 1 fine") && h.shows("M12"));
+    h.press("M5");
+    h.run(Vec::new());
+    assert_eq!(
+        (h.app.tools.thread.diameter, h.app.tools.thread.pitch),
+        (5.0, 0.8)
+    );
+    assert_eq!(h.app.settings.thread, h.app.tools.thread);
+    assert!(h.shows("heat-set insert"));
+    h.app.tools.thread.diameter = 50.0;
+    h.run(Vec::new());
+    h.run(Vec::new());
+    assert!(h.shows("Own size") && !h.shows("heat-set"));
+}

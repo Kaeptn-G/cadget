@@ -8,9 +8,11 @@ mod import;
 mod place;
 mod solid;
 mod template;
+mod thread;
 mod transform;
 
 pub use template::template_of;
+pub use thread::preview as preview_thread;
 pub use transform::Transform;
 
 use glam::DVec3;
@@ -27,6 +29,7 @@ use import::{convert_body, import_mesh, repair, separate};
 use place::place_on_plane;
 use solid::{boolean, delete, push_pull, scale_face};
 use template::place_template;
+use thread::thread;
 use transform::{move_entities, rotate_entities, scale_entities};
 
 /// A scene state and its revision.
@@ -183,6 +186,7 @@ fn apply_command(scene: &mut Scene, cmd: &Command) -> Result<Outcome, CommandErr
         Command::DrawCircle(c) => draw_circle(scene, c),
         Command::DrawOutline(c) => draw_outline(scene, c),
         Command::DrawSphere(c) => draw_sphere(scene, c),
+        Command::Thread(c) => thread(scene, c),
         Command::DrawLine(c) => draw_line(scene, c),
         Command::PushPull(c) => push_pull(scene, c),
         Command::Boolean(c) => boolean(scene, c),

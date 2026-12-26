@@ -13,6 +13,8 @@
 - **Templates.** The new tool `E` brings outlines for nuts, slots, cases, keyholes, motor shafts and holes
   without supports. Click the middle on a face, type the size, then push or pull. Edit → Save as template…
   keeps what is selected for all your projects. AI agents can use both.
+- **Screw threads.** The new tool Thread (`H`) makes threaded rods and threaded holes, M3 to M20 or any size
+  you like. Holes get a little room, so that a printed or a bought screw turns in them. AI agents can use it.
 
 ### Better
 

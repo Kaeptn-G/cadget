@@ -11,7 +11,7 @@
 <tr><th><kbd>→</kbd> <kbd>←</kbd> <kbd>↑</kbd></th><td>Lock the red, green or blue axis. The same key again unlocks it.</td></tr>
 <tr><th><kbd>Shift</kbd> held</th><td>Stay on the line the cursor has just snapped to.</td></tr>
 <tr><th><kbd>O</kbd></th><td>Use the origin as the next point.</td></tr>
-<tr><th><kbd>Ctrl</kbd> tapped</th><td>Move, Rotate and Scale: make a copy. Tape measure: only measure. Section: tilt the plane. Drop and Lay flat: use the other side.</td></tr>
+<tr><th><kbd>Ctrl</kbd> tapped</th><td>Move, Rotate and Scale: make a copy. Thread: switch between rod and hole. Tape measure: only measure. Section: tilt the plane. Drop and Lay flat: use the other side.</td></tr>
 <tr><th><kbd>S</kbd> again</th><td>Scale, with nothing selected: switch between whole bodies and one face. Make the top of a
 cylinder smaller for a cone, or the floor of a round pocket for a countersink; <b>0</b> makes a tip.</td></tr>
 <tr><th><kbd>B</kbd> again</th><td>Boolean: go on from union to subtract to intersect.</td></tr>
@@ -44,6 +44,22 @@ button in the corner of a template renames or deletes it.</p>
 <p>Each of your templates is a <code>.cadget</code> file in the folder <code>templates</code>, in
 <code>~/.config/cadget</code> on Linux and <code>%APPDATA%\cadget</code> on Windows. <b>Edit → Open the
 template folder</b> shows it. To share a template, copy its file.</p>
+
+<h2 id="thread">Screw threads</h2>
+<p>Press <kbd>H</kbd>, choose the size in the card, then click the middle on a face or on the ground and type the
+length. <b>Rod</b> makes a threaded rod, <b>Hole</b> cuts a threaded hole into the body you click.</p>
+<table>
+<tr><th>Size</th><td>The list has the metric threads from M3 to M20. “Fine” ones have flatter turns that lie closer together; for printing, the
+normal ones are easier. For a lid or a cap, set your own diameter <b>Ø</b> and <b>Pitch</b>: how far one turn goes.</td></tr>
+<tr><th>Clearance</th><td>How much wider the hole is than the screw, in diameter. The rod always keeps its exact size. Start with
+0.3 mm; if the screw sticks, take a little more. A bought screw fits the hole too.</td></tr>
+<tr><th>Depth of a hole</th><td>As deep as the body is thick, or deeper, and it goes right through. In a hole with a floor, plan
+about one turn more than the screw needs.</td></tr>
+<tr><th>Bolts and nuts</th><td>For a bolt, draw the head with the <a href="#templates">Hexagon</a> template, pull it up, put the rod on it and join the two with Boolean. For a
+nut, pull a Hexagon up and cut a hole into it.</td></tr>
+<tr><th>Small sizes</th><td>Below M6 a printed thread hardly holds. A heat-set insert, a small metal nut that you melt into the plastic, usually
+holds better.</td></tr>
+</table>
 
 <h2 id="view">View</h2>
 <table>

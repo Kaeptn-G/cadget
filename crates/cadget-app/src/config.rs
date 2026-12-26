@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use cadget_core::pins::PinSize;
+use cadget_core::thread::ThreadSize;
 
 use crate::dialog::ExportFormat;
 use crate::lang::LanguageChoice;
@@ -82,6 +83,8 @@ pub struct Settings {
     pub language: LanguageChoice,
     /// Sizes of the pins set when cutting.
     pub pins: PinSize,
+    /// Size of the last thread.
+    pub thread: ThreadSize,
     /// The format of the last export.
     pub export_format: ExportFormat,
 }
@@ -93,6 +96,7 @@ impl Default for Settings {
             theme: ThemeChoice::System,
             language: LanguageChoice::System,
             pins: PinSize::default(),
+            thread: ThreadSize::default(),
             export_format: ExportFormat::default(),
         }
     }
@@ -123,6 +127,18 @@ impl Settings {
                     Err(_) => d.pins,
                 }
             },
+            thread: {
+                let get = |key: &str, default| v["thread"][key].as_f64().unwrap_or(default);
+                let thread = ThreadSize {
+                    diameter: get("diameter", d.thread.diameter),
+                    pitch: get("pitch", d.thread.pitch),
+                    clearance: get("clearance", d.thread.clearance),
+                };
+                match thread.check() {
+                    Ok(()) => thread,
+                    Err(_) => d.thread,
+                }
+            },
             export_format: v["export_format"]
                 .as_str()
                 .and_then(ExportFormat::parse)
@@ -141,6 +157,10 @@ impl Settings {
 
     /// Writes the settings, keeping keys this version does not know.
     pub fn save(&self) -> std::io::Result<()> {
+        // Tests must not change the settings of whoever runs them.
+        if cfg!(test) {
+            return Ok(());
+        }
         let dir = config_dir().ok_or_else(|| std::io::Error::other("no config directory"))?;
         std::fs::create_dir_all(&dir)?;
         let path = dir.join("settings.json");
@@ -156,6 +176,11 @@ impl Settings {
             "diameter": self.pins.diameter,
             "depth": self.pins.depth,
             "clearance": self.pins.clearance,
+        });
+        v["thread"] = serde_json::json!({
+            "diameter": self.thread.diameter,
+            "pitch": self.thread.pitch,
+            "clearance": self.thread.clearance,
         });
         v["export_format"] = self.export_format.extension().into();
         std::fs::write(path, serde_json::to_string_pretty(&v)? + "\n")
@@ -185,6 +210,11 @@ mod tests {
         assert_eq!((pins.diameter, pins.depth), (3.0, 8.0));
         let bad = Settings::from_json(&serde_json::json!({ "pins": { "diameter": -3 } }));
         assert_eq!(bad.pins, PinSize::default());
+        let thread = |v| Settings::from_json(&serde_json::json!({ "thread": v })).thread;
+        let m8 = thread(serde_json::json!({ "diameter": 8, "pitch": 1.25, "clearance": 0.4 }));
+        assert_eq!((m8.diameter, m8.pitch, m8.clearance), (8.0, 1.25, 0.4));
+        let steep = thread(serde_json::json!({ "pitch": 9 }));
+        assert_eq!(steep, ThreadSize::default());
         let format =
             |v| Settings::from_json(&serde_json::json!({ "export_format": v })).export_format;
         assert_eq!(format("stl"), ExportFormat::Stl);

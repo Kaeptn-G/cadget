@@ -59,6 +59,15 @@ _Avoid_: Split (a Line splits a Face), Cut (which divides along a plane), explod
 A loose dowel that joins the two parts of a Cut; a Body of its own that fits a hole in each part.
 _Avoid_: Peg, connector, dowel
 
+**Thread**:
+The helical ridge of a screw, right-handed: outside on a rod, which is a Body of its own, or inside a hole of a Body.
+In the code the word also stands for threads of the operating system; there it is `std::thread` or "another thread", while the screw kind is in `thread.rs`.
+_Avoid_: Screw (which also has a head), helix, tap
+
+**Clearance**:
+How much wider in diameter a hole is than the Thread or Pin that goes into it.
+_Avoid_: Tolerance (which is about precision), gap, play
+
 **Manifold**:
 The property of a Body being watertight and printable: every Edge borders exactly two Faces and the surface encloses a volume.
 _Avoid_: Watertight, solid (as adjective)
