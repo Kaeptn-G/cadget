@@ -116,7 +116,7 @@ claude mcp add cadget -- "$PWD/target/release/cadget" mcp --file "$PWD/part.cadg
 
 Tools: one per command (`draw_rectangle`, `draw_circle`, `push_pull`, `boolean`, `delete`)
 generated from the command schemas, plus `get_scene`, `run_commands` (one undo step; `"$N"` refers to ids created by
-command N), `render_view` (PNG), `undo`, `redo`, `save`, `export_stl`, `export_3mf`.
+command N), `render_view` (PNG), `undo`, `redo`, `save`, `export_stl`, `export_3mf`, `list_templates`.
 
 ## Licenses of the libraries
 

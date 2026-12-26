@@ -19,6 +19,32 @@ cylinder smaller for a cone, or the floor of a round pocket for a countersink; <
 <tr><th><kbd>Esc</kbd></th><td>Stop, then clear the selection, then go back to Select.</td></tr>
 </table>
 
+<h2 id="templates">Templates</h2>
+<p>Press <kbd>E</kbd> and click a template in the card. Those at the top come with Cadget. Click where the
+middle goes, on a face or on the ground, then type the size and press <kbd>Enter</kbd>, or pull it with the
+mouse and click. Drawn on a body, the shape is a face of it: push it in for a pocket or pull it out.</p>
+<table>
+<tr><th>Hexagon</th><td>For nuts and screw heads. Type the width across flats: 10 for an M6 nut.</td></tr>
+<tr><th>Slot</th><td>For screws you can shift. Type width and length, from end to end: <b>4.5;15</b>.</td></tr>
+<tr><th>Rounded rectangle</th><td>For cases and lids. Type width, length and the radius of the corners: <b>40;30;3</b>.</td></tr>
+<tr><th>Teardrop</th><td>For holes through walls that print without supports. Type the diameter. The tip has to
+point up; if you type the size without moving the mouse, it does.</td></tr>
+<tr><th>Keyhole</th><td>Hangs a part on a screw. Type the hole for the head, the slot for the shaft and how far
+the screw slides: <b>9;4.5;10</b>.</td></tr>
+<tr><th>D shape</th><td>For motor shafts and knobs. Type the diameter and the size from the flat side to the
+round one: <b>5;4.5</b>.</td></tr>
+</table>
+<p>The sizes are exactly what you type. A printed pocket needs a little more room than the part that goes
+in: about 10.3 instead of 10 for that M6 nut.</p>
+<p>Your own templates are below. Select a body, a group or a drawing, choose <b>Edit → Save as template…</b>
+and give it a name. It is then there in all your projects, in the size you saved. Click it in the card and
+it hangs on the cursor: every click puts one down, a number typed before turns it by that many degrees,
+<kbd>Esc</kbd> puts it away. A body stays a body of its own; a drawing on a face divides that face. The small
+button in the corner of a template renames or deletes it.</p>
+<p>Each of your templates is a <code>.cadget</code> file in the folder <code>templates</code>, in
+<code>~/.config/cadget</code> on Linux and <code>%APPDATA%\cadget</code> on Windows. <b>Edit → Open the
+template folder</b> shows it. To share a template, copy its file.</p>
+
 <h2 id="view">View</h2>
 <table>
 <tr><th>Wheel</th><td>Zoom towards the cursor.</td></tr>

@@ -35,6 +35,9 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   merge just because they touch. Loose sketch geometry becomes a Body on its first push/pull.
 - Boolean operations between Bodies: union, subtract, intersect; one Body may take
   several others in one step.
+- **Templates**: flat outlines that come with Cadget (hexagon, slot, rounded rectangle, teardrop,
+  keyhole, D shape), drawn in any size, and Bodies, Groups and Sketch Faces the user has saved, placed in
+  the size they were saved in.
 - Manifold check (and repair where possible); export always warns about non-manifold Bodies.
 - Move/copy, rotate, scale, place on a plane (drop onto the ground or a Face, or lay a chosen
   Face flat), measure (tape), select, delete, undo/redo.
@@ -100,7 +103,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   frontmost. Agents pass `transparent` to `render_view`.
 - Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `P` push/pull, `M` move (Ctrl = copy),
   `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `G` drop, `D` lay flat,
-  `Space` select,
+  `E` templates, `Space` select,
   `Esc` cancel.
 - Drop `G`: a selection goes straight onto the ground at once, keeping its orientation; without
   one, a click on a Body drops it. Lay flat `D`: a click on a Face of a Body (of the selection,
@@ -121,6 +124,18 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   unit), `Esc` stops, and a click then picks another point. The section starts through the middle
   of the selection. Boolean with two or more Bodies selected asks for the base; the others are
   applied to it in one undo step, previewed while the cursor is on a base.
+- Templates `E`: a card shows the outlines that come with Cadget and below them the user's own, with
+  small pictures; once one is picked it only says what it is for and names common sizes. An outline is
+  placed like a circle: a click sets its middle, then the mouse pulls size (in its proportions) and
+  direction (in steps of 15°, unless it snaps) or all sizes are typed. Typed sizes are exact, nothing is added for the
+  print; typed before the mouse has moved, lengths and tips point up on walls. One of the user's own hangs on the
+  cursor by the middle of its underside, lying on the Face below, slanted ones too, or on the ground. Each click
+  puts one down as one undo step, typed degrees turn it, `Esc` puts it away. Outlines and saved Sketch Faces divide
+  a Face as a circle does; Bodies stay Bodies of their own.
+- Edit → Save as template… keeps the selection and asks only for a name. The user's templates are `.cadget`
+  files in `templates` in the config directory; any project copied there works. A name becomes a file name every
+  system takes, a taken one gets a number. The card renames and deletes; a file that cannot be read is
+  marked there. Edit → Open the template folder shows the files.
 - Measurement input: while a tool operation is in progress, just type values (`12.35⏎`, `20;15⏎`);
   `,` is accepted as decimal separator too (`12,35`). Digits switch views only when no operation is in progress.
 - Axis lock: arrow keys (→ X, ← Y, ↑ Z); Shift locks the current inference direction.
@@ -167,6 +182,8 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Each agent action is one undo transaction.
 - Read tools: `get_scene` (structure and dimensions), `measure` (distance between two points)
   and `render_view` (PNG of a view) so multimodal agents can check their own work.
+- Agents list templates (`list_templates`) and place them (`draw_outline`, `place_template`), but
+  cannot save, rename or delete them.
 - Optional confirm mode (preview before apply), off by default.
 
 ### Malleability
@@ -371,6 +388,17 @@ status bar. It needs 0.4 mm of wall around and below its hole and between holes.
 in the settings. Pins stay set while the plane moves along or tilts, and are checked again there. Cut
 (`pins` in the `cut` Command) drills both parts and lays the pins with chamfered ends on the ground
 beside the model, all in one undo step.
+
+Templates: `cadget-core::outline` has the outlines that come with Cadget (sizes, checks, corners), drawn by
+the `draw_outline` Command. `cadget_core::template_of` takes entities out of a scene and lays them down (the
+middle of the underside at the origin, a flat drawing with its front up); the `place_template`
+Command puts that into a scene. It carries the content, so the core reads no files: the app and
+`cadget-agent` fill it in by name from `cadget_io::TemplateFolder`. The app reads the folder and paints
+the pictures on another thread (`cadget-app/src/templates.rs`).
+
+Known limits of templates: loose Edges in a template do not divide a Face; the preview of a template
+with a very large mesh is transformed every frame and may stutter; an outline drawn into a Face cannot be turned
+or resized afterwards, only undone.
 
 Known limits of the section view: a Body part
 that starts exactly at the plane on the hidden side still shows the outline of its Face there.

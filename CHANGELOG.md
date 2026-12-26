@@ -5,6 +5,9 @@
 ### New
 
 - **Cadget speaks German.** It follows the language of your system; View → Language picks another.
+- **Templates.** The new tool `E` brings outlines for nuts, slots, cases, keyholes, motor shafts and holes
+  without supports. Click the middle on a face, type the size, then push or pull. Edit → Save as template…
+  keeps what is selected for all your projects. AI agents can use both.
 
 ### Fixed
 
