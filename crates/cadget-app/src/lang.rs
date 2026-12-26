@@ -190,7 +190,8 @@ mod tests {
             if path.is_dir() {
                 used(&path, found);
             } else if path.extension().is_some_and(|e| e == "rs") {
-                let source = std::fs::read_to_string(&path).unwrap();
+                // Git on Windows ends lines with \r\n.
+                let source = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
                 let source = source.split("#[cfg(test)]\nmod tests").next().unwrap();
                 let code = source.lines().filter(|l| !l.trim_start().starts_with("//"));
                 let code = code.collect::<Vec<_>>().join("\n");
