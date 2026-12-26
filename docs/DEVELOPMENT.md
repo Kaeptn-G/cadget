@@ -57,6 +57,10 @@ for programmers. It is the page "What's new" of the site and the text of the rel
    `Cargo.toml`; `cargo update --workspace` takes it over into `Cargo.lock`.
 3. Push to `main`, wait for CI, then push the tag `v0.2.0`.
 
+The app finds new versions through the release on GitHub (`crates/cadget-app/src/updates.rs`): the tag
+`vX.Y.Z` and the names of the `.msi` and `.deb` files must stay as they are, or older versions no longer
+update. `cargo test -p cadget-app github_answers -- --ignored` tries it with the real release.
+
 If the entry for the version is missing, the tests fail, and the release stops before anything is
 published (`.github/release-notes.yml`).
 

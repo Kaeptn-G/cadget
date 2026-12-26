@@ -178,7 +178,7 @@ impl CadgetApp {
 
     /// Does `next`, which gives up the project, but asks first if that would
     /// lose changes ([`Self::unsaved_ui`]).
-    fn unless_unsaved(&mut self, ctx: &egui::Context, next: Next) {
+    pub(super) fn unless_unsaved(&mut self, ctx: &egui::Context, next: Next) {
         if self.session().is_dirty() {
             self.unsaved = Some(next);
         } else {
@@ -194,6 +194,7 @@ impl CadgetApp {
                 self.quit = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
+            Next::Install => self.install_update(ctx),
         }
     }
 
@@ -233,7 +234,7 @@ impl CadgetApp {
                         tr!("Save the changes to this project before starting a new one?").into()
                     }
                 },
-                Next::Quit => format!("Save the changes to {name} before closing?"),
+                Next::Quit | Next::Install => format!("Save the changes to {name} before closing?"),
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {

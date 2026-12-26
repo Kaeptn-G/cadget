@@ -241,6 +241,8 @@ impl CadgetApp {
             Action::Separate => self.separate_selection(),
             Action::DeleteGuides => self.delete_guides(),
             Action::Hotkeys => self.open_hotkeys(),
+            Action::CheckUpdates => self.check_for_updates(ctx),
+            Action::LookForUpdates => self.allow_updates(!self.updates.automatic()),
             Action::Select
             | Action::Line
             | Action::Rectangle

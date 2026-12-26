@@ -22,6 +22,7 @@ mod outliner;
 mod recent;
 mod theme;
 mod tools;
+mod updates;
 #[cfg(target_os = "linux")]
 mod wayland_drop;
 
