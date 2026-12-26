@@ -23,6 +23,7 @@ fn tool_of(icon: Icon) -> ToolKind {
         Icon::Rectangle => ToolKind::Rectangle,
         Icon::Circle => ToolKind::Circle,
         Icon::Sphere => ToolKind::Sphere,
+        Icon::Thread => ToolKind::Thread,
         Icon::PushPull => ToolKind::PushPull,
         Icon::Move => ToolKind::Move,
         Icon::Rotate => ToolKind::Rotate,
@@ -37,7 +38,7 @@ fn tool_of(icon: Icon) -> ToolKind {
 }
 
 /// A thin vertical divider inside a horizontal card.
-fn divider(ui: &mut egui::Ui, c: &Colors, height: f32) {
+pub(super) fn divider(ui: &mut egui::Ui, c: &Colors, height: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(9.0, height), Sense::hover());
     ui.painter().vline(
         rect.center().x,
@@ -433,6 +434,7 @@ impl CadgetApp {
         let below = r.response.rect.bottom() + 8.0;
         match self.tools.tool {
             ToolKind::Boolean => self.boolean_card(ctx, c, below),
+            ToolKind::Thread => self.thread_card(ctx, c, below),
             ToolKind::Scale => self.scale_card(ctx, c, below),
             ToolKind::Section if self.tools.section.is_some() => self.section_card(ctx, c, below),
             _ => {}

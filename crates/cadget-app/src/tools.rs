@@ -6,17 +6,19 @@
 use cadget_core::boolean::BooleanOp;
 use cadget_core::command::{
     AddGuide, Boolean, DrawCircle, DrawLine, DrawRectangle, DrawSphere, Move, PushPull, Rotate,
-    Scale, ScaleFace,
+    Scale, ScaleFace, Thread,
 };
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{Axis, Constraint, Inference, InferenceKind};
 use cadget_core::measure::{Along, ScaleValue, bounds, face_middle, scale_factors, tape_segment};
 use cadget_core::section::Section;
+use cadget_core::thread::ThreadSize;
 use cadget_core::{BodyKind, Command, DVec3, EntityId, Hit, Ray, Scene};
 use cadget_render::Camera;
 use glam::DVec2;
 
 use crate::input::{Typed, fmt_mm, parse_typed, round_angle, round_to_zoom, signed_angle};
+use crate::lang::tr;
 
 /// Capture radius of Inference in screen points.
 pub const SNAP_RADIUS: f64 = 10.0;
@@ -32,6 +34,7 @@ pub enum ToolKind {
     Rectangle,
     Circle,
     Sphere,
+    Thread,
     PushPull,
     Move,
     Rotate,
@@ -97,6 +100,15 @@ pub enum Pending {
         anchor: DVec3,
         normal: DVec3,
         /// Where on screen it was gripped.
+        start: DVec2,
+    },
+    /// A threaded rod or hole, by [`Tools::thread_hole`]: its length follows the mouse.
+    Thread {
+        center: DVec3,
+        normal: DVec3,
+        /// The Body it starts on, for a hole.
+        body: Option<EntityId>,
+        /// Where on screen the length is 0.
         start: DVec2,
     },
     Line {
@@ -194,6 +206,10 @@ pub struct Tools {
     /// Direction locked by holding Shift.
     pub shift_lock: Option<DVec3>,
     pub boolean_op: BooleanOp,
+    /// Size of the next thread.
+    pub thread: ThreadSize,
+    /// Thread: cut a hole instead of making a rod (toggled with Ctrl).
+    pub thread_hole: bool,
     /// Scale tool: scale one Face of a Body instead of whole things (its key again toggles).
     pub scale_faces: bool,
     /// Move, Rotate and Scale: make a copy (toggled with Ctrl).
@@ -226,6 +242,8 @@ impl Default for Tools {
             axis_lock: None,
             shift_lock: None,
             boolean_op: BooleanOp::Subtract,
+            thread: ThreadSize::default(),
+            thread_hole: false,
             scale_faces: false,
             copy: false,
             pasting: false,
@@ -334,12 +352,7 @@ impl Cursor {
     /// Where a drawing starts: the inferred point, on the plane of the Face
     /// it lies on, else on a horizontal plane through it.
     pub fn drawing_start(&self, i: &Inference) -> (DVec3, DrawPlane) {
-        let normal = i
-            .face
-            .or(self.hover)
-            .map(|h| (h, face_normal(&self.scene, h.face).unwrap_or(h.normal)))
-            .filter(|(h, n)| n.dot(i.point - h.point).abs() < 1e-6)
-            .map_or(DVec3::Z, |(_, n)| n);
+        let normal = self.face_at(i).map_or(DVec3::Z, |(_, n)| n);
         let plane = DrawPlane::new(normal);
         let point = if i.kind.is_exact() {
             i.point
@@ -347,6 +360,14 @@ impl Cursor {
             plane.snap(i.point)
         };
         (point, plane)
+    }
+
+    /// The Face the inferred point lies on, with its normal.
+    fn face_at(&self, i: &Inference) -> Option<(Hit, DVec3)> {
+        i.face
+            .or(self.hover)
+            .map(|h| (h, face_normal(&self.scene, h.face).unwrap_or(h.normal)))
+            .filter(|(h, n)| n.dot(i.point - h.point).abs() < 1e-6)
     }
 
     /// How far the mouse, pressed at `start`, has pulled `anchor` along
@@ -468,6 +489,7 @@ impl Tools {
                     | Pending::ScaleBy { .. }
                     | Pending::ScaleFace { .. }
                     | Pending::PushPull { .. }
+                    | Pending::Thread { .. }
             )
         )
     }
@@ -529,6 +551,7 @@ impl Tools {
             ToolKind::Sphere => {
                 "Sphere: click the center, then type the radius or click[ · {drop} then drops it onto the ground]".into()
             }
+            ToolKind::Thread => self.thread_hint(),
             ToolKind::Boolean => format!(
                 "Boolean ({}): click the target body, then the tool body[ · {{boolean}} again switches the operation]",
                 op_label(self.boolean_op)
@@ -557,6 +580,67 @@ impl Tools {
                 "Lay flat: click the face of a body (or of the selection) that should lie on the ground, then optionally a face of another body · Ctrl: other side".into()
             }
         }
+    }
+
+    fn thread_hint(&self) -> String {
+        if self.thread_hole {
+            tr!("Thread: click where the hole goes on a face, then type its depth or click · deeper than the body goes through · Ctrl: rod")
+        } else {
+            tr!("Thread: click the middle on a face or the ground, then type the length or click · Ctrl: hole")
+        }
+        .into()
+    }
+
+    /// Whether Thread makes a hole or a rod from now on; a length being
+    /// dragged goes on.
+    pub fn set_thread_hole(&mut self, hole: bool) -> Step {
+        self.thread_hole = hole;
+        match self.pending {
+            Some(Pending::Thread { body: None, .. }) if hole => say(tr!(
+                "a threaded hole starts on a face of a body · Esc, then click one"
+            )),
+            Some(Pending::Thread { .. }) => say(self.thread_length_hint()),
+            _ => Step::Say(self.thread_hint()),
+        }
+    }
+
+    fn thread_length_hint(&self) -> &'static str {
+        if self.thread_hole {
+            tr!("move the mouse and click, or type the depth + Enter · Ctrl: rod")
+        } else {
+            tr!("move the mouse and click, or type the length + Enter · Ctrl: hole")
+        }
+    }
+
+    /// The Command for the pending thread; `None` for a hole without a Body.
+    fn thread_command(&self, length: f64) -> Option<Command> {
+        let Some(Pending::Thread {
+            center,
+            normal,
+            body,
+            ..
+        }) = self.pending
+        else {
+            return None;
+        };
+        let hole_in = match self.thread_hole {
+            true => Some(body?),
+            false => None,
+        };
+        Some(Command::Thread(Thread {
+            center: center.to_array(),
+            diameter: self.thread.diameter,
+            pitch: Some(self.thread.pitch),
+            // A hole goes into the Body whichever way the mouse moves.
+            length: if self.thread_hole {
+                length.abs()
+            } else {
+                length
+            },
+            normal: Some(normal.to_array()),
+            hole_in,
+            clearance: hole_in.map(|_| self.thread.clearance),
+        }))
     }
 
     fn tape_hint(&self) -> String {
@@ -700,7 +784,14 @@ impl Tools {
                 };
                 (c, Some(center))
             }
-            Some(Pending::PushPull { anchor, normal, .. }) => (
+            Some(
+                Pending::PushPull { anchor, normal, .. }
+                | Pending::Thread {
+                    center: anchor,
+                    normal,
+                    ..
+                },
+            ) => (
                 Constraint::Line {
                     point: anchor,
                     dir: normal,
@@ -783,6 +874,7 @@ impl Tools {
                     | ToolKind::Rectangle
                     | ToolKind::Circle
                     | ToolKind::Sphere
+                    | ToolKind::Thread
                     | ToolKind::Tape
                     | ToolKind::Move
                     | ToolKind::Rotate
@@ -794,6 +886,7 @@ impl Tools {
                     | Pending::Tape { .. }
                     | Pending::Rectangle { .. }
                     | Pending::Circle { .. }
+                    | Pending::Thread { .. }
                     | Pending::PushPull { .. }
                     | Pending::Move { .. }
                     | Pending::Rotate { .. }
@@ -810,6 +903,7 @@ impl Tools {
                 SectionMode::Move => SectionMode::Tilt,
                 SectionMode::Tilt | SectionMode::Pins => SectionMode::Move,
             }),
+            ToolKind::Thread => self.set_thread_hole(!self.thread_hole),
             ToolKind::Tape => {
                 self.tape_guides = !self.tape_guides;
                 if let Some(Pending::Tape { along, .. }) = &mut self.pending {
@@ -959,6 +1053,23 @@ impl Tools {
                     },
                     "click the radius, or type it + Enter",
                 )
+            }
+            ToolKind::Thread => {
+                let Some(i) = at.inference else {
+                    return Step::Wait;
+                };
+                let (center, plane) = at.drawing_start(&i);
+                let body = at.face_at(&i).and_then(|(h, _)| h.body);
+                if self.thread_hole && body.is_none() {
+                    return say(tr!("a threaded hole starts on a face of a body: click one"));
+                }
+                let pending = Pending::Thread {
+                    center,
+                    normal: plane.normal,
+                    body,
+                    start: at.pointer.unwrap_or_else(|| at.view.to_screen(center)),
+                };
+                (pending, self.thread_length_hint())
             }
             ToolKind::Boolean => {
                 let Some(target) = at.body else {
@@ -1172,6 +1283,7 @@ impl Tools {
             | Pending::Circle { .. }
             | Pending::Boolean { .. }
             | Pending::PushPull { .. }
+            | Pending::Thread { .. }
             | Pending::Move { .. }
             | Pending::Rotate { .. }
             | Pending::Scale { .. }
@@ -1304,6 +1416,13 @@ impl Tools {
             ) => circle_or_sphere(center, plane, *r, sphere),
             (Pending::PushPull { face, .. }, [d]) => {
                 Command::PushPull(PushPull { face, distance: *d })
+            }
+            (Pending::Thread { .. }, [d]) => match self.thread_command(*d) {
+                Some(cmd) => cmd,
+                None => return self.set_thread_hole(self.thread_hole),
+            },
+            (Pending::Thread { .. }, _) => {
+                return say(tr!("type one value: the length of the thread"));
             }
             (Pending::Move { .. }, [d]) => match self.move_direction() {
                 Some(dir) => self.move_command(dir * *d),
@@ -1469,6 +1588,16 @@ impl Tools {
             }) => {
                 if let Some(distance) = at.pulled_distance((anchor, normal, start)) {
                     self.preview = Some(Command::PushPull(PushPull { face, distance }));
+                }
+            }
+            Some(Pending::Thread {
+                center,
+                normal,
+                start,
+                ..
+            }) => {
+                if let Some(length) = at.pulled_distance((center, normal, start)) {
+                    self.preview = self.thread_command(length);
                 }
             }
             Some(Pending::Section {
@@ -1668,6 +1797,7 @@ impl Tools {
             Command::DrawCircle(c) => format!("r {}", fmt_mm(c.radius)),
             Command::DrawSphere(c) => format!("r {}", fmt_mm(c.radius)),
             Command::PushPull(pp) => fmt_mm(pp.distance),
+            Command::Thread(t) => fmt_mm(t.length),
             Command::Move(m) => copied(fmt_mm(DVec3::from_array(m.offset).length()), m.copy),
             Command::Rotate(r) => copied(format!("{:.1}°", r.angle), r.copy),
             Command::Scale(sc) => copied(fmt_factors(sc.factors), sc.copy),
@@ -1687,7 +1817,8 @@ impl Tools {
             (Some(Command::Scale(_) | Command::ScaleFace(_)), _) | (None, ToolKind::Scale) => {
                 "Scale"
             }
-            (Some(Command::DrawLine(_)), _) | (None, ToolKind::Line | ToolKind::Tape) => "Length",
+            (Some(Command::DrawLine(_) | Command::Thread(_)), _)
+            | (None, ToolKind::Line | ToolKind::Tape | ToolKind::Thread) => "Length",
             (None, ToolKind::Section) if self.section_mode == SectionMode::Tilt => "Angle",
             (Some(Command::PushPull(_) | Command::Move(_)), _)
             | (None, ToolKind::PushPull | ToolKind::Move | ToolKind::Section) => "Distance",
@@ -1703,6 +1834,7 @@ impl Tools {
         let value = match &self.preview {
             Some(Command::DrawRectangle(r)) => format!("{:.2}; {:.2}", r.width, r.depth),
             Some(Command::PushPull(p)) => format!("{:.2}", p.distance),
+            Some(Command::Thread(t)) => format!("{:.2}", t.length),
             Some(Command::DrawLine(l)) => format!(
                 "{:.2}",
                 DVec3::from_array(l.points[0]).distance(DVec3::from_array(l.points[1]))

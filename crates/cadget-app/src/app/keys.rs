@@ -245,6 +245,7 @@ impl CadgetApp {
             | Action::Rectangle
             | Action::Circle
             | Action::Sphere
+            | Action::Thread
             | Action::PushPull
             | Action::Move
             | Action::Rotate
@@ -477,6 +478,7 @@ fn tool_of(action: Action) -> Option<ToolKind> {
         Action::Rectangle => ToolKind::Rectangle,
         Action::Circle => ToolKind::Circle,
         Action::Sphere => ToolKind::Sphere,
+        Action::Thread => ToolKind::Thread,
         Action::PushPull => ToolKind::PushPull,
         Action::Move => ToolKind::Move,
         Action::Rotate => ToolKind::Rotate,

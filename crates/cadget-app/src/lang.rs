@@ -112,7 +112,10 @@ mod current {
 pub use current::{get, set};
 
 /// The German texts, a file for each part of the app.
-const GERMAN: &[(&str, &str)] = &[("menus.json", include_str!("lang/de/menus.json"))];
+const GERMAN: &[(&str, &str)] = &[
+    ("menus.json", include_str!("lang/de/menus.json")),
+    ("thread.json", include_str!("lang/de/thread.json")),
+];
 
 static TO_GERMAN: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let parse = |(name, text): &(&str, &str)| -> HashMap<String, String> {
