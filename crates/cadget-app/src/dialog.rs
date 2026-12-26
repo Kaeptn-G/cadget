@@ -13,6 +13,8 @@ use eframe::egui;
 pub enum Next {
     /// Open this project.
     Open(PathBuf),
+    /// Start a new project.
+    New,
     /// Close the window.
     Quit,
     /// Open the installer of a new version, then close the window.

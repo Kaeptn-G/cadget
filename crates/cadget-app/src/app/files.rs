@@ -1,5 +1,8 @@
 //! Files: opening, saving, importing and exporting, with their dialogs.
 
+use std::io::ErrorKind;
+use std::path::Path;
+
 use super::*;
 
 impl CadgetApp {
@@ -23,11 +26,97 @@ impl CadgetApp {
         }
     }
 
+    /// File → New: an empty project, with everything as after the start. View
+    /// settings and what is not about the project stay.
+    pub(super) fn new_project(&mut self, ctx: &egui::Context) {
+        if !self.dialog_open() {
+            self.unless_unsaved(ctx, Next::New);
+        }
+    }
+
+    fn start_new(&mut self) {
+        *self.session() = Session::default();
+        self.tools = Tools::default();
+        // Ids and revisions mean something else now.
+        self.preview_cache = None;
+        self.cut_material = None;
+        self.unrepaired = None;
+        self.export_warning = None;
+        self.outliner = Outliner::default();
+        self.drag_start = None;
+        self.orbit_pivot = None;
+        self.open_group = None;
+        self.selection.clear();
+        self.copied.clear();
+        self.frame_all();
+        self.status = tr!("new project").into();
+    }
+
+    /// File → Open recent: opens `path` from the list. If it is gone, says so
+    /// without asking about unsaved changes first.
+    pub(super) fn open_recent(&mut self, ctx: &egui::Context, path: PathBuf) {
+        if self.dialog_open() {
+            return;
+        }
+        let gone = std::fs::metadata(&path)
+            .is_err_and(|e| matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory));
+        if !gone {
+            return self.unless_unsaved(ctx, Next::Open(path));
+        }
+        let file = path.display();
+        // Without its folder it may be on a drive that is not connected now.
+        if !path.parent().is_some_and(Path::is_dir) {
+            self.status = tr!("{file} is not there, nor is its folder", file = file);
+            return;
+        }
+        self.status = tr!(
+            "{file} is not there any more, so it was taken off the list",
+            file = file
+        );
+        let result = self.recent.remove(&path);
+        self.list_saved(result);
+    }
+
+    pub(super) fn clear_recent(&mut self) {
+        let result = self.recent.clear();
+        self.list_saved(result);
+    }
+
+    /// Puts the project's file into the list of recent files when it has
+    /// another one than before, however it came to it: opened here or from the
+    /// command line, or saved, also by an agent.
+    pub(super) fn remember_file(&mut self) {
+        let path = self.session().path.clone();
+        if path == self.remembered {
+            return;
+        }
+        if let Some(path) = &path {
+            let result = self.recent.add(path);
+            self.list_saved(result);
+        }
+        self.remembered = path;
+    }
+
+    /// Adds to the status if the list of recent files could not be written.
+    fn list_saved(&mut self, result: std::io::Result<()>) {
+        if let Err(e) = result {
+            let why = tr!("the list of recent files was not saved: {error}", error = e);
+            self.status = format!("{} · {why}", self.status);
+        }
+    }
+
+    /// Whether a file dialog is open; says so if it is.
+    fn dialog_open(&mut self) -> bool {
+        let open = self.dialog.is_some() || self.ask.is_some();
+        if open {
+            self.status = "a file dialog is already open".into();
+        }
+        open
+    }
+
     /// Asks for a file; the answer arrives in [`Self::poll_dialog`].
     pub(super) fn ask_for_file(&mut self, purpose: Purpose) {
-        if self.dialog.is_some() || self.ask.is_some() {
-            self.status = "a file dialog is already open".into();
-        } else {
+        if !self.dialog_open() {
             self.ask = Some(purpose);
         }
     }
@@ -100,6 +189,7 @@ impl CadgetApp {
     fn go_on(&mut self, ctx: &egui::Context, next: Next) {
         match next {
             Next::Open(path) => self.open_path(path),
+            Next::New => self.start_new(),
             Next::Quit => {
                 self.quit = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -122,11 +212,12 @@ impl CadgetApp {
         let Some(next) = self.unsaved.clone() else {
             return;
         };
-        let name = {
+        let file = {
             let session = self.session();
             let name = session.path.as_ref().and_then(|p| p.file_name());
-            name.map_or("this project".into(), |n| n.to_string_lossy().into_owned())
+            name.map(|n| n.to_string_lossy().into_owned())
         };
+        let name = file.as_deref().unwrap_or("this project");
         let (mut save, mut discard, mut cancel) = (false, false, false);
         let modal = egui::Modal::new(egui::Id::unique("cadget unsaved")).show(ctx, |ui| {
             ui.set_max_width(360.0);
@@ -134,6 +225,15 @@ impl CadgetApp {
             ui.add_space(4.0);
             ui.label(match &next {
                 Next::Open(_) => format!("Save the changes to {name} before opening another?"),
+                Next::New => match &file {
+                    Some(file) => tr!(
+                        "Save the changes to {file} before starting a new project?",
+                        file = file
+                    ),
+                    None => {
+                        tr!("Save the changes to this project before starting a new one?").into()
+                    }
+                },
                 Next::Quit | Next::Install => format!("Save the changes to {name} before closing?"),
             });
             ui.add_space(8.0);
@@ -453,6 +553,169 @@ mod tests {
         h.key(Key::Enter);
         assert_eq!(h.app.session().path, Some(other));
         assert!(h.app.session().doc.scene().sketch.is_empty());
+    }
+
+    /// Ctrl+N.
+    fn new(h: &mut Harness) {
+        h.modifiers = Modifiers::COMMAND;
+        h.key(Key::N);
+        h.modifiers = Modifiers::NONE;
+        h.run(Vec::new());
+    }
+
+    /// Clicks Menu → File → Open recent.
+    fn open_recent_menu(h: &mut Harness, project: &str) {
+        let name = h.texts.iter().find(|(t, _)| t == project).unwrap().1;
+        h.click_at(name.right_center() + Vec2::new(33.0, 0.0));
+        h.press("File");
+        h.press("Open recent");
+    }
+
+    #[test]
+    fn new_starts_empty_and_saved_and_forgets_the_old_project() {
+        let (mut h, _dir, path) = changed();
+        let body = h.boxed(DVec3::ZERO, DVec3::splat(20.0));
+        h.app.session().save(None).unwrap();
+        h.app.selection = vec![body];
+        h.app.copied = vec![body];
+        h.app.group_selection();
+        h.app.session().save(None).unwrap();
+        h.app.open_group = Some(h.scene().groups[0].id);
+        h.app.export_warning = Some(Vec::new());
+        h.app.set_tool(ToolKind::Boolean);
+        h.app.start_section();
+        assert!(h.app.tools.section.is_some());
+        let shared = h.app.session.clone();
+
+        new(&mut h);
+        assert!(h.app.unsaved.is_none(), "everything was saved");
+        assert_eq!(h.scene(), Scene::default());
+        assert_eq!(h.app.session().path, None);
+        assert!(!h.app.session().is_dirty() && !h.app.session().doc.can_undo());
+        assert!(h.app.selection.is_empty() && h.app.copied.is_empty());
+        assert!(h.app.open_group.is_none() && h.app.export_warning.is_none());
+        assert!(h.app.tools.section.is_none() && h.app.tools.pending.is_none());
+        assert_eq!(h.app.tools.tool, Tools::default().tool);
+        assert_eq!(h.app.status, "new project");
+        assert!(h.shows("untitled"));
+        assert!(
+            Arc::ptr_eq(&shared, &h.app.session),
+            "agents stay connected"
+        );
+        assert_eq!(sketches(&path), 1);
+        // It closes without a question.
+        h.run_with(Vec::new(), true);
+        assert!(!h.sent.contains(&CancelClose));
+    }
+
+    #[test]
+    fn new_asks_about_unsaved_changes() {
+        let (mut h, _dir, path) = changed();
+        new(&mut h);
+        assert!(h.shows("Save the changes to part.cadget before starting a new project?"));
+        h.key(Key::Escape);
+        assert_eq!(h.scene().sketch.len(), 1);
+        new(&mut h);
+        h.press("Discard");
+        assert!(h.scene().sketch.is_empty());
+        assert_eq!((h.app.session().path.clone(), sketches(&path)), (None, 0));
+
+        // Without a file it asks for one, and only a save goes on.
+        h.draw(0.0);
+        new(&mut h);
+        assert!(h.shows("Save the changes to this project before starting a new one?"));
+        let ctx = h.ctx.clone();
+        h.app.unsaved = None;
+        h.app.save_then(&ctx, false, Some(Next::New));
+        assert!(matches!(h.app.ask, Some(Purpose::Save(Some(Next::New)))));
+        h.app.ask = None;
+        assert_eq!(h.scene().sketch.len(), 1);
+        h.app.save_to(&ctx, path.clone(), Some(Next::New));
+        assert!(h.scene().sketch.is_empty());
+        assert_eq!(sketches(&path), 1);
+    }
+
+    #[test]
+    fn an_open_file_dialog_keeps_the_project() {
+        let (mut h, _dir, path) = changed();
+        let ctx = h.ctx.clone();
+        // Its answer would otherwise save the new project over the old one.
+        h.app.ask = Some(Purpose::Save(None));
+        h.app.new_project(&ctx);
+        assert!(h.app.unsaved.is_none() && h.app.status.contains("already open"));
+        h.app.status.clear();
+        h.app.open_recent(&ctx, path);
+        assert!(h.app.unsaved.is_none() && h.app.status.contains("already open"));
+        assert_eq!(h.scene().sketch.len(), 1);
+    }
+
+    #[test]
+    fn a_repair_that_is_running_changes_nothing_in_the_new_project() {
+        let mut h = Harness::new();
+        let body = h.boxed(DVec3::ZERO, DVec3::splat(20.0));
+        let path = tempfile::tempdir().unwrap().path().join("a.cadget");
+        h.app.session().path = Some(path);
+        h.app.repair(body);
+        h.app.start_new();
+        for _ in 0..1000 {
+            h.run(Vec::new());
+            if h.app.work.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(h.app.work.is_none() && h.app.unrepaired.is_none());
+        assert_eq!(h.scene(), Scene::default());
+        assert!(!h.app.session().is_dirty() && h.app.session().path.is_none());
+    }
+
+    #[test]
+    fn what_is_opened_or_saved_is_in_the_menu() {
+        let (mut h, dir, part) = changed();
+        let ctx = h.ctx.clone();
+        let other = dir.path().join("other.cadget");
+        h.run(Vec::new());
+        assert_eq!(h.app.recent.files(), std::slice::from_ref(&part));
+        h.app.save_to(&ctx, other.clone(), None); // Save as
+        h.run(Vec::new());
+        assert_eq!(h.app.recent.files(), [other.clone(), part.clone()]);
+        // A file that does not open is not in the list.
+        let broken = dir.path().join("broken.cadget");
+        std::fs::write(&broken, "?").unwrap();
+        h.app.open_path(broken);
+        h.run(Vec::new());
+        assert_eq!(h.app.recent.files().len(), 2);
+
+        h.draw(30.0);
+        h.run(Vec::new());
+        open_recent_menu(&mut h, "other.cadget");
+        h.press("part.cadget");
+        assert_eq!(h.app.unsaved, Some(Next::Open(part.clone())), "asks first");
+        h.press("Discard");
+        assert_eq!(h.app.session().path, Some(part.clone()));
+        assert_eq!(h.app.recent.files(), [part, other]);
+
+        open_recent_menu(&mut h, "part.cadget");
+        h.press("Clear the list");
+        assert!(h.app.recent.files().is_empty());
+    }
+
+    #[test]
+    fn a_file_that_is_gone_leaves_the_list_but_not_with_its_folder() {
+        let (mut h, dir, part) = changed();
+        let ctx = h.ctx.clone();
+        let away = dir.path().join("stick").join("away.cadget");
+        h.app.recent.add(&away).unwrap();
+        h.app.recent.add(&part).unwrap();
+        std::fs::remove_file(&part).unwrap();
+        h.app.open_recent(&ctx, part);
+        assert!(h.app.status.contains("taken off the list"));
+        h.app.open_recent(&ctx, away.clone());
+        assert!(h.app.status.contains("nor is its folder"));
+        assert_eq!(h.app.recent.files(), [away]);
+        // Nothing was given up for them.
+        assert!(h.app.unsaved.is_none());
+        assert_eq!(h.scene().sketch.len(), 1);
     }
 
     #[test]

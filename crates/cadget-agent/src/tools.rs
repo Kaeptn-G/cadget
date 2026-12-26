@@ -245,8 +245,9 @@ fn path_arg(args: &Value, key: &str) -> Option<PathBuf> {
 /// the session, such as the app's window. The copy, with the caches of its
 /// new meshes warmed, replaces the session if that did not change in the
 /// meantime; otherwise `f` runs again, on the session itself, under the lock.
-/// If another file was opened in the meantime, `f` does not run again, because
-/// its ids mean something else there: its result is dropped and `Err` says so.
+/// If another project was opened or started in the meantime, `f` does not run
+/// again, because its ids mean something else there: its result is dropped and
+/// `Err` says so.
 ///
 /// Detached calls take turns (one process has one session), so a client that
 /// sends a change and then a read without waiting sees the change, as when
@@ -268,7 +269,9 @@ pub fn run_detached<T>(
     }
     let mut s = lock_session(session);
     if s.id != copy.id {
-        return Err("another file was opened meanwhile, so nothing was changed in it".into());
+        return Err(
+            "another project was opened or started meanwhile, so nothing was changed in it".into(),
+        );
     }
     if state(&s) == base {
         *s = copy;

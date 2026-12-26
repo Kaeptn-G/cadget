@@ -1,0 +1,11 @@
+{
+  "New": "Neu",
+  "Open recent": "Zuletzt geöffnet",
+  "Clear the list": "Liste leeren",
+  "new project": "neues Projekt",
+  "Save the changes to {file} before starting a new project?": "Die Änderungen an {file} speichern, bevor ein neues Projekt beginnt?",
+  "Save the changes to this project before starting a new one?": "Die Änderungen an diesem Projekt speichern, bevor ein neues beginnt?",
+  "{file} is not there, nor is its folder": "{file} ist nicht da, auch der Ordner nicht",
+  "{file} is not there any more, so it was taken off the list": "{file} ist nicht mehr da und wurde aus der Liste entfernt",
+  "the list of recent files was not saved: {error}": "die Liste der zuletzt geöffneten Dateien wurde nicht gespeichert: {error}"
+}
