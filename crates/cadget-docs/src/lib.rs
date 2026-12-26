@@ -74,7 +74,7 @@ pub fn build(src: &Path, out: &Path) -> Result<usize, String> {
     let releases = release_list(&logs[0], VERSION, &english).map_err(in_log(0))?;
     let mut pages = build_language(src, src, out, &tours, &releases, &english)?;
 
-    let lang = Lang::german(&app, &german.join("names.json"))?;
+    let lang = Lang::german(&app)?;
     for (name, tour) in &mut tours {
         let path = german.join(format!("tours/{name}.md"));
         let fail = |e: String| format!("{}: {e}", path.display());
@@ -744,7 +744,7 @@ mod tests {
 
         let texts = site().join("de/tools.json");
         let app = site().join("../../crates/cadget-app/src/lang/de");
-        let lang = Lang::german(&app, &site().join("de/names.json")).unwrap();
+        let lang = Lang::german(&app).unwrap();
         let list = tool_list(&texts, &lang).unwrap();
         assert!(list.contains("<h3>Drücken/Ziehen <kbd>P</kbd></h3>"));
         let less = dir.path().join("tools.json");

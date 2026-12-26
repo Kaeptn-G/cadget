@@ -189,7 +189,7 @@ kbd {
 @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 @container (max-width: 76rem) { .file { display: none; } }
 @container (max-width: 44rem) {
-  .toolbar { top: .5rem; } .toolbar button span { display: none; }
+  .toolbar { top: .5rem; gap: 0; } .toolbar button span { display: none; }
   .controls button { padding: 0 .75rem; } .measure span { display: none; } .measure { padding-left: .4rem; } .measure output { min-width: 4rem; }
   .bottom { inset: auto .5rem .5rem; } .hint { left: .5rem; bottom: 3.75rem; }
   .stage .hint { font-size: .9rem; } .keycap { bottom: 4rem; }

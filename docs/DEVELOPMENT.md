@@ -42,7 +42,7 @@ page or tour does not have the same tags, links and keys in both.
 
 - **Names from the app:** write `{{Push/Pull}}` with the English name in German pages, tours and `tools.json`.
   It becomes what the German app says, from all files in `crates/cadget-app/src/lang/de`; an unknown name fails
-  the build. `docs/site/de/names.json` is for names the app has no German for yet; the app's own come first.
+  the build.
 - **Tours:** a German tour has only texts. The `cadget` blocks stay in the English one, and a step whose moves
   have a `say` gets a block that translates each of them:
 

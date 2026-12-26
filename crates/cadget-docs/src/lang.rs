@@ -17,10 +17,10 @@ impl Lang {
     }
 
     /// Reads the names from `app`, the folder with the German texts of the
-    /// app, and from the file `more` those the app does not have yet.
-    pub fn german(app: &Path, more: &Path) -> Result<Self, String> {
+    /// app.
+    pub fn german(app: &Path) -> Result<Self, String> {
         let mut names = HashMap::new();
-        for path in [vec![more.to_path_buf()], crate::files(app, "json")?].concat() {
+        for path in crate::files(app, "json")? {
             let texts: HashMap<String, String> = serde_json::from_str(&crate::read(&path)?)
                 .map_err(|e| format!("{}: {e}", path.display()))?;
             names.extend(texts);
