@@ -268,7 +268,8 @@ What comes after the MVP, and the decisions about it, is in the
 - `cadget-docs`: builds the documentation site; not part of releases.
 
 ## Conventions
-Code, commits and docs in English. UI English first, with i18n structure so German follows early.
+Code, commits and docs in English. The window speaks English and German (`cadget-app/src/lang.rs`); what agents,
+terminals and files get is English.
 
 ## State
 Done: PRD, ADRs, glossary; boolean spike (ADR 0008); tracer bullet; booleans, Faces with holes,
@@ -331,7 +332,8 @@ undo/redo top left, tools top centre, agent status and theme button top right, o
 the selected Body's size, volume and Manifold state bottom left, measurement pill with snap and
 axis lock bottom right; light and dark themes, following the desktop setting or picked in
 View → Theme (`theme` in `settings.json`), the language of the system or the one picked in
-View → Language (`language`: `system`, `en`, `de`; so far only the menus are in German), blue accent in light, orange in dark; the viewport
+View → Language (`language`: `system`, `en`, `de`; errors of the other crates come in English and are translated
+where the window shows them, by the patterns in `lang/de/messages.json`), blue accent in light, orange in dark; the viewport
 draws with the theme's `cadget_render::Palette`; a selection mixes the accent into Faces and
 draws its edges in it; soft edges, where Faces of an Editable Body bend by less than 30°, are
 not drawn, so cylinders look round; tool and outliner icons are stroke paths painted by egui
