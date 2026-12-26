@@ -129,7 +129,7 @@ impl CadgetApp {
             ui.painter().text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
-                "wgpu unavailable",
+                tr!("wgpu unavailable"),
                 egui::FontId::default(),
                 egui::Color32::RED,
             );
@@ -447,7 +447,7 @@ impl CadgetApp {
         if let (Some(label), Some(c)) = (i.kind.label(), cursor) {
             let colors = theme::Colors::of(ui.ctx().theme());
             let galley = painter.layout_no_wrap(
-                label.to_string(),
+                lang::translate(label).to_string(),
                 egui::FontId::proportional(12.0),
                 colors.text,
             );

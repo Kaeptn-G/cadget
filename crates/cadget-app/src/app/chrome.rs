@@ -12,6 +12,15 @@ use egui::{Align, Align2, Area, Id, Layout, Margin, RichText, Stroke, vec2};
 /// Where the documentation site is published.
 const DOCUMENTATION: &str = "https://kaeptn-g.github.io/cadget/";
 
+/// The address of a page of the website in the language of the window.
+fn documentation(page: &str) -> String {
+    let language = match lang::get() {
+        lang::Language::English => "",
+        lang::Language::German => "de/",
+    };
+    format!("{DOCUMENTATION}{language}{page}")
+}
+
 /// Distance of the cards from the window edge.
 const INSET: f32 = 16.0;
 const OUTLINER_WIDTH: f32 = 256.0;
@@ -129,7 +138,7 @@ impl CadgetApp {
             .interactable(false)
             .show(ctx, |ui| {
                 c.card().inner_margin(Margin::same(20)).show(ui, |ui| {
-                    let text = RichText::new("Drop STL files to import them").size(16.0);
+                    let text = RichText::new(tr!("Drop STL files to import them")).size(16.0);
                     ui.add(egui::Label::new(text.strong()).extend());
                 });
             });
@@ -143,7 +152,7 @@ impl CadgetApp {
                 .as_ref()
                 .and_then(|p| p.file_name())
                 .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "untitled".into());
+                .unwrap_or_else(|| tr!("untitled").into());
             (name, s.is_dirty(), s.doc.can_undo(), s.doc.can_redo())
         };
         let r = Area::new(Id::unique("cadget header"))
@@ -169,11 +178,11 @@ impl CadgetApp {
                             ui.label(RichText::new(name).color(c.muted));
                             if dirty {
                                 ui.label(RichText::new("•").color(c.accent))
-                                    .on_hover_text("Unsaved changes");
+                                    .on_hover_text(tr!("Unsaved changes"));
                             }
                             divider(ui, c, 32.0);
                             let menu = icons::button(ui, Icon::Menu, 32.0, 18.0, c.icon, None)
-                                .on_hover_text("Menu");
+                                .on_hover_text(tr!("Menu"));
                             if menu.clicked() {
                                 self.recent.refresh();
                             }
@@ -186,7 +195,7 @@ impl CadgetApp {
                                     icons::button(ui, Icon::Undo, 32.0, 18.0, c.icon, None)
                                 })
                                 .inner
-                                .on_hover_text(self.hotkeys.label("Undo", Action::Undo));
+                                .on_hover_text(self.hotkeys.label(tr!("Undo"), Action::Undo));
                             if undo.clicked() {
                                 self.cancel();
                                 self.session().doc.undo();
@@ -196,7 +205,7 @@ impl CadgetApp {
                                     icons::button(ui, Icon::Redo, 32.0, 18.0, c.icon, None)
                                 })
                                 .inner
-                                .on_hover_text(self.hotkeys.label("Redo", Action::Redo));
+                                .on_hover_text(self.hotkeys.label(tr!("Redo"), Action::Redo));
                             if redo.clicked() {
                                 self.session().doc.redo();
                             }
@@ -205,9 +214,9 @@ impl CadgetApp {
             });
         let below = r.response.rect.bottom() + 10.0;
         let view = if self.camera.ortho {
-            "Orthographic"
+            tr!("Orthographic")
         } else {
-            "Perspective"
+            tr!("Perspective")
         };
         let group = self.open_group.map(|g| {
             let s = self.session();
@@ -223,10 +232,13 @@ impl CadgetApp {
             .show(ctx, |ui| {
                 let mut text = view.to_string();
                 if self.tools.section.is_some() {
-                    text += &self.hotkeys.fill(" · section view[ ({section})]");
+                    text += &format!(
+                        " · {}",
+                        self.hotkeys.fill(tr!("section view[ ({section})]"))
+                    );
                 }
                 if let Some(g) = group {
-                    text += &format!(" · editing {g}");
+                    text += &format!(" · {}", tr!("editing {group}", group = g));
                 }
                 let text = RichText::new(text).size(12.0).color(c.muted);
                 ui.add(egui::Label::new(text).extend());
@@ -334,8 +346,7 @@ impl CadgetApp {
                 (tr!("AI agents"), "agents.html"),
             ] {
                 if ui.button(label).clicked() {
-                    let url = format!("{DOCUMENTATION}{page}");
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    (ui.ctx()).open_url(egui::OpenUrl::new_tab(documentation(page)));
                 }
             }
             ui.separator();
@@ -395,7 +406,7 @@ impl CadgetApp {
         if !self.show_licenses {
             return;
         }
-        egui::Window::new("Licenses")
+        egui::Window::new(tr!("Licenses"))
             .open(&mut self.show_licenses)
             .collapsible(false)
             .default_size([680.0, 480.0])
@@ -423,8 +434,16 @@ impl CadgetApp {
         self.settings.theme = choice;
         ctx.set_theme(choice.preference());
         self.status = match self.settings.save() {
-            Ok(()) => format!("theme: {}", choice.label().to_lowercase()),
-            Err(e) => format!("theme changed, but the setting was not saved: {e}"),
+            Ok(()) => match choice {
+                ThemeChoice::System => tr!("theme: system"),
+                ThemeChoice::Light => tr!("theme: light"),
+                ThemeChoice::Dark => tr!("theme: dark"),
+            }
+            .into(),
+            Err(e) => tr!(
+                "theme changed, but the setting was not saved: {error}",
+                error = lang::message(e)
+            ),
         };
     }
 
@@ -435,7 +454,7 @@ impl CadgetApp {
             Ok(()) => tr!("language: {language}", language = choice.label()),
             Err(e) => tr!(
                 "language changed, but the setting was not saved: {error}",
-                error = e
+                error = lang::message(e)
             ),
         };
     }
@@ -521,12 +540,20 @@ impl CadgetApp {
                 c.card().corner_radius(10).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for (label, mode, tip) in [
-                            ("Move", SectionMode::Move, "Move the plane (Ctrl switches)"),
-                            ("Tilt", SectionMode::Tilt, "Tilt the plane (Ctrl switches)"),
                             (
-                                "Pins",
+                                tr!("Move"),
+                                SectionMode::Move,
+                                tr!("Move the plane (Ctrl switches)"),
+                            ),
+                            (
+                                tr!("Tilt"),
+                                SectionMode::Tilt,
+                                tr!("Tilt the plane (Ctrl switches)"),
+                            ),
+                            (
+                                tr!("Pins"),
                                 SectionMode::Pins,
-                                "Set loose pins that join the parts after a cut",
+                                tr!("Set loose pins that join the parts after a cut"),
                             ),
                         ] {
                             if ui
@@ -540,23 +567,23 @@ impl CadgetApp {
                         }
                         divider(ui, c, 20.0);
                         if ui
-                            .button("Flip")
-                            .on_hover_text("Show the other side")
+                            .button(tr!("Flip"))
+                            .on_hover_text(tr!("Show the other side"))
                             .clicked()
                         {
                             self.flip_section();
                         }
                         let tip = if self.selection.is_empty() {
-                            "Cut all visible bodies in two along the plane"
+                            tr!("Cut all visible bodies in two along the plane")
                         } else {
-                            "Cut the selected bodies in two along the plane"
+                            tr!("Cut the selected bodies in two along the plane")
                         };
-                        if ui.button("Cut").on_hover_text(tip).clicked() {
+                        if ui.button(tr!("Cut")).on_hover_text(tip).clicked() {
                             self.cut_at_section();
                         }
                         if ui
-                            .button("Close")
-                            .on_hover_text(self.hotkeys.fill("Section view off[ ({section})]"))
+                            .button(tr!("Close"))
+                            .on_hover_text(self.hotkeys.fill(tr!("Section view off[ ({section})]")))
                             .clicked()
                         {
                             self.close_section();
@@ -575,18 +602,18 @@ impl CadgetApp {
         let size = &mut self.settings.pins;
         let mut done = false;
         for (label, value, range, tip) in [
-            ("Ø", &mut size.diameter, 1.0..=50.0, "Pin diameter"),
+            ("Ø", &mut size.diameter, 1.0..=50.0, tr!("Pin diameter")),
             (
-                "Depth",
+                tr!("Depth"),
                 &mut size.depth,
                 1.0..=100.0,
-                "How deep a pin reaches into each part",
+                tr!("How deep a pin reaches into each part"),
             ),
             (
-                "Clearance",
+                tr!("Clearance"),
                 &mut size.clearance,
                 0.0..=2.0,
-                "How much wider the hole is than the pin",
+                tr!("How much wider the hole is than the pin"),
             ),
         ] {
             ui.label(RichText::new(label).color(c.muted));
@@ -602,12 +629,15 @@ impl CadgetApp {
             done |= r.drag_stopped() || r.lost_focus();
         }
         if done && let Err(e) = self.settings.save() {
-            self.status = format!("the pin size was not saved: {e}");
+            self.status = tr!(
+                "the pin size was not saved: {error}",
+                error = lang::message(e)
+            );
         }
         let n = self.tools.section_pins.len();
         if ui
-            .add_enabled(n > 0, egui::Button::new(format!("Clear {n}")))
-            .on_hover_text("Take all pins away")
+            .add_enabled(n > 0, egui::Button::new(tr!("Clear {n}", n = n)))
+            .on_hover_text(tr!("Take all pins away"))
             .clicked()
         {
             self.tools.section_pins.clear();
@@ -642,11 +672,11 @@ impl CadgetApp {
                 c.card().corner_radius(10).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for (label, faces, tip) in [
-                            ("Whole", false, "Scale bodies and shapes[ ({scale} switches)]"),
+                            (tr!("Whole"), false, tr!("Scale bodies and shapes[ ({scale} switches)]")),
                             (
-                                "Face",
+                                tr!("Face"),
                                 true,
-                                "Scale one face of a body: cones, pyramids, countersinks[ ({scale} switches)]",
+                                tr!("Scale one face of a body: cones, pyramids, countersinks[ ({scale} switches)]"),
                             ),
                         ] {
                             if ui
@@ -665,9 +695,9 @@ impl CadgetApp {
 
     fn agent_card(&mut self, ctx: &egui::Context, c: &Colors) {
         let (dot, label) = match &self.mcp {
-            Some(McpState { server: Ok(_), .. }) => (c.ok, "Agent ready"),
-            Some(_) => (c.warn, "Agent error"),
-            None => (c.disabled, "Agent off"),
+            Some(McpState { server: Ok(_), .. }) => (c.ok, tr!("Agent ready")),
+            Some(_) => (c.warn, tr!("Agent error")),
+            None => (c.disabled, tr!("Agent off")),
         };
         Area::new(Id::unique("cadget agent"))
             .anchor(Align2::RIGHT_TOP, vec2(-INSET, INSET))
@@ -691,7 +721,7 @@ impl CadgetApp {
                                     .frame_when_inactive(false)
                                     .min_size(vec2(0.0, 32.0)),
                                 )
-                                .on_hover_text("Connect an agent over MCP");
+                                .on_hover_text(tr!("Connect an agent over MCP"));
                             // The status dot, in the room the leading spaces leave.
                             let at = agent.rect.left_center() + vec2(12.5, 0.0);
                             ui.painter().circle_filled(at, 4.5, dot);
@@ -706,23 +736,21 @@ impl CadgetApp {
                                 egui::Theme::Light => Icon::Sun,
                             };
                             let next = self.settings.theme.next();
-                            let tip = format!(
-                                "Theme: {}{}. Click for {}",
-                                self.settings.theme.label(),
-                                if self.settings.theme == ThemeChoice::System {
-                                    format!(
-                                        " ({})",
-                                        if theme == egui::Theme::Dark {
-                                            "dark"
-                                        } else {
-                                            "light"
-                                        }
-                                    )
-                                } else {
-                                    String::new()
-                                },
-                                next.label()
-                            );
+                            let tip = match (self.settings.theme, theme) {
+                                (ThemeChoice::System, egui::Theme::Dark) => tr!(
+                                    "Theme: System (dark). Click for {next}",
+                                    next = next.label()
+                                ),
+                                (ThemeChoice::System, egui::Theme::Light) => tr!(
+                                    "Theme: System (light). Click for {next}",
+                                    next = next.label()
+                                ),
+                                (picked, _) => tr!(
+                                    "Theme: {theme}. Click for {next}",
+                                    theme = picked.label(),
+                                    next = next.label()
+                                ),
+                            };
                             if icons::button(ui, icon, 32.0, 18.0, c.icon, None)
                                 .on_hover_text(tip)
                                 .clicked()
@@ -754,11 +782,11 @@ impl CadgetApp {
                         let nodes = outliner::tree(self.session().doc.scene());
                         ui.horizontal(|ui| {
                             ui.add_space(6.0);
-                            ui.label(RichText::new("Outliner").strong());
+                            ui.label(RichText::new(tr!("Outliner")).strong());
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if self.open_group.is_some() {
                                     if ui
-                                        .small_button("Close group")
+                                        .small_button(tr!("Close group"))
                                         .on_hover_text("Esc")
                                         .clicked()
                                     {
@@ -767,9 +795,9 @@ impl CadgetApp {
                                 } else {
                                     let n = self.session().doc.scene().bodies.len();
                                     let text = if n == 1 {
-                                        "1 body".to_string()
+                                        tr!("1 body").to_string()
                                     } else {
-                                        format!("{n} bodies")
+                                        tr!("{n} bodies", n = n)
                                     };
                                     ui.label(RichText::new(text).size(12.0).color(c.muted));
                                 }
@@ -808,8 +836,8 @@ impl CadgetApp {
             [id] => scene.body(*id).map(|b| {
                 let cached = b.cached();
                 let kind = match b.kind {
-                    BodyKind::Editable => format!("Editable · {} faces", b.mesh.faces.len()),
-                    BodyKind::Mesh => format!("Mesh · {} triangles", cached.triangles().len()),
+                    BodyKind::Editable => tr!("Editable · {n} faces", n = b.mesh.faces.len()),
+                    BodyKind::Mesh => tr!("Mesh · {n} triangles", n = cached.triangles().len()),
                 };
                 let size = cadget_core::measure::bounds(scene, &[b.id]).map(|(lo, hi)| hi - lo);
                 (
@@ -834,7 +862,7 @@ impl CadgetApp {
             let Some((name, kind, size, volume, issue)) = single else {
                 ui.horizontal(|ui| {
                     ui.add_space(6.0);
-                    ui.label(RichText::new(format!("{count} selected")).color(c.muted));
+                    ui.label(RichText::new(tr!("{n} selected", n = count)).color(c.muted));
                 });
                 return;
             };
@@ -844,8 +872,8 @@ impl CadgetApp {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_space(4.0);
                     let (icon, color, text) = match &issue {
-                        Some(None) => (Icon::Check, c.ok_text, "Manifold"),
-                        Some(Some(_)) => (Icon::Warning, c.warn, "Not manifold"),
+                        Some(None) => (Icon::Check, c.ok_text, tr!("Manifold")),
+                        Some(Some(_)) => (Icon::Warning, c.warn, tr!("Not manifold")),
                         // A large mesh, on another thread.
                         None => {
                             let text = RichText::new(tr!("Checking…")).size(12.0);
@@ -855,7 +883,7 @@ impl CadgetApp {
                     };
                     let r = ui.label(RichText::new(text).size(12.0).color(color));
                     if let Some(Some(issue)) = &issue {
-                        r.on_hover_text(issue);
+                        r.on_hover_text(lang::message(issue));
                     }
                     let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
                     icon.paint(ui.painter(), rect, color, 2.2);
@@ -872,15 +900,15 @@ impl CadgetApp {
                             ui.label(RichText::new(k).size(12.0).color(c.muted));
                         });
                     };
-                    key(ui, "Kind");
+                    key(ui, tr!("Kind"));
                     ui.label(RichText::new(kind).size(12.0));
                     ui.end_row();
                     if let Some(size) = size {
-                        key(ui, "Size");
+                        key(ui, tr!("Size"));
                         ui.label(RichText::new(fmt_size(size)).size(12.0).monospace());
                         ui.end_row();
                     }
-                    key(ui, "Volume");
+                    key(ui, tr!("Volume"));
                     ui.label(RichText::new(fmt_volume(volume)).size(12.0).monospace());
                     ui.end_row();
                 });
@@ -936,9 +964,9 @@ impl CadgetApp {
                                     ui,
                                     c,
                                     Icon::Snap,
-                                    "Snap",
+                                    tr!("Snap"),
                                     self.settings.auto_snap,
-                                    &self.hotkeys.fill("Auto-snap to points, edges and axes ([{snap}; ]hold Alt to suspend)"),
+                                    &self.hotkeys.fill(tr!("Auto-snap to points, edges and axes ([{snap}; ]hold Alt to suspend)")),
                                 ) {
                                     self.toggle_snap();
                                 }
@@ -946,22 +974,22 @@ impl CadgetApp {
                                     ui,
                                     c,
                                     Icon::Body,
-                                    "Glass",
+                                    tr!("Glass"),
                                     self.transparent,
-                                    &self.hotkeys.fill("Transparent bodies, to see what is inside[ ({transparent})]"),
+                                    &self.hotkeys.fill(tr!("Transparent bodies, to see what is inside[ ({transparent})]")),
                                 ) {
                                     self.toggle_transparent();
                                 }
                                 let lock = match (self.tools.axis_lock, self.tools.shift_lock) {
                                     (Some(a), _) => Some((
-                                        format!("Lock {}", axis_name(a)),
+                                        tr!("Lock {axis}", axis = axis_name(a)),
                                         c.axes[match a {
                                             Axis::X => 0,
                                             Axis::Y => 1,
                                             Axis::Z => 2,
                                         }],
                                     )),
-                                    (None, Some(_)) => Some(("Lock ⇧".to_string(), c.accent_text)),
+                                    (None, Some(_)) => Some((tr!("Lock ⇧").to_string(), c.accent_text)),
                                     _ => None,
                                 };
                                 if let Some((text, color)) = lock {
@@ -975,7 +1003,7 @@ impl CadgetApp {
                                 }
                                 if !self.selection.is_empty() {
                                     ui.label(
-                                        RichText::new(format!("{} selected", self.selection.len()))
+                                        RichText::new(tr!("{n} selected", n = self.selection.len()))
                                             .color(c.muted),
                                     );
                                 }
@@ -1010,6 +1038,15 @@ mod tests {
     fn long_names_lose_their_middle() {
         assert_eq!(shortened("Gehäuse", 7), "Gehäuse");
         assert_eq!(shortened("Gehäusedeckel", 9), "Gehä…ckel");
+    }
+
+    #[test]
+    fn help_opens_the_website_in_the_language_of_the_window() {
+        let tours = "https://kaeptn-g.github.io/cadget/index.html#tours";
+        assert_eq!(documentation("index.html#tours"), tours);
+        lang::set(lang::Language::German);
+        let tours = "https://kaeptn-g.github.io/cadget/de/index.html#tours";
+        assert_eq!(documentation("index.html#tours"), tours);
     }
 
     #[test]

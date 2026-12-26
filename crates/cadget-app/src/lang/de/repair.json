@@ -1,3 +1,22 @@
 {
-  "Checking…": "Wird geprüft…"
+  "Checking…": "Wird geprüft…",
+  "repairing…": "wird repariert…",
+  "still repairing…": "wird noch repariert…",
+  "nothing to repair ✔ manifold": "nichts zu reparieren ✔ manifold",
+  "repaired ✔ manifold": "repariert ✔ manifold",
+  "repaired what is clear · 1 place left, marked red": "repariert, was eindeutig ist · 1 Stelle bleibt, rot markiert",
+  "repaired what is clear · {n} places left, marked red": "repariert, was eindeutig ist · {n} Stellen bleiben, rot markiert",
+  "1 place could not be repaired": "1 Stelle ließ sich nicht reparieren",
+  "{n} places could not be repaired": "{n} Stellen ließen sich nicht reparieren",
+  "There is more than one way to mend it. The place is marked red, also through the body": "Es gibt mehr als eine Art, sie zu reparieren. Die Stelle ist rot markiert, auch durch den Körper hindurch",
+  "Show 1 of {n}": "1 von {n} anzeigen",
+  "Show again": "Noch einmal anzeigen",
+  "Next: {i} of {n}": "Nächste: {i} von {n}",
+  "Zoom to it": "Heranzoomen",
+  "place {i} of {n}": "Stelle {i} von {n}",
+
+  "select a body to separate into its parts": "wähle einen Körper aus, um ihn in seine Teile zu trennen",
+  "separating…": "wird getrennt…",
+  "still separating…": "wird noch getrennt…",
+  "separated into {n} bodies ✔": "in {n} Körper getrennt ✔"
 }

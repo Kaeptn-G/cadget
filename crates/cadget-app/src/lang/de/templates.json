@@ -39,8 +39,6 @@
   "type {sizes} + Enter": "tippe {sizes} + Enter",
   "type one angle in degrees": "tippe einen Winkel in Grad",
   "point at where it goes first": "zeige zuerst darauf, wo es hinkommt",
-  "Angle": "Winkel",
-  "Size": "Größe",
 
   "All templates": "Alle Vorlagen",
   "{name}, in the size it was saved in": "{name}, in der Größe, in der du es gespeichert hast",
@@ -61,7 +59,6 @@
   "Save as template": "Als Vorlage speichern",
   "Rename template": "Vorlage umbenennen",
   "Delete template": "Vorlage löschen",
-  "Rename": "Umbenennen",
   "Name": "Name",
   "Delete {name}? This cannot be undone. What you have placed with it stays.": "{name} löschen? Das lässt sich nicht rückgängig machen. Was du damit eingefügt hast, bleibt.",
   "saved as template {name}": "als Vorlage {name} gespeichert",

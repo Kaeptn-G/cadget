@@ -11,6 +11,7 @@ use cadget_core::{BodyKind, Command, CommandError, Document, EntityId, Scene};
 use eframe::egui;
 
 use crate::app::execute_in;
+use crate::lang::{message, tr};
 
 /// Space between Bodies imported together, in mm.
 const GAP: f64 = 10.0;
@@ -95,7 +96,7 @@ impl ImportJob {
     fn spawn(names: &[String], work: impl FnOnce() -> Step + Send + 'static) -> Self {
         let what = match names {
             [name] => name.clone(),
-            _ => format!("{} files", names.len()),
+            _ => tr!("{n} files", n = names.len()),
         };
         let (tx, result) = channel();
         std::thread::Builder::new()
@@ -154,18 +155,20 @@ impl Files {
             .map(|((name, _), n)| (name.as_str(), *n))
             .collect();
         match several[..] {
-            [(name, n)] => format!("{name} holds {n} parts."),
+            [(name, n)] => tr!("{name} holds {n} parts.", name = name, n = n),
             _ => {
                 let mut list: Vec<String> = (several.iter().take(5))
                     .map(|(name, n)| format!("{name} ({n})"))
                     .collect();
                 if several.len() > 5 {
-                    list.push(format!("{} more", several.len() - 5));
+                    list.push(tr!("{n} more", n = several.len() - 5));
                 }
                 let (some, all) = (several.len(), self.list.len());
-                format!(
-                    "{some} of {all} files hold several parts: {}.",
-                    list.join(", ")
+                tr!(
+                    "{some} of {all} files hold several parts: {list}.",
+                    some = some,
+                    all = all,
+                    list = list.join(", ")
                 )
             }
         }
@@ -251,22 +254,25 @@ impl Imported {
             [b] => {
                 let faces = b.mesh.faces.len();
                 let what = match b.kind {
-                    BodyKind::Editable => format!("Editable Body, {faces} faces"),
-                    BodyKind::Mesh => format!("Mesh Body, {faces} triangles"),
+                    BodyKind::Editable => tr!("Editable Body, {n} faces", n = faces),
+                    BodyKind::Mesh => tr!("Mesh Body, {n} triangles", n = faces),
                 };
                 match issue(b) {
-                    Some(issue) => format!(
-                        "imported {} ({what}) · not manifold: {issue} · right click it in the outliner to repair",
-                        b.name
+                    Some(issue) => tr!(
+                        "imported {name} ({what}) · not manifold: {issue} · right click it in the outliner to repair",
+                        name = b.name,
+                        what = what,
+                        issue = message(issue)
                     ),
-                    None => format!("imported {} ({what}) ✔", b.name),
+                    None => tr!("imported {name} ({what}) ✔", name = b.name, what = what),
                 }
             }
             _ => match bodies.iter().filter(|b| issue(b).is_some()).count() {
-                0 => format!("imported {} bodies ✔", bodies.len()),
-                bad => format!(
-                    "imported {} bodies · {bad} not manifold: right click them in the outliner to repair",
-                    bodies.len()
+                0 => tr!("imported {n} bodies ✔", n = bodies.len()),
+                bad => tr!(
+                    "imported {n} bodies · {bad} not manifold: right click them in the outliner to repair",
+                    n = bodies.len(),
+                    bad = bad
                 ),
             },
         };
@@ -274,9 +280,14 @@ impl Imported {
             if !text.is_empty() {
                 text += " · ";
             }
-            text += &format!("import of {name} failed: {why}");
+            text += &tr!(
+                "import of {name} failed: {error}",
+                name = name,
+                error = message(why)
+            );
             if self.failed.len() > 1 {
-                text += &format!(" · and {} more", self.failed.len() - 1);
+                text += " · ";
+                text += &tr!("and {n} more", n = self.failed.len() - 1);
             }
         }
         text

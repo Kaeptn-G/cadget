@@ -125,6 +125,23 @@ those of the actions, go through `translate`. The tests fail if a text in `tr!` 
 translation lacks a value or key, and if nothing uses it any more. In tests the window is English unless
 they call `lang::set`.
 
+Errors of `cadget-core`, `cadget-io` and `cadget-agent` are English texts, as agents get them, and those crates
+know nothing of languages. Where the window shows one, pass it through `lang::message`, which looks for it in
+`src/lang/de/messages.json`:
+
+```json
+"cannot cut '{name}': {error}": "„{name}“ lässt sich nicht schneiden: {error}"
+```
+
+`{n}` and `{id}` take whole numbers, `{error}` and `{what}` messages that are translated themselves, any other
+name takes any text. What has no pattern is shown in English. A test goes through the texts in the sources of these
+crates and of the app: a new one with a space in it needs `tr!`, a pattern, or a line in `NOT_SHOWN`
+(`src/lang/messages.rs`). It does not notice a text shown without `lang::message`, a single word without `tr!`,
+or a new message of the system or a library.
+
+German is longer. `src/app/german.rs` shows the cards in German and fails if texts leave the window or lie on
+each other.
+
 What agents, terminals, logs and files see stays English. `CADGET_LANGUAGE=de` picks the language for one run.
 
 ## Agents over MCP
