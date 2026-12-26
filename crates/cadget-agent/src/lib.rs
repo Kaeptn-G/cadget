@@ -10,5 +10,5 @@ pub mod tools;
 
 pub use tools::{
     Session, ToolDef, ToolOutput, call_tool, lock_session, render_scene_view, run_detached,
-    set_template_folder, tool_defs,
+    run_detached_in, set_template_folder, tool_defs,
 };

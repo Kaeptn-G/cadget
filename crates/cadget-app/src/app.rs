@@ -158,7 +158,7 @@ fn preview_of(cmd: &Command, doc: &Document) -> PreviewCache {
     }
 }
 
-/// Executes `cmd` on `doc` as one undo step. A Body that push/pull, a thread, an import or a
+/// Executes `cmd` on `doc` as one undo step. A Body that push/pull, a sphere, a thread, an import or a
 /// template makes while the Group `open` is open goes into that Group, or the
 /// Group an import made of several.
 pub(crate) fn execute_in(
@@ -171,6 +171,7 @@ pub(crate) fn execute_in(
         if let (
             Some(g),
             Command::PushPull(_)
+            | Command::DrawSphere(_)
             | Command::Thread(_)
             | Command::ImportMesh(_)
             | Command::PlaceTemplate(_),

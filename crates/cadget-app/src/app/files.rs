@@ -12,15 +12,8 @@ impl CadgetApp {
             .and_then(|f| cadget_io::load_project(f).map_err(|e| e.to_string()))
         {
             Ok(scene) => {
-                *self.session() = Session::opened(scene, Some(path.clone()));
-                self.close_section();
-                // Ids and revisions mean something else now.
-                self.preview_cache = None;
-                self.open_group = None;
+                self.switch_to(Session::opened(scene, Some(path.clone())));
                 self.status = format!("opened {}", path.display());
-                self.selection.clear();
-                self.copied.clear();
-                self.frame_all();
             }
             Err(e) => self.status = format!("open failed: {e}"),
         }
@@ -35,7 +28,13 @@ impl CadgetApp {
     }
 
     fn start_new(&mut self) {
-        *self.session() = Session::default();
+        self.switch_to(Session::default());
+        self.status = tr!("new project").into();
+    }
+
+    /// Goes on with another project; nothing that belongs to the old one stays.
+    fn switch_to(&mut self, session: Session) {
+        *self.session() = session;
         self.tools = Tools::default();
         self.tools.thread = self.settings.thread;
         // Ids and revisions mean something else now.
@@ -43,6 +42,7 @@ impl CadgetApp {
         self.cut_material = None;
         self.unrepaired = None;
         self.export_warning = None;
+        self.parts_question = None;
         self.outliner = Outliner::default();
         self.drag_start = None;
         self.orbit_pivot = None;
@@ -50,7 +50,6 @@ impl CadgetApp {
         self.selection.clear();
         self.copied.clear();
         self.frame_all();
-        self.status = tr!("new project").into();
     }
 
     /// File → Open recent: opens `path` from the list. If it is gone, says so
@@ -609,6 +608,34 @@ mod tests {
         // It closes without a question.
         h.run_with(Vec::new(), true);
         assert!(!h.sent.contains(&CancelClose));
+    }
+
+    #[test]
+    fn opening_forgets_the_old_project_like_new() {
+        let (mut h, dir, path) = changed();
+        let body = h.boxed(DVec3::ZERO, DVec3::splat(20.0));
+        h.app.session().save(None).unwrap();
+        let other = dir.path().join("other.cadget");
+        Session::default().save(Some(other.clone())).unwrap();
+        h.app.selection = vec![body];
+        h.app.copied = vec![body];
+        h.app.export_warning = Some(Vec::new());
+        h.app.outliner.rename(body, "Lid");
+        h.app.set_tool(ToolKind::Boolean);
+        h.app.start_section();
+
+        h.app.open_path(other.clone());
+        assert_eq!(h.app.session().path, Some(other));
+        assert!(h.app.export_warning.is_none() && !h.app.outliner.is_renaming());
+        assert!(h.app.selection.is_empty() && h.app.copied.is_empty());
+        assert!(h.app.tools.section.is_none() && h.app.tools.pending.is_none());
+        assert!(h.app.status.starts_with("opened "), "{}", h.app.status);
+
+        // A file that does not open changes nothing.
+        h.app.open_path(path);
+        h.app.outliner.rename(body, "Lid");
+        h.app.open_path(dir.path().join("missing.cadget"));
+        assert!(h.app.outliner.is_renaming());
     }
 
     #[test]

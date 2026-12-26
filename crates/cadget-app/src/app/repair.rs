@@ -78,10 +78,12 @@ impl CadgetApp {
         }
         let (tx, result) = channel();
         let (session, command) = (self.session.clone(), cmd.clone());
+        let project = self.session().id();
         std::thread::Builder::new()
             .name(format!("cadget {}", cmd.name()))
             .spawn(move || {
-                let done = cadget_agent::run_detached(&session, |s| s.doc.execute(&command));
+                let done =
+                    cadget_agent::run_detached_in(&session, project, |s| s.doc.execute(&command));
                 let _ = tx.send(done.and_then(|r| {
                     r.map_err(|e| match e {
                         CommandError::Invalid(why) => why,
@@ -507,6 +509,53 @@ mod tests {
         wait(&mut h);
         assert_eq!(h.scene().bodies.len(), 1 + 2);
         assert!(h.app.status.contains("2 not manifold"), "{}", h.app.status);
+    }
+
+    #[test]
+    fn an_import_does_not_reach_a_project_opened_meanwhile() {
+        let dir = tempfile::tempdir().unwrap();
+        let one = cube(DVec3::ZERO, 10.0, false);
+        let two = [one.clone(), cube(DVec3::X * 10.0, 10.0, false)].concat();
+        let one = stl(dir.path(), "one.stl", &one);
+        let two = stl(dir.path(), "two.stl", &two);
+        let mut h = Harness::new();
+        let ctx = h.ctx.clone();
+        // While the files are being read.
+        for path in [&one, &two] {
+            h.app.import_paths(vec![path.clone()]);
+            h.app.new_project(&ctx);
+            wait(&mut h);
+            assert!(h.app.parts_question.is_none());
+            assert_eq!(h.scene(), Scene::default());
+        }
+        // After they were read.
+        h.app.import_paths(vec![two]);
+        wait(&mut h);
+        let files = h.app.parts_question.take().unwrap();
+        h.app.new_project(&ctx);
+        h.app.finish_import(files, true);
+        wait(&mut h);
+        assert_eq!(h.scene(), Scene::default());
+        assert!(h.app.status.contains("another project"), "{}", h.app.status);
+    }
+
+    #[test]
+    fn a_sphere_goes_into_the_open_group() {
+        let mut h = Harness::new();
+        let id = h.boxed(DVec3::ZERO, DVec3::splat(5.0));
+        h.app.selection = vec![id];
+        h.app.group_selection();
+        let group = h.app.selection[0];
+        h.app.open_group = Some(group);
+        let sphere = cadget_core::command::DrawSphere {
+            center: [30.0, 0.0, 5.0],
+            radius: 5.0,
+            segments: None,
+        };
+        h.app.execute(Command::DrawSphere(sphere)).unwrap();
+        assert_eq!(h.scene().bodies_in(&[group]).len(), 2);
+        assert!(h.app.session().doc.undo());
+        assert_eq!(h.scene().bodies.len(), 1, "one step");
     }
 
     #[test]

@@ -104,6 +104,16 @@ pub struct Outliner {
 }
 
 impl Outliner {
+    #[cfg(test)]
+    pub fn rename(&mut self, id: EntityId, name: &str) {
+        self.renaming = Some((id, name.into()));
+    }
+
+    #[cfg(test)]
+    pub fn is_renaming(&self) -> bool {
+        self.renaming.is_some()
+    }
+
     /// Draws `nodes`; `selection` and `open_group` are shown highlighted.
     pub fn show(
         &mut self,

@@ -35,8 +35,9 @@ pub enum Step {
 }
 
 /// Files that were read and not added yet.
-#[derive(Default)]
 pub struct Files {
+    /// The [`Session::id`] of the project they are for.
+    project: u64,
     /// The name of each, and the Command that adds it or why there is none.
     list: Vec<(String, Result<Command, String>)>,
     /// How many closed parts each holds.
@@ -61,9 +62,14 @@ impl ImportJob {
         open: Option<EntityId>,
     ) -> Self {
         let names: Vec<String> = paths.iter().map(|p| body_name(p)).collect();
+        // Now, as another project may be open once the files are read.
+        let project = cadget_agent::lock_session(&session).id();
         Self::spawn(&names, move || {
-            let files = Files::new(paths.iter().map(|p| (body_name(p), read(p))).collect());
-            match files.parts.iter().any(|n| *n > 1) {
+            let list = paths.iter().map(|p| (body_name(p), read(p))).collect();
+            let files = Files::new(project, list);
+            // For a project that is gone there is nothing to ask; `import` says why.
+            let gone = cadget_agent::lock_session(&session).id() != project;
+            match !gone && files.parts.iter().any(|n| *n > 1) {
                 true => Step::Ask(files),
                 false => Step::Done(files.import(&session, open)),
             }
@@ -116,17 +122,23 @@ impl ImportJob {
 }
 
 impl Files {
-    fn new(list: Vec<(String, Result<Command, String>)>) -> Self {
+    fn new(project: u64, list: Vec<(String, Result<Command, String>)>) -> Self {
         let count = |c: &Result<Command, String>| match c {
             Ok(Command::ImportMesh(m)) => m.part_count(),
             _ => 1,
         };
         let parts = list.iter().map(|(_, c)| count(c)).collect();
-        Files { list, parts }
+        Files {
+            project,
+            list,
+            parts,
+        }
     }
 
     fn import(&self, session: &Mutex<Session>, open: Option<EntityId>) -> Imported {
-        let done = cadget_agent::run_detached(session, |s| add(&mut s.doc, &self.list, open));
+        let done = cadget_agent::run_detached_in(session, self.project, |s| {
+            add(&mut s.doc, &self.list, open)
+        });
         done.unwrap_or_else(|e| Imported {
             failed: (self.list.iter())
                 .map(|(name, _)| (name.clone(), e.clone()))
