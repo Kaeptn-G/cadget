@@ -5,6 +5,9 @@
 ### New
 
 - **Cadget speaks German.** It follows the language of your system; View → Language picks another.
+- **Screw threads.** The new tool Thread (`H`) makes threaded rods and threaded holes, M3 to M20 or any size
+  you like. Holes get a little room, so that a printed or a bought screw turns in them.
+- **For AI agents:** the tool `thread`.
 
 ### Fixed
 

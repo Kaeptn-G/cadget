@@ -98,7 +98,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   faint, so cavities and Bodies inside others show. What Bodies hide then attracts the cursor
   too, and hidden loose Edges and guides can be clicked; of Faces picking still takes the
   frontmost. Agents pass `transparent` to `render_view`.
-- Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `P` push/pull, `M` move (Ctrl = copy),
+- Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `H` thread, `P` push/pull, `M` move (Ctrl = copy),
   `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `G` drop, `D` lay flat,
   `Space` select,
   `Esc` cancel.
@@ -108,6 +108,12 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   Face of another Body puts what was placed onto that Face's plane instead (Lay flat turning
   the same Face against it), as one undo step; a `Ctrl` tap switches to the other side of the
   plane. Both move only along the plane's normal, never sideways. Also in the Edit menu.
+- Thread `H`: a click sets the middle on a Face or the ground, then the length is dragged or typed. A card
+  switches between rod and hole (a `Ctrl` tap does too) and holds the size: the metric threads M3 to M20,
+  coarse and fine, or any diameter and pitch; right-handed, no inches. A rod is a new Body of exactly
+  that diameter; a hole is cut into the clicked Body in one undo step and is wider by the Clearance
+  (0.3 mm in diameter at first). Size and Clearance are remembered. A hole as deep as the
+  Body or deeper is open at both ends. Below M6 the card says that a heat-set insert usually holds better.
 - Copy and paste: `Ctrl+C` copies the selection; `Ctrl+V` hangs a copy on the cursor, held at the
   middle of its underside, with Move. A click puts it down, typed values count from the original,
   `Esc` gives it up. The copy becomes the selection; every paste is one undo step. What is pasted
@@ -187,7 +193,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   That is the slicer's job (placing on a plane is a modeling aid, not print preparation).
 - Inch units.
 - Agent editing and recompiling the app's own source code.
-- Fillets/chamfers, text, textures, sweeps along a path, components (all post-MVP at the earliest;
+- Fillets/chamfers, text, textures, sweeps along a path (the Thread tool makes the one shape of this kind), components (all post-MVP at the earliest;
   sweeps and chamfers are the first candidates).
 
 ## MVP
@@ -292,7 +298,11 @@ app place at once and take a Face of another Body as the target afterwards); sph
 around the equator from the chord tolerance, at most 128 by default, half as many bands, poles
 exact; Sphere tool `K` works like Circle: center, then radius clicked or typed; edges between
 Faces count as drawn on purpose only when the Faces are parallel within 0.001°, so the facets
-meeting at a sphere's poles stay hidden).; CI (`.github/workflows/ci.yml`: fmt, clippy with `-D warnings`, tests on Linux and
+meeting at a sphere's poles stay hidden); threads (`thread` Command, `cadget-core::thread`: ISO 68-1 profile, the
+ridge built directly as Faces, rising over half a turn at each end; a hole is a boolean with such a thread and a
+countersink where it starts, reaching 1.5 pitches past an open end, but not into the next wall. A rod is an Editable
+Body, so its ends can be pulled and drawn on, and its small Faces show no soft edges. While the length
+is dragged a plain cylinder is shown (`preview_thread`); `thread` in `settings.json`); CI (`.github/workflows/ci.yml`: fmt, clippy with `-D warnings`, tests on Linux and
 Windows) and packaging with
 cargo-dist (`dist-workspace.toml`, `.github/workflows/release.yml`: a `v*` tag builds `cadget`
 for Linux x86_64/aarch64 and Windows x86_64 with shell and PowerShell
@@ -307,6 +317,14 @@ of CPU (it took about 100 ms for 82k triangles before); a warm pick under 0.1 ms
 3 ms. Import 0.55 s (was 5.8 s), then once: edge analysis 0.12 s, render geometry 0.02 s
 (24 MB on the GPU instead of 157 MB), BVH 0.15 s on the first pick. A committed Move 0.08 s
 plus 0.02 s render geometry and the BVH again on the next pick.
+
+Threads, measured the same way: a rod M10 × 30 (7,800 triangles) takes 1 ms and a hole of that size through a plate
+70 ms; M20 × 100 (22,700 triangles) 2 ms and 200 ms. The preview takes 3 ms.
+
+Known limits of threads: a thread is at least two pitches long, its pitch at most 0.46 of the diameter, and it has at
+most 60,000 steps along the helix. The far side of a through hole gets no countersink. A hole is only opened there if it is
+open all around at that depth, so a slanted far side needs a greater depth. The size of a finished thread cannot be
+changed; scaling one also scales its pitch.
 
 Hotkeys: one table (`cadget-app/src/hotkeys.rs`) lists every action with its id, name, group and
 default keys; `CadgetApp::act` (`src/app/keys.rs`) says what each does, for its key and its menu
