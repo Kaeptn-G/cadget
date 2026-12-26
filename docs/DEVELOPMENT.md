@@ -32,6 +32,32 @@ commands that come of it (`crates/cadget-docs/src/tour.rs`). They run through `c
 the site is built, so a tour that no longer works, or whose tool or typed value does not match its
 command, fails the tests.
 
+### Two languages
+
+Every page is there in English and in German. The English files are in `docs/site`, the German ones in
+`docs/site/de` under the same names; `index.html` becomes `de/index.html`, `tours/bracket.html` becomes
+`de/tours/bracket.html`. Ids stay the same, so `#thread` works in both. Change both languages together: the
+build and the tests fail if a page, a tour, a step, the text of a tool or a version is missing in one, and if a
+page or tour does not have the same tags, links and keys in both.
+
+- **Names from the app:** write `{{Push/Pull}}` with the English name in German pages, tours and `tools.json`.
+  It becomes what the German app says, from all files in `crates/cadget-app/src/lang/de`; an unknown name fails
+  the build.
+- **Tours:** a German tour has only texts. The `cadget` blocks stay in the English one, and a step whose moves
+  have a `say` gets a block that translates each of them:
+
+  ````
+  ```say
+  { "Click the circle": "Klicke auf den Kreis" }
+  ```
+  ````
+
+- **Page templates and viewer:** texts in `crates/cadget-docs/src` and `docs/site/assets/viewer.js` are written
+  in both languages where they are used (`lang.pick("Tours", "Touren")`, `inLanguage(…)`).
+- The descriptions of the agent tools come from the schemas and stay English.
+
+German here: short, plain sentences, "du", for people who print and do not know CAD.
+
 `.github/workflows/pages.yml` publishes the site after a push to `main` that changes it;
 GitHub Pages must be set to "GitHub Actions" in its settings.
 
@@ -50,10 +76,13 @@ bring it back, add its targets there and `macos-latest` in `ci.yml`. The MSI is 
 
 What is new for users is in [CHANGELOG.md](../CHANGELOG.md), in short words for people who print, not
 for programmers. It is the page "What's new" of the site and the text of the release on GitHub.
+[CHANGELOG.de.md](../CHANGELOG.de.md) says the same in German, for the German page; the release on GitHub is in
+English only.
 
-1. With every change a user notices, add a line under `## Unreleased` (add the heading at the top if it
-   is not there). The site does not show it yet.
-2. For the release, rename that heading to `## 0.2.0 - 2030-12-31` and raise the version in
+1. With every change a user notices, add a line to both files, under `## Unreleased` and
+   `## Unveröffentlicht` (add the heading at the top if it is not there). The site does not show it yet. The
+   tests fail if the two do not have the same versions, headings and number of entries.
+2. For the release, rename both headings to `## 0.2.0 - 2030-12-31` and raise the version in
    `Cargo.toml`; `cargo update --workspace` takes it over into `Cargo.lock`.
 3. Push to `main`, wait for CI, then push the tag `v0.2.0`.
 

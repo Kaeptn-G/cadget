@@ -5,6 +5,9 @@
 (() => {
   "use strict";
   const tour = window.CADGET_TOUR;
+  // Every text is here in both languages of the site.
+  const german = document.documentElement.lang === "de";
+  const inLanguage = (english, inGerman) => (german ? inGerman : english);
   const stage = document.querySelector(".stage");
   const $ = (selector) => stage.querySelector(selector);
   const canvas = $("canvas"), cursor = $(".cursor"), snap = $(".snap"), keycap = $(".keycap");
@@ -18,7 +21,10 @@
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   } catch {
-    hint.textContent = "This browser cannot show the 3D model (no WebGL).";
+    hint.textContent = inLanguage(
+      "This browser cannot show the 3D model (no WebGL).",
+      "Dieser Browser kann das 3D-Modell nicht zeigen (kein WebGL).",
+    );
     hint.hidden = false;
     return;
   }
@@ -228,8 +234,7 @@
     for (const c of stage.querySelectorAll(".card")) c.hidden = c.dataset.for !== name;
     if (card()) switchTo(card().dataset.on);
     for (const b of stage.querySelectorAll("[data-tool]")) b.setAttribute("aria-pressed", b.dataset.tool === name);
-    const label = { Circle: "Radius", Sphere: "Radius", Rectangle: "Size", Line: "Length", Rotate: "Angle", Scale: "Scale" };
-    $(".measure span").textContent = label[name] ?? "Distance";
+    $(".measure span").textContent = toolButton(name).dataset.value;
   };
   const point = (p, label) => {
     pointed = p;
@@ -404,11 +409,17 @@
   // Waits until the reader does the move.
   function expect(move, id) {
     const text = move.tool
-      ? `${move.say}, or click it above.`
-      : move.button ? `${move.say} below the tools.`
+      ? inLanguage(`${move.say}, or click it above.`, `${move.say} oder klicke es oben an.`)
+      : move.button ? inLanguage(`${move.say} below the tools.`, `${move.say} unter den Werkzeugen.`)
       : move.click ? `${move.say}.`
-      : move.key ? `${move.say}: press ${move.key} or click the key.`
-      : `${move.say} and press Enter, or click the box on the right.`;
+      : move.key ? inLanguage(
+        `${move.say}: press ${move.key} or click the key.`,
+        `${move.say}: Drücke ${move.key} oder klicke auf die Taste.`,
+      )
+      : inLanguage(
+        `${move.say} and press Enter, or click the box on the right.`,
+        `${move.say} und drücke Enter, oder klicke auf das Feld rechts.`,
+      );
     hint.textContent = text;
     hint.hidden = false;
     let want = null;
@@ -466,19 +477,20 @@
         on(keycap, "click", right);
         on($(".toolbar"), "click", (e) => {
           const b = e.target.closest("[data-tool]");
-          if (b && b !== want) wrong(`That is ${b.dataset.tool}. ${text}`);
+          if (b && b !== want) wrong(`${inLanguage("That is", "Das ist")} ${b.getAttribute("aria-label")}. ${text}`);
         });
       }
       let typed = "";
+      const sizes = (s) => s.replaceAll(",", ".").split(";").map(Number).join();
       on(window, "keydown", (e) => {
         if (e.altKey || e.key === "Tab" || e.key === "Shift" || e.key === "Control") return;
         if (move.type) {
-          if (/^[0-9.,;-]$/.test(e.key)) typed += e.key === "," ? "." : e.key;
+          if (/^[0-9.,;-]$/.test(e.key)) typed += e.key.replace(/[.,]/, inLanguage(".", ","));
           else if (e.key === "Backspace") typed = typed.slice(0, -1);
           else if (e.key !== "Enter" || !typed) return;
-          else if (typed.split(";").map(Number).join() === move.type.split(";").map(Number).join()) right();
+          else if (sizes(typed) === sizes(move.type)) right();
           else {
-            wrong(`The tour goes on with ${move.type}. ${text}`);
+            wrong(`${inLanguage("The tour goes on with", "Die Tour geht weiter mit")} ${move.type}. ${text}`);
             typed = "";
           }
           e.preventDefault();
@@ -519,7 +531,7 @@
     cursor.classList.remove("down", "moving");
     keycap.classList.remove("down");
     cursor.hidden = cursor.hidden || trying;
-    if (playButton) playButton.textContent = "Play again";
+    if (playButton) playButton.textContent = inLanguage("Play again", "Nochmal");
     try {
       if (still.matches && !trying) {
         mark(-1);
@@ -550,7 +562,9 @@
       cursorAt = null;
       if (trying) {
         const last = current === tour.steps.length - 1;
-        hint.textContent = last ? "Done. That was the last step." : "Done. Scroll on to the next step.";
+        hint.textContent = last
+          ? inLanguage("Done. That was the last step.", "Fertig. Das war der letzte Schritt.")
+          : inLanguage("Done. Scroll on to the next step.", "Fertig. Scrolle weiter zum nächsten Schritt.");
         hint.hidden = false;
       }
       return true;
@@ -568,7 +582,7 @@
     const step = tour.steps[index];
     const before = tour.steps[current];
     current = index;
-    canvas.setAttribute("aria-label", `3D model, step ${index + 1}: ${step.title}`);
+    canvas.setAttribute("aria-label", `${inLanguage("3D model, step", "3D-Modell, Schritt")} ${index + 1}: ${step.title}`);
     // Whoever turned the model keeps the direction until a step asks for another.
     const from = before && before.view === step.view ? direction() : new THREE.Vector3(...VIEWS[step.view]).normalize();
     const to = framing(step, from);

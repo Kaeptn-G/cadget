@@ -1,0 +1,80 @@
+<article class="page">
+<h1>Lass eine KI für dich bauen</h1>
+<p class="sub">Verbinde einen KI-Agenten mit Cadget, sag, was du brauchst, und sieh zu, wie es entsteht.</p>
+
+<div class="ai">
+<div>
+<p>Cadget spricht MCP, den üblichen Weg, auf dem KI-Programme andere Programme benutzen. Der Agent bekommt dieselben
+Werkzeuge wie du: Er zeichnet, zieht, misst, sieht sich das Ergebnis von allen Seiten an und verbessert sich.</p>
+<p>In Cadget selbst steckt keine KI, und es sendet nie von selbst etwas über dich oder deine Modelle. Im Internet fragt es
+nur nach einer <a href="get-started.html#updates">neuen Version von Cadget</a>, und nur, wenn du das erlaubst oder selbst startest.
+Den Agenten bringst du mit, zum Beispiel Claude Code. Was der Agent über dein Modell liest, geht an die Firma, die seine
+KI betreibt.</p>
+</div>
+<!-- agent example -->
+</div>
+
+<h2 id="choose">Zwei Wege zur Verbindung</h2>
+<table class="compare">
+<tr><th></th><th>Im offenen Fenster</th><th>Ohne Fenster</th></tr>
+<tr><th>Was passiert</th><td>Der Agent arbeitet in dem Projekt, das du offen hast.</td><td>Der Agent startet Cadget selbst, im Hintergrund, mit einer Datei.</td></tr>
+<tr><th>Gut für</th><td>Gemeinsam bauen: Du siehst zu, übernimmst, machst rückgängig.</td><td>Den Agenten allein arbeiten lassen, in Skripten oder auf einem Computer ohne Bildschirm.</td></tr>
+<tr><th>Du brauchst</th><td>Ein laufendes Cadget, solange der Agent arbeitet.</td><td>Nur den Dateinamen.</td></tr>
+<tr><th>Speichern</th><td>Du speicherst wie immer oder bittest den Agenten darum.</td><td>Der Agent muss speichern. Sag es ihm.</td></tr>
+</table>
+<p>Wenn du nicht sicher bist, nimm das Fenster.</p>
+
+<h2 id="window">Im offenen Fenster</h2>
+<ol>
+<li>Starte Cadget. Oben rechts steht <b>{{Agent ready}}</b>.</li>
+<li>Klicke darauf und wähle <b>{{Copy Claude Code command}}</b>. Dein Token ist schon darin: ein Passwort, das
+Cadget beim ersten Start für dich erzeugt hat.</li>
+<li>Füge den Befehl in ein Terminal ein, in dem Ordner, in dem du Claude Code benutzt, und führe ihn aus. Er sieht so aus:
+<pre><code>claude mcp add --transport http cadget http://127.0.0.1:7280/mcp --header "Authorization: Bearer &lt;dein Token&gt;"</code></pre>
+Kopiere ihn aus Cadget, nicht von hier, damit das echte Token darin steht.</li>
+<li>Starte dort Claude Code und bitte um ein Teil.</li>
+</ol>
+<p>Das machst du nur einmal; das Token bleibt gleich, wenn du Cadget neu startest. Bei einem anderen Agenten trägst du die
+Adresse <code>http://127.0.0.1:7280/mcp</code> als Server vom Typ HTTP ein, mit dem Header
+<code>Authorization: Bearer</code> und dem Token. Du bekommst es mit <b>{{Copy token}}</b> im selben Menü.</p>
+<p>Jeder Aufruf des Agenten ist ein Schritt, den du rückgängig machen kannst. Schickt er eine Liste von Befehlen auf einmal,
+ist auch das ein Schritt.</p>
+<p>Der Agent arbeitet an dem Projekt im Fenster. Öffnest du ein anderes oder beginnst ein neues, macht er dort weiter.</p>
+
+<h2 id="background">Ohne Fenster</h2>
+<p>Für Claude Code führst du das einmal in einem Terminal aus, mit deinem eigenen Dateinamen:</p>
+<pre><code>claude mcp add cadget-file -- cadget mcp --file /pfad/zu/teil.cadget</code></pre>
+<p>Viele andere Programme nehmen dasselbe als Eintrag in ihren Einstellungen:</p>
+<pre><code>{
+  "mcpServers": {
+    "cadget-file": {
+      "command": "cadget",
+      "args": ["mcp", "--file", "/pfad/zu/teil.cadget"]
+    }
+  }
+}</code></pre>
+<p>Findet das Programm <code>cadget</code> nicht, schreib den ganzen Pfad hin. Eine Datei, die es noch nicht gibt, entsteht,
+wenn der Agent speichert. Öffne dieselbe Datei nicht gleichzeitig im Fenster: Keine Seite sieht, was die andere
+ändert.</p>
+
+<h2 id="ask">So fragst du richtig</h2>
+<ul>
+<li>Nenne Maße in Millimetern und sag, wozu das Teil passen muss: „ein Haken für ein 25-mm-Rohr“.</li>
+<li>Sag, wie du es drucken willst, zum Beispiel flach und ohne Stützen.</li>
+<li>Bitte den Agenten, sich das Ergebnis von mehreren Seiten anzusehen, bevor er fertig meldet.</li>
+<li>Miss selbst nach, was wichtig ist. Ein Agent kann sich bei einem Maß irren und trotzdem sicher klingen.</li>
+</ul>
+
+<h2 id="safe">Was ein Agent darf</h2>
+<p>Er kann das offene Projekt ändern und Dateien unter jedem Pfad importieren, speichern und exportieren, den er nennt. Dateien
+löschen kann er nicht, aber beim Speichern kann er eine überschreiben. Er kann deine <a href="tools.html#templates">Vorlagen</a> benutzen,
+aber keine speichern, umbenennen oder löschen. Die meisten Agenten fragen dich, bevor sie ein Werkzeug benutzen.</p>
+<p>Die Verbindung zum Fenster geht nur auf deinem eigenen Computer und nur mit dem Token. <b>{{New token}}</b> im Menü sperrt
+jeden Agenten aus, der das alte hat. Willst du die Verbindung ausschalten, starte Cadget mit
+<code>cadget --no-mcp</code>; <code>--mcp-port</code> wählt einen anderen Port.</p>
+
+<h2 id="tools">Alle Werkzeuge für Agenten</h2>
+<p>Diese Liste bekommen Agenten mit allen Einzelheiten, wenn sie sich verbinden. Du brauchst sie nur, wenn du Skripte
+schreibst. Sie ist auf Englisch, weil auch die Agenten sie so lesen.</p>
+<!-- agent tools -->
+</article>

@@ -248,7 +248,7 @@ pub fn model(tour: &Tour) -> Model {
                 ctrl: m.what.ctrl,
                 selects: m.selects.and_then(|id| shape_in(&last, id)),
                 typed: m.what.typed.clone(),
-                say: say(m),
+                say: m.say.clone(),
                 snap: m.what.snap.clone(),
                 shapes: only_shapes(&last),
                 change,
@@ -271,19 +271,6 @@ pub fn model(tour: &Tour) -> Model {
         steps,
         light: Colours::of(&Palette::light()),
         dark: Colours::of(&Palette::dark()),
-    }
-}
-
-/// What to tell the reader to do.
-pub fn say(m: &crate::tour::Done) -> String {
-    match (&m.what.say, m.tool, &m.what.typed) {
-        (Some(text), _, _) => text.clone(),
-        (None, _, _) if m.what.button.is_some() => {
-            format!("Click {}", m.what.button.as_deref().unwrap_or_default())
-        }
-        (None, Some(t), _) => format!("Press {} for {}", t.key, t.name),
-        (None, None, Some(v)) => format!("Type {v}"),
-        _ => String::new(),
     }
 }
 

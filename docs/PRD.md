@@ -418,7 +418,11 @@ from the schemas). In a tour the text scrolls beside a stage that looks like the
 box and a model that can be turned (three.js, bundled, no CDN). Each step is a list of moves
 (tool, button, key, click, typed value) that the stage plays with a cursor, or, with "Try it yourself",
 waits for the reader to do. The Commands behind them run through the core at build time, and Faces
-a move made or changed are highlighted. Pages follow the light and dark themes and need no server. Done: the
+a move made or changed are highlighted. Pages follow the light and dark themes and need no server.
+Every page, tour and list of releases is there in English and, below `de/`, in German; a switch at the top right leads
+to the same page in the other language. English is the default and nothing redirects by the browser's language. Names of
+tools, menus and buttons in the German pages come from the German texts of the app; the descriptions of the agent
+tools and the pictures are English in both. A German tour takes its moves from the English one. Done: the
 builder, the viewer, the start page, the three tours, Get started, tools and keys, concepts, agents (both ways to connect,
 an example whose commands run at build time, all agent tools from their schemas).
 

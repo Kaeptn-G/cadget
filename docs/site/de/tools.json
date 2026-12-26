@@ -1,0 +1,18 @@
+{
+  "Select": "Wähle Körper und Flächen aus, oder ziehe einen Rahmen um mehrere.",
+  "Line": "Zeichne Kante für Kante. Schließt sich die Linie, wird eine Fläche daraus.",
+  "Rectangle": "Zwei Ecken, oder Breite und Tiefe eingetippt.",
+  "Circle": "Mittelpunkt und Radius, auf dem Boden oder auf jeder Fläche.",
+  "Sphere": "Eine Kugel aus Mittelpunkt und Radius.",
+  "Thread": "Ein Schraubengewinde: als Stange oder als Loch in einem Körper. M3 bis M20 oder jede andere Größe.",
+  "Push/Pull": "Ziehe eine Fläche zu einem Körper hoch, oder drücke sie hinein für ein Loch.",
+  "Move": "Nimm einen Punkt und setze ihn auf einen anderen. Ctrl macht eine Kopie.",
+  "Rotate": "Drehe um einen Punkt, nach Augenmaß oder mit eingetippten Grad.",
+  "Scale": "Um einen Faktor oder auf ein Maß wie 25mm. Mit „{{Face}}“ macht es Kegel und Senkungen.",
+  "Drop": "Setze einen Körper senkrecht nach unten auf den Boden oder eine Fläche.",
+  "Lay flat": "Klicke eine Fläche an, und der Körper dreht sich so, dass er darauf liegt.",
+  "Tape measure": "Miss Abstände und setze Hilfslinien.",
+  "Boolean": "Verbinde zwei Körper, zieh einen ab oder behalte, was beide gemeinsam haben.",
+  "Section": "Schau hinein, schneide Teile durch und setze Stifte, die sie wieder verbinden.",
+  "Templates": "Umrisse für Muttern, Langlöcher, Gehäuse, Schlüssellöcher und Wellen, dazu Teile, die du selbst gespeichert hast."
+}

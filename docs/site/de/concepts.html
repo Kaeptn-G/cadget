@@ -1,0 +1,73 @@
+<article class="page">
+<h1>So funktioniert’s</h1>
+<p class="sub">Ein paar Ideen, die erklären, warum Cadget sich so verhält.</p>
+
+<h2 id="faces">Erst flach, dann mit Volumen</h2>
+<p>Du zeichnest flache Formen: auf dem Boden oder auf einer Seite von etwas, das schon da ist. Eine geschlossene
+Form ist eine <em>Fläche</em>. {{Push/Pull}} macht aus einer Fläche auf dem Boden einen Körper. Eine Fläche, die du auf
+einen Körper gezeichnet hast, kannst du herausziehen oder hineindrücken. Drückst du sie ganz durch, bleibt ein Loch.</p>
+<p>Gerade Wände werden schräg, wenn du eine einzelne Fläche skalierst: Ein Zylinder, dessen Oberseite schrumpft, wird
+ein Kegel, und in eine runde Tasche mit kleinerem Boden passt der Kopf einer Senkschraube.</p>
+<p>Es gibt keine Liste früherer Schritte, die du pflegen musst. Was du siehst, ist das Modell, und du änderst es,
+indem du direkt daran arbeitest. {{Undo}} nimmt die Schritte der Reihe nach zurück.</p>
+
+<h2 id="bodies">Körper bleiben getrennt</h2>
+<p>Was Volumen hat, ist ein <em>Körper</em>. Zwei Körper dürfen sich berühren oder sogar überlappen und sind
+trotzdem noch zwei: Du kannst einen wieder wegschieben, und ein kleiner Spalt dazwischen bleibt, wie du ihn gemacht
+hast. Genau das willst du bei einem Deckel, einem Scharnier und allem anderen, was sich trennen lassen soll.</p>
+<p>Soll es doch ein Teil werden, nimm das Werkzeug {{Boolean}}: <em>{{Union}}</em> verbindet zwei Körper, <em>{{Subtract}}</em>
+nimmt einen vom anderen weg, <em>{{Intersect}}</em> behält, was beide gemeinsam haben.</p>
+
+<h2 id="precision">Maße sind genau</h2>
+<p>Alle Maße sind Millimeter, auf 0,01 mm genau. Das ist feiner, als Drucker arbeiten. Tippe ein Maß ein, wenn ein
+Werkzeug darauf wartet. Punkte bekommst du durch <em>Einrasten</em>: In der Nähe einer Ecke, der Mitte einer Kante,
+eines Kreismittelpunkts oder einer Achse springt der Cursor dorthin und sagt dir, was er gefunden hat.
+Er springt nur zu dem, was du siehst. Willst du etwas hinter einem Körper erreichen, drücke <kbd>V</kbd>, um durch
+alle Körper zu sehen, oder drehe die Ansicht. Der Ursprung und die Achsen gehen immer.</p>
+<p>Kreise und Kugeln bestehen aus kurzen geraden Kanten, wie in jeder Datei für einen Drucker. Es sind so viele, dass
+ein Kreis nie mehr als 0,01 mm abweicht.</p>
+<p>Gedruckte Teile werden etwas dicker als gezeichnet. Lass bei zwei Teilen, die ineinander gleiten, einen Spalt;
+0,2 mm auf jeder Seite sind ein guter Anfang. Das Werkzeug <a href="tools.html#thread">{{Thread}}</a> macht das für dich:
+Seine Löcher sind etwas weiter als die Schraube.</p>
+
+<h2 id="guides">Hilfslinien helfen beim Zielen</h2>
+<p>Das Werkzeug {{Tape measure}} setzt gestrichelte Linien und Punkte in genauem Abstand zu einer Kante oder einem Punkt. Werkzeuge
+rasten daran ein, auch dort, wo sie sich kreuzen. Sie werden mit dem Projekt gespeichert, aber nie exportiert.</p>
+
+<h2 id="templates">Vorlagen sparen Arbeit</h2>
+<p>Manche Formen brauchst du immer wieder: die Tasche für eine Mutter, das Langloch für eine Schraube, das Schlüsselloch
+auf der Rückseite. Cadget bringt Umrisse dafür mit; du gibst die Größe an und drückst oder ziehst. Was du selbst baust
+und wieder brauchst, einen Fuß oder einen Clip, kannst du auch als Vorlage speichern. Was du damit einfügst, ist eine Kopie:
+Änderst du die Vorlage später, bleibt es, wie es ist.</p>
+
+<h2 id="groups">Gruppen halten Ordnung</h2>
+<p>Eine Gruppe enthält Körper und andere Gruppen. Verschiebst oder löschst du sie oder blendest du sie aus, gilt das für alles
+darin, und die Körper bleiben trotzdem getrennt. Ausgeblendete Körper werden nicht exportiert. So kannst du ein Teil nach dem
+anderen exportieren.</p>
+<p>In einer 3MF-Datei ist eine Gruppe ein Objekt, und ihre Körper sind seine Teile, mit ihren Namen. Im Slicer behalten
+sie ihren Platz, und du kannst jedem Teil dort eine eigene Farbe geben. Körper außerhalb von Gruppen sind eigene
+Objekte. Eine STL-Datei kennt weder Teile noch Namen: Alles darin ist eine einzige Form.</p>
+
+<h2 id="manifold">Was ein Teil druckbar macht</h2>
+<p>Ein Slicer muss wissen, was innen und was außen ist. Das geht nur, wenn die Oberfläche eines Körpers geschlossen
+ist, ohne Lücken und überzählige Flächen, und sich nicht selbst durchdringt. Das Fachwort dafür ist
+<em>manifold</em>. Was du in Cadget baust, bleibt so. Dateien von anderswo können Löcher haben, überzählige
+Flächen, Teile mit einer gemeinsamen Kante oder Teile, die sich überlappen. Cadget markiert so einen Körper in der
+{{Outliner}}; dort findest du mit einem Rechtsklick {{Repair}}. Und es warnt dich, bevor es einen exportiert.</p>
+<p>Teile eines Körpers, die sich überlappen, werden beim Reparieren zu einem einzigen. Willst du sie getrennt halten,
+nimm stattdessen <em>{{Separate into parts}}</em>.</p>
+<p>Manchmal lässt sich eine Stelle auf mehr als eine Art reparieren. Dann rät Cadget nicht: Es sagt dir, wie viele
+Stellen übrig sind, und markiert sie rot, auch durch den Körper hindurch. <em>{{Show}}</em> bringt dich zu einer nach
+der anderen.</p>
+
+<h2 id="meshes">Importierte Dateien</h2>
+<p>Eine STL-Datei ist nur ein Haufen Dreiecke. Hat das Teil ebene Seiten, findet Cadget sie wieder, und du kannst
+weitermachen, als hättest du es gezeichnet. Runde und organische Formen bleiben ein <em>Netzkörper</em>: Du kannst sie
+verschieben, skalieren, durchschneiden und mit {{Boolean}} verwenden, aber nicht darauf zeichnen und ihre Flächen nicht drücken oder
+ziehen.</p>
+<p>Enthält eine Datei mehrere Teile, fragt Cadget, ob es sie trennen soll. Jedes Teil ist dann ein eigener Körper, und
+alle liegen in einer Gruppe mit dem Namen der Datei. Sie bleiben, wo sie waren, ein Einsatz sitzt also weiter in seiner
+Schachtel. Das geht auch später: <em>{{Separate into parts}}</em> steht im Menü {{Edit}} und erscheint in der {{Outliner}}
+bei einem Rechtsklick.</p>
+<p>Du kannst mehrere Dateien auf einmal importieren oder sie ins Fenster ziehen. Sie stehen dann nebeneinander.</p>
+</article>

@@ -8,6 +8,7 @@ on:
     paths:
       - "docs/site/**"
       - "CHANGELOG.md"
+      - "CHANGELOG.de.md"
       - "Cargo.toml"
       - "crates/cadget-docs/**"
       - "crates/cadget-core/**"
@@ -15,6 +16,7 @@ on:
       - "crates/cadget-agent/**"
       - "crates/cadget-io/**"
       - "crates/cadget-app/assets/cadget.svg"
+      - "crates/cadget-app/src/lang/de/**"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

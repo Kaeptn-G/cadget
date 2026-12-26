@@ -12,6 +12,15 @@ use egui::{Align, Align2, Area, Id, Layout, Margin, RichText, Stroke, vec2};
 /// Where the documentation site is published.
 const DOCUMENTATION: &str = "https://kaeptn-g.github.io/cadget/";
 
+/// The address of a page of the website in the language of the window.
+fn documentation(page: &str) -> String {
+    let language = match lang::get() {
+        lang::Language::English => "",
+        lang::Language::German => "de/",
+    };
+    format!("{DOCUMENTATION}{language}{page}")
+}
+
 /// Distance of the cards from the window edge.
 const INSET: f32 = 16.0;
 const OUTLINER_WIDTH: f32 = 256.0;
@@ -337,8 +346,7 @@ impl CadgetApp {
                 (tr!("AI agents"), "agents.html"),
             ] {
                 if ui.button(label).clicked() {
-                    let url = format!("{DOCUMENTATION}{page}");
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    (ui.ctx()).open_url(egui::OpenUrl::new_tab(documentation(page)));
                 }
             }
             ui.separator();
@@ -1030,6 +1038,15 @@ mod tests {
     fn long_names_lose_their_middle() {
         assert_eq!(shortened("Gehäuse", 7), "Gehäuse");
         assert_eq!(shortened("Gehäusedeckel", 9), "Gehä…ckel");
+    }
+
+    #[test]
+    fn help_opens_the_website_in_the_language_of_the_window() {
+        let tours = "https://kaeptn-g.github.io/cadget/index.html#tours";
+        assert_eq!(documentation("index.html#tours"), tours);
+        lang::set(lang::Language::German);
+        let tours = "https://kaeptn-g.github.io/cadget/de/index.html#tours";
+        assert_eq!(documentation("index.html#tours"), tours);
     }
 
     #[test]
