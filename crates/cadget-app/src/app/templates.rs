@@ -86,7 +86,7 @@ impl CadgetApp {
                     ui.separator();
                     ui.label(small(tr!("Your own")));
                     if let Some(problem) = &self.shelf.problem {
-                        let text = tr!("the folder cannot be read: {error}", error = problem);
+                        let text = tr!("the folder cannot be read: {error}", error = lang::message(problem));
                         ui.colored_label(c.warn, text);
                     } else if self.shelf.items.is_empty() && read {
                         ui.label(small(tr!(
@@ -178,7 +178,11 @@ impl CadgetApp {
         let opened = std::fs::create_dir_all(&path).and_then(|()| show_folder(&path));
         self.status = match opened {
             Ok(()) => tr!("templates are in {folder}", folder = shown),
-            Err(e) => tr!("cannot open {folder}: {error}", folder = shown, error = e),
+            Err(e) => tr!(
+                "cannot open {folder}: {error}",
+                folder = shown,
+                error = lang::message(e)
+            ),
         };
     }
 
@@ -261,7 +265,7 @@ impl CadgetApp {
             Err(cadget_io::IoError::Io(e)) if e.kind() == std::io::ErrorKind::InvalidInput => {
                 q.problem = tr!("This cannot be a name.").into();
             }
-            Err(e) => q.problem = tr!("That did not work: {error}", error = e),
+            Err(e) => q.problem = tr!("That did not work: {error}", error = lang::message(e)),
         }
         self.shelf.refresh();
     }
@@ -376,7 +380,11 @@ fn own_tile(ui: &mut egui::Ui, c: &Colors, item: &Item) -> Option<Did> {
     egui::Popup::menu(&button).show(&mut menu);
     let tip = match &item.content {
         Ok(_) => name.clone(),
-        Err(e) => tr!("{name} cannot be used: {error}", name = name, error = e),
+        Err(e) => tr!(
+            "{name} cannot be used: {error}",
+            name = name,
+            error = lang::message(e)
+        ),
     };
     if tile.on_hover_text(&tip).clicked() {
         did = Some(match &item.content {

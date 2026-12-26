@@ -3,11 +3,16 @@
 //! German. The English text is the key, so what lacks a translation shows in
 //! English, and the tests find it.
 //!
-//! What agents, terminals and files get to see is never translated.
+//! What agents, terminals and files get to see is never translated. Errors of
+//! the other crates, which know nothing of languages, arrive in English;
+//! [`message`] translates them where the window shows them.
 
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::sync::LazyLock;
+
+mod messages;
+pub use messages::message;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Language {
@@ -114,12 +119,27 @@ pub use current::{get, set};
 /// The German texts, a file for each part of the app.
 const GERMAN: &[(&str, &str)] = &[
     ("menus.json", include_str!("lang/de/menus.json")),
+    ("tools.json", include_str!("lang/de/tools.json")),
+    ("cards.json", include_str!("lang/de/cards.json")),
+    ("commands.json", include_str!("lang/de/commands.json")),
+    ("files.json", include_str!("lang/de/files.json")),
+    ("section.json", include_str!("lang/de/section.json")),
+    ("hotkeys.json", include_str!("lang/de/hotkeys.json")),
     ("repair.json", include_str!("lang/de/repair.json")),
     ("recent.json", include_str!("lang/de/recent.json")),
     ("updates.json", include_str!("lang/de/updates.json")),
     ("templates.json", include_str!("lang/de/templates.json")),
     ("thread.json", include_str!("lang/de/thread.json")),
 ];
+
+/// What the German files say, for a test of the fonts.
+#[cfg(test)]
+pub fn german_files() -> impl Iterator<Item = &'static str> {
+    GERMAN
+        .iter()
+        .map(|(_, text)| *text)
+        .chain([messages::MESSAGES])
+}
 
 static TO_GERMAN: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
     let parse = |(name, text): &(&str, &str)| -> HashMap<String, String> {
@@ -182,6 +202,7 @@ pub(crate) use tr;
 mod tests {
     use super::*;
     use crate::hotkeys::{Action, Group};
+    use cadget_core::Command;
     use std::collections::BTreeSet;
     use std::path::Path;
 
@@ -230,6 +251,11 @@ mod tests {
         panic!("a string without an end");
     }
 
+    /// The English texts of the tables: names of actions and the like.
+    pub fn table() -> impl Iterator<Item = String> {
+        TO_GERMAN.keys().cloned()
+    }
+
     /// What stands in braces in `text`: values and keys.
     fn places(text: &str) -> BTreeSet<&str> {
         let ends = text.split('{').skip(1);
@@ -245,6 +271,8 @@ mod tests {
         );
         texts.extend(Action::all().map(|a| a.name().to_string()));
         texts.extend(Group::ALL.map(|g| g.name().to_string()));
+        texts.extend(Command::specs().into_iter().map(|c| c.name.to_string()));
+        texts.extend(messages::snaps());
         assert!(texts.contains("Undo") && texts.contains("System"));
 
         let missing: Vec<_> = (texts.iter())

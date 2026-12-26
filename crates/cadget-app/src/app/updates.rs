@@ -320,7 +320,10 @@ impl CadgetApp {
             Ok(()) => tr!("Cadget does not look for new versions by itself").into(),
             Err(e) => {
                 self.updates.allowed = store.allowed();
-                tr!("the setting was not saved: {error}", error = e)
+                tr!(
+                    "the setting was not saved: {error}",
+                    error = lang::message(e)
+                )
             }
         };
     }

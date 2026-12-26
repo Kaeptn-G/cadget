@@ -14,6 +14,8 @@ pub(super) struct Harness {
     pub modifiers: Modifiers,
     /// The texts on screen after the last frame, and where they are.
     pub texts: Vec<(String, Rect)>,
+    /// Of the window.
+    pub size: Vec2,
     time: f64,
 }
 
@@ -32,6 +34,7 @@ impl Harness {
             sent: Vec::new(),
             modifiers: Modifiers::NONE,
             texts: Vec::new(),
+            size: Vec2::new(1280.0, 800.0),
             time: 0.0,
         };
         h.run(Vec::new()); // the first frame only lays things out
@@ -48,7 +51,7 @@ impl Harness {
         self.time += 0.05;
         let mut input = egui::RawInput {
             time: Some(self.time),
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             events,
             ..Default::default()
         };

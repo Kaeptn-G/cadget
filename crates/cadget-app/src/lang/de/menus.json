@@ -70,5 +70,14 @@
   "AI agents": "KI-Agenten",
   "Licenses": "Lizenzen",
 
-  "Cancel": "Abbrechen"
+  "Cancel": "Abbrechen",
+  "Unsaved changes": "Nicht gespeicherte Änderungen",
+  "Hide": "Ausblenden",
+  "Not manifold": "Nicht manifold",
+  "Clearance": "Spiel",
+  "Show": "Anzeigen",
+  "Size": "Größe",
+  "Angle": "Winkel",
+  "Rename": "Umbenennen",
+  "Close": "Schließen"
 }

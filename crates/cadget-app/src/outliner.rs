@@ -8,6 +8,7 @@ use cadget_core::{BodyKind, EntityId, Scene};
 use eframe::egui::{self, Key, RichText, Sense};
 
 use crate::icons::{self, Icon, PaintIcon};
+use crate::lang::{message, tr};
 use crate::theme::Colors;
 
 /// One Group or Body in the tree.
@@ -185,7 +186,7 @@ impl Outliner {
         actions: &mut Vec<Action>,
     ) {
         let colors = Colors::of(ui.ctx().theme());
-        let tip = if n.hidden { "Show" } else { "Hide" };
+        let tip = if n.hidden { tr!("Show") } else { tr!("Hide") };
         let selected = selection.contains(&n.id);
 
         if let Some((id, text)) = &mut self.renaming
@@ -231,12 +232,15 @@ impl Outliner {
                 .sense(Sense::click_and_drag()),
         );
         if n.is_mesh {
-            r = r.on_hover_text("Mesh Body: move, rotate, scale and booleans only");
+            r = r.on_hover_text(tr!("Mesh Body: move, rotate, scale and booleans only"));
         }
         if let Some(issue) = &n.issue {
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
             Icon::Warning.paint(ui.painter(), rect.shrink(1.0), colors.warn, 2.0);
-            resp.on_hover_text(format!("Not manifold: {issue}. Right click → Repair"));
+            resp.on_hover_text(tr!(
+                "Not manifold: {issue}. Right click → Repair",
+                issue = message(issue)
+            ));
         }
         let eye_color = if n.hidden {
             colors.disabled
@@ -273,16 +277,16 @@ impl Outliner {
             actions.push(Action::Select(n.id, ui.input(|i| i.modifiers)));
         }
         r.context_menu(|ui| {
-            if ui.button("Rename").clicked() {
+            if ui.button(tr!("Rename")).clicked() {
                 self.renaming = Some((n.id, n.name.clone()));
                 ui.close();
             }
             if n.is_group {
-                if ui.button("Open group").clicked() {
+                if ui.button(tr!("Open group")).clicked() {
                     actions.push(Action::Open(n.id));
                     ui.close();
                 }
-                if ui.button("Ungroup").clicked() {
+                if ui.button(tr!("Ungroup")).clicked() {
                     actions.push(Action::Ungroup(n.id));
                     ui.close();
                 }
@@ -293,18 +297,18 @@ impl Outliner {
             }
             if !n.is_group {
                 ui.separator();
-                if ui.button("Repair").clicked() {
+                if ui.button(tr!("Repair")).clicked() {
                     actions.push(Action::Repair(n.id));
                     ui.close();
                 }
-                if ui.button("Separate into parts").clicked() {
+                if ui.button(tr!("Separate into parts")).clicked() {
                     actions.push(Action::Separate(n.id));
                     ui.close();
                 }
                 let (label, to) = if n.is_mesh {
-                    ("Convert to Editable Body", BodyKind::Editable)
+                    (tr!("Convert to Editable Body"), BodyKind::Editable)
                 } else {
-                    ("Convert to Mesh Body", BodyKind::Mesh)
+                    (tr!("Convert to Mesh Body"), BodyKind::Mesh)
                 };
                 if ui.button(label).clicked() {
                     actions.push(Action::Convert(n.id, to));

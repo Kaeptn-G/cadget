@@ -105,7 +105,10 @@ impl CadgetApp {
         if done {
             self.settings.thread = *size;
             if let Err(e) = self.settings.save() {
-                self.status = tr!("the size of the thread was not saved: {error}", error = e);
+                self.status = tr!(
+                    "the size of the thread was not saved: {error}",
+                    error = lang::message(e)
+                );
             }
         }
     }

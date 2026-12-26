@@ -8,6 +8,8 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use cadget_core::Scene;
 use eframe::egui;
 
+use crate::lang::tr;
+
 /// What goes on once unsaved changes are saved or given up.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Next {
@@ -83,7 +85,7 @@ impl FileDialog {
     /// Opens the dialog on top of the window behind `frame`. Call on the main thread.
     pub fn show(purpose: Purpose, frame: &eframe::Frame) -> Self {
         let dialog = rfd::AsyncFileDialog::new().set_parent(frame);
-        let project = |d: rfd::AsyncFileDialog| d.add_filter("Cadget project", &["cadget"]);
+        let project = |d: rfd::AsyncFileDialog| d.add_filter(tr!("Cadget project"), &["cadget"]);
         let stl = |d: rfd::AsyncFileDialog| d.add_filter("STL", &["stl"]);
         // macOS wants the dialog made here; waiting for it can happen anywhere.
         match &purpose {
@@ -98,7 +100,14 @@ impl FileDialog {
                     .into_iter()
                     .fold(dialog, |d, f| {
                         let ext = f.extension();
-                        d.add_filter(format!("{} (name.{ext})", ext.to_uppercase()), &[ext])
+                        d.add_filter(
+                            tr!(
+                                "{format} (name.{ext})",
+                                format = ext.to_uppercase(),
+                                ext = ext
+                            ),
+                            &[ext],
+                        )
                     })
                     .set_file_name(format!("part.{}", format.extension()))
                     .save_file();

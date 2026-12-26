@@ -417,7 +417,7 @@ impl CadgetApp {
             updates: updates::Updates::start(screenshot),
             drag_start: None,
             modifiers: Modifiers::NONE,
-            status: "[{rectangle} rectangle · ][{circle} circle · ][{push_pull} push/pull · ][{boolean} boolean · ][{select} select · ]type values + Enter[ · {snap} snap]".into(),
+            status: tr!("[{rectangle} rectangle · ][{circle} circle · ][{push_pull} push/pull · ][{boolean} boolean · ][{select} select · ]type values + Enter[ · {snap} snap]").into(),
             viewport,
             viewport_rect: Rect::NOTHING,
         };
@@ -439,10 +439,11 @@ impl CadgetApp {
         let what = match self.hotkeys.problems.as_slice() {
             [] => return,
             [one] => one.clone(),
-            [first, rest @ ..] => format!(
-                "{first} · {} more, see Edit → {}",
-                rest.len(),
-                Action::Hotkeys.title()
+            [first, rest @ ..] => tr!(
+                "{first} · {n} more, see Edit → {name}",
+                first = first,
+                n = rest.len(),
+                name = Action::Hotkeys.title()
             ),
         };
         let opened = match self.session().path {
@@ -479,8 +480,8 @@ impl CadgetApp {
             result
         };
         match &result {
-            Ok(_) => self.status = format!("{} ✔", cmd.name()),
-            Err(e) => self.status = format!("{}: {e}", cmd.name()),
+            Ok(_) => self.status = format!("{} ✔", lang::translate(cmd.name())),
+            Err(e) => self.status = failed(&cmd, e),
         }
         result
     }
@@ -488,18 +489,21 @@ impl CadgetApp {
     fn toggle_snap(&mut self) {
         self.settings.auto_snap = !self.settings.auto_snap;
         self.status = match self.settings.save() {
-            Ok(()) if self.settings.auto_snap => "auto-snap on".into(),
-            Ok(()) => "auto-snap off[ ({snap} turns it back on)]".into(),
-            Err(e) => format!("auto-snap toggled, but the setting was not saved: {e}"),
+            Ok(()) if self.settings.auto_snap => tr!("auto-snap on").into(),
+            Ok(()) => tr!("auto-snap off[ ({snap} turns it back on)]").into(),
+            Err(e) => tr!(
+                "auto-snap toggled, but the setting was not saved: {error}",
+                error = lang::message(e)
+            ),
         };
     }
 
     fn toggle_transparent(&mut self) {
         self.transparent = !self.transparent;
         self.status = if self.transparent {
-            "transparent bodies on[ ({transparent} turns them solid again)]".into()
+            tr!("transparent bodies on[ ({transparent} turns them solid again)]").into()
         } else {
-            "transparent bodies off".into()
+            tr!("transparent bodies off").into()
         };
     }
 
@@ -510,7 +514,7 @@ impl CadgetApp {
                 && self.tools.pending.is_none()
                 && self.section_across(axis)
             {
-                self.status = format!("section across the {} axis", axis_name(axis));
+                self.status = tr!("section across the {axis} axis", axis = axis_name(axis));
             }
             return;
         }
@@ -523,11 +527,11 @@ impl CadgetApp {
         }
         self.tools.axis_lock = (self.tools.axis_lock != Some(axis)).then_some(axis);
         self.status = match self.tools.axis_lock {
-            Some(a) => format!(
-                "locked to the {} axis (press the arrow again to unlock)",
-                axis_name(a)
+            Some(a) => tr!(
+                "locked to the {axis} axis (press the arrow again to unlock)",
+                axis = axis_name(a)
             ),
-            None => "axis lock off".into(),
+            None => tr!("axis lock off").into(),
         };
     }
 
@@ -568,14 +572,14 @@ impl CadgetApp {
     /// Ctrl+C: remembers the selection for [`Self::paste`].
     fn copy_selection(&mut self, ctx: &egui::Context) {
         if self.selection.is_empty() {
-            self.status = "select something to copy".into();
+            self.status = tr!("select something to copy").into();
             return;
         }
         self.copied = self.selection.clone();
         let n = self.copied.len();
         // Ctrl+V only arrives while the system's clipboard holds something.
         ctx.copy_text(format!("Cadget: {n} copied"));
-        self.status = format!("{n} copied · Ctrl+V pastes");
+        self.status = tr!("{n} copied · Ctrl+V pastes", n = n);
     }
 
     /// Ctrl+V: a copy of what was copied hangs on the cursor until a click.
@@ -583,7 +587,7 @@ impl CadgetApp {
         let scene = self.session().doc.scene().clone();
         self.copied.retain(|id| scene.contains(*id));
         self.status = if self.copied.is_empty() {
-            "nothing to paste · select something and press Ctrl+C".into()
+            tr!("nothing to paste · select something and press Ctrl+C").into()
         } else {
             self.tools.paste(&scene, self.copied.clone()).into()
         };
@@ -825,9 +829,12 @@ impl CadgetApp {
                     .group(g)
                     .map(|g| g.name.clone())
                     .unwrap_or_default();
-                format!("editing group {name} · Esc or a click outside leaves it")
+                tr!(
+                    "editing group {name} · Esc or a click outside leaves it",
+                    name = name
+                )
             }
-            None => "top level".into(),
+            None => tr!("top level").into(),
         };
     }
 
@@ -851,7 +858,7 @@ impl CadgetApp {
                 .collect()
         };
         if ids.is_empty() {
-            self.status = "select bodies or groups to group".into();
+            self.status = tr!("select bodies or groups to group").into();
             return;
         }
         if let Some(out) = self.execute(Command::Group(MakeGroup { ids, name: None })) {
@@ -871,7 +878,7 @@ impl CadgetApp {
                 .collect()
         };
         if groups.is_empty() {
-            self.status = "select a group to ungroup".into();
+            self.status = tr!("select a group to ungroup").into();
             return;
         }
         let result = self.session().doc.transaction(|d| {
@@ -884,9 +891,9 @@ impl CadgetApp {
         match result {
             Ok(children) => {
                 self.selection = children;
-                self.status = format!("ungrouped {} ✔", groups.len());
+                self.status = tr!("ungrouped {n} ✔", n = groups.len());
             }
-            Err(e) => self.status = format!("ungroup: {e}"),
+            Err(e) => self.status = failed(&Command::Ungroup(Ungroup { id: groups[0] }), &e),
         }
     }
 
@@ -966,10 +973,11 @@ impl CadgetApp {
             (true, true) => self.selection.retain(|s| !ids.contains(s)),
         }
         self.status = match self.selection.len() {
-            0 => "nothing selected".into(),
-            1 => "1 selected[ · {delete} removes it][ · {move}/{rotate}/{scale} move, rotate or scale it]".into(),
-            n => format!(
-                "{n} selected[ · {{delete}} removes them][ · {{move}}/{{rotate}}/{{scale}} move, rotate or scale them]"
+            0 => tr!("nothing selected").into(),
+            1 => tr!("1 selected[ · {delete} removes it][ · {move}/{rotate}/{scale} move, rotate or scale it]").into(),
+            n => tr!(
+                "{n} selected[ · {delete} removes them][ · {move}/{rotate}/{scale} move, rotate or scale them]",
+                n = n
             ),
         };
     }
@@ -1263,8 +1271,8 @@ impl CadgetApp {
             Ok(())
         });
         self.status = match result {
-            Ok(()) => format!("deleted {} ✔", ids.len()),
-            Err(e) => format!("delete: {e}"),
+            Ok(()) => tr!("deleted {n} ✔", n = ids.len()),
+            Err(e) => failed(&Command::Delete(Delete { id: ids[0] }), e),
         };
     }
 
@@ -1279,7 +1287,7 @@ impl CadgetApp {
             .map(|g| g.id)
             .collect();
         if ids.is_empty() {
-            self.status = "no guides".into();
+            self.status = tr!("no guides").into();
             return;
         }
         let result = self.session().doc.transaction(|d| {
@@ -1289,52 +1297,58 @@ impl CadgetApp {
             Ok(())
         });
         self.status = match result {
-            Ok(()) => format!("deleted {} guides ✔", ids.len()),
-            Err(e) => format!("delete: {e}"),
+            Ok(()) if ids.len() == 1 => tr!("deleted 1 guide ✔").into(),
+            Ok(()) => tr!("deleted {n} guides ✔", n = ids.len()),
+            Err(e) => failed(&Command::Delete(Delete { id: ids[0] }), e),
         };
     }
 
     fn agent_menu(&mut self, ui: &mut egui::Ui) {
         let Some(mcp) = &mut self.mcp else {
-            ui.label("MCP server is off (started with --no-mcp)");
+            ui.label(tr!("MCP server is off (started with --no-mcp)"));
             return;
         };
         match &mcp.server {
             Ok(server) => {
-                ui.label(format!("MCP server: {}", server.url()));
+                ui.label(tr!("MCP server: {url}", url = server.url()));
             }
             Err(e) => {
-                ui.colored_label(egui::Color32::RED, e);
+                ui.colored_label(egui::Color32::RED, lang::message(e));
             }
         }
         if let Some(cmd) = mcp.claude_command()
-            && ui.button("Copy Claude Code command").clicked()
+            && ui.button(tr!("Copy Claude Code command")).clicked()
         {
             ui.ctx().copy_text(cmd);
-            self.status = "copied: run it in a terminal to connect Claude Code".into();
+            self.status = tr!("copied: run it in a terminal to connect Claude Code").into();
         }
         if let Some(token) = &mcp.token
-            && ui.button("Copy token").clicked()
+            && ui.button(tr!("Copy token")).clicked()
         {
             ui.ctx().copy_text(token.clone());
-            self.status = "token copied".into();
+            self.status = tr!("token copied").into();
         }
         if ui
-            .button("New token")
-            .on_hover_text("Disconnects agents that use the old token")
+            .button(tr!("New token"))
+            .on_hover_text(tr!("Disconnects agents that use the old token"))
             .clicked()
         {
             mcp.restart(&self.session, true);
-            self.status = "new MCP token; reconnect your agents".into();
+            self.status = tr!("new MCP token; reconnect your agents").into();
         }
     }
 }
 
+/// Says that `cmd` did not work, and why.
+fn failed(cmd: &Command, why: impl std::fmt::Display) -> String {
+    format!("{}: {}", lang::translate(cmd.name()), lang::message(why))
+}
+
 fn axis_name(axis: Axis) -> &'static str {
     match axis {
-        Axis::X => "red (X)",
-        Axis::Y => "green (Y)",
-        Axis::Z => "blue (Z)",
+        Axis::X => tr!("red (X)"),
+        Axis::Y => tr!("green (Y)"),
+        Axis::Z => tr!("blue (Z)"),
     }
 }
 
@@ -1361,7 +1375,7 @@ impl eframe::App for CadgetApp {
                 .as_ref()
                 .and_then(|p| p.file_name())
                 .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "untitled".into());
+                .unwrap_or_else(|| tr!("untitled").into());
             format!("Cadget — {name}{}", if s.is_dirty() { " •" } else { "" })
         };
         ui.ctx()
@@ -1400,6 +1414,8 @@ impl eframe::App for CadgetApp {
 #[cfg(test)]
 mod flows;
 #[cfg(test)]
+mod german;
+#[cfg(test)]
 mod testing;
 
 #[cfg(test)]
@@ -1428,14 +1444,15 @@ mod tests {
             include_str!("templates.rs"),
             include_str!("tools.rs"),
             include_str!("updates.rs"),
-            include_str!("lang/de/updates.json"),
+            include_str!("lang.rs"),
         ];
+        let german = crate::lang::german_files();
         let ctx = egui::Context::default();
         ctx.set_fonts(theme::fonts());
         // Fonts are there from the first frame on.
         let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
         out.textures_delta.clear();
-        let code = sources.iter().flat_map(|s| s.lines());
+        let code = sources.into_iter().chain(german).flat_map(str::lines);
         let shown = code.filter(|l| !l.trim_start().starts_with("//"));
         let special: std::collections::BTreeSet<char> = shown
             .flat_map(str::chars)
