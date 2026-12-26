@@ -39,6 +39,10 @@ _Avoid_: Drawing, 2D geometry
 A construction aid that is never printed or exported: an infinite guide line, or a guide point, used to measure off and to snap to.
 _Avoid_: Construction line, helper line, reference geometry
 
+**Template**:
+Something ready to be put into any model: a flat outline that comes with Cadget, drawn in any size, or Bodies, Groups and Sketch Faces the user has saved.
+_Avoid_: Component, library part, preset, stencil
+
 **Section**:
 A plane that hides one side of the scene and shows the material it passes through; it changes no Body.
 _Avoid_: Clipping plane, cross-section
@@ -54,6 +58,15 @@ _Avoid_: Split (a Line splits a Face), Cut (which divides along a plane), explod
 **Pin**:
 A loose dowel that joins the two parts of a Cut; a Body of its own that fits a hole in each part.
 _Avoid_: Peg, connector, dowel
+
+**Thread**:
+The helical ridge of a screw, right-handed: outside on a rod, which is a Body of its own, or inside a hole of a Body.
+In the code the word also stands for threads of the operating system; there it is `std::thread` or "another thread", while the screw kind is in `thread.rs`.
+_Avoid_: Screw (which also has a head), helix, tap
+
+**Clearance**:
+How much wider in diameter a hole is than the Thread or Pin that goes into it.
+_Avoid_: Tolerance (which is about precision), gap, play
 
 **Manifold**:
 The property of a Body being watertight and printable: every Edge borders exactly two Faces, and the surface encloses a volume and does not pass through itself.

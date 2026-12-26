@@ -400,6 +400,7 @@ fn makes(icon: Icon, cmd: &Command) -> bool {
             | (Icon::Rectangle, Command::DrawRectangle(_))
             | (Icon::Circle, Command::DrawCircle(_))
             | (Icon::Sphere, Command::DrawSphere(_))
+            | (Icon::Thread, Command::Thread(_))
             | (Icon::PushPull, Command::PushPull(_))
             | (Icon::Move, Command::Move(_))
             | (Icon::Rotate, Command::Rotate(_))

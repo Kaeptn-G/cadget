@@ -35,6 +35,9 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   merge just because they touch. Loose sketch geometry becomes a Body on its first push/pull.
 - Boolean operations between Bodies: union, subtract, intersect; one Body may take
   several others in one step.
+- **Templates**: flat outlines that come with Cadget (hexagon, slot, rounded rectangle, teardrop,
+  keyhole, D shape), drawn in any size, and Bodies, Groups and Sketch Faces the user has saved, placed in
+  the size they were saved in.
 - Manifold check (and repair where possible); export always warns about non-manifold Bodies.
 - Move/copy, rotate, scale, place on a plane (drop onto the ground or a Face, or lay a chosen
   Face flat), measure (tape), select, delete, undo/redo.
@@ -52,6 +55,8 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 
 ### Files
 - Native project format `.cadget`: versioned, ZIP containing JSON.
+- File → New (`Ctrl+N`) starts an empty project, which counts as saved. File → Open recent lists the
+  last 10 projects opened or saved. Both ask about unsaved changes first, as Open does.
 - STL import, binary and ASCII. Export as 3MF or STL (binary; ASCII for agents).
 - STL import merges coplanar triangles into Faces when the mesh is suitable (an **Editable
   Body**); otherwise it becomes a **Mesh Body** that can be transformed and used in booleans
@@ -106,9 +111,9 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   faint, so cavities and Bodies inside others show. What Bodies hide then attracts the cursor
   too, and hidden loose Edges and guides can be clicked; of Faces picking still takes the
   frontmost. Agents pass `transparent` to `render_view`.
-- Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `P` push/pull, `M` move (Ctrl = copy),
+- Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `H` thread, `P` push/pull, `M` move (Ctrl = copy),
   `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `G` drop, `D` lay flat,
-  `Space` select,
+  `E` templates, `Space` select,
   `Esc` cancel.
 - Drop `G`: a selection goes straight onto the ground at once, keeping its orientation; without
   one, a click on a Body drops it. Lay flat `D`: a click on a Face of a Body (of the selection,
@@ -116,6 +121,12 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   Face of another Body puts what was placed onto that Face's plane instead (Lay flat turning
   the same Face against it), as one undo step; a `Ctrl` tap switches to the other side of the
   plane. Both move only along the plane's normal, never sideways. Also in the Edit menu.
+- Thread `H`: a click sets the middle on a Face or the ground, then the length is dragged or typed. A card
+  switches between rod and hole (a `Ctrl` tap does too) and holds the size: the metric threads M3 to M20,
+  coarse and fine, or any diameter and pitch; right-handed, no inches. A rod is a new Body of exactly
+  that diameter; a hole is cut into the clicked Body in one undo step and is wider by the Clearance
+  (0.3 mm in diameter at first). Size and Clearance are remembered. A hole as deep as the
+  Body or deeper is open at both ends. Below M6 the card says that a heat-set insert usually holds better.
 - Copy and paste: `Ctrl+C` copies the selection; `Ctrl+V` hangs a copy on the cursor, held at the
   middle of its underside, with Move. A click puts it down, typed values count from the original,
   `Esc` gives it up. The copy becomes the selection; every paste is one undo step. What is pasted
@@ -129,6 +140,18 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   unit), `Esc` stops, and a click then picks another point. The section starts through the middle
   of the selection. Boolean with two or more Bodies selected asks for the base; the others are
   applied to it in one undo step, previewed while the cursor is on a base.
+- Templates `E`: a card shows the outlines that come with Cadget and below them the user's own, with
+  small pictures; once one is picked it only says what it is for and names common sizes. An outline is
+  placed like a circle: a click sets its middle, then the mouse pulls size (in its proportions) and
+  direction (in steps of 15°, unless it snaps) or all sizes are typed. Typed sizes are exact, nothing is added for the
+  print; typed before the mouse has moved, lengths and tips point up on walls. One of the user's own hangs on the
+  cursor by the middle of its underside, lying on the Face below, slanted ones too, or on the ground. Each click
+  puts one down as one undo step, typed degrees turn it, `Esc` puts it away. Outlines and saved Sketch Faces divide
+  a Face as a circle does; Bodies stay Bodies of their own.
+- Edit → Save as template… keeps the selection and asks only for a name. The user's templates are `.cadget`
+  files in `templates` in the config directory; any project copied there works. A name becomes a file name every
+  system takes, a taken one gets a number. The card renames and deletes; a file that cannot be read is
+  marked there. Edit → Open the template folder shows the files.
 - Measurement input: while a tool operation is in progress, just type values (`12.35⏎`, `20;15⏎`);
   `,` is accepted as decimal separator too (`12,35`). Digits switch views only when no operation is in progress.
 - Axis lock: arrow keys (→ X, ← Y, ↑ Z); Shift locks the current inference direction.
@@ -163,6 +186,22 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Command palette: `Ctrl+K` searches all commands, macros and scripts.
 - Z is up. A ground plane at z = 0 with grid.
 
+### Updates
+- On the first start Cadget asks whether it may look for new versions. Without a yes nothing goes
+  online; closing the question asks again on the next start. After a yes it looks at most once a day,
+  counted over restarts and all open windows (`updates.json` in the config directory). Help → Look for
+  updates daily changes the answer, Help → Check for updates… looks at any time. `cadget mcp` never looks.
+- It asks GitHub for the latest release and sends nothing about the user, the computer or the model.
+  Drafts, prereleases and versions that are not newer are passed over. Being offline is only told to
+  someone who asked.
+- What follows depends on how Cadget was installed: the MSI and the Debian package are downloaded,
+  checked and opened, after the question about unsaved changes, and then Cadget closes. For anything
+  else it only shows the page of the version.
+- A download counts only if its size and SHA-256 are those GitHub lists for it; it is checked again right
+  before it is opened. Otherwise it is deleted. This finds broken downloads, not a hijacked account.
+- An update replaces the installation where it is: the MSI finds the folder of the installed version, and
+  the app passes the one it runs from.
+
 ### AI agent integration
 - Every model change is a serializable **Command** with a name, parameters and JSON schema,
   dispatched through one **Command Bus**. UI, undo, scripts, MCP and chat all use it.
@@ -175,6 +214,8 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Each agent action is one undo transaction.
 - Read tools: `get_scene` (structure and dimensions), `measure` (distance between two points)
   and `render_view` (PNG of a view) so multimodal agents can check their own work.
+- Agents list templates (`list_templates`) and place them (`draw_outline`, `place_template`), but
+  cannot save, rename or delete them.
 - Optional confirm mode (preview before apply), off by default.
 
 ### Malleability
@@ -195,7 +236,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   That is the slicer's job (placing on a plane is a modeling aid, not print preparation).
 - Inch units.
 - Agent editing and recompiling the app's own source code.
-- Fillets/chamfers, text, textures, sweeps along a path, components (all post-MVP at the earliest;
+- Fillets/chamfers, text, textures, sweeps along a path (the Thread tool makes the one shape of this kind), components (all post-MVP at the earliest;
   sweeps and chamfers are the first candidates).
 
 ## MVP
@@ -303,7 +344,11 @@ app place at once and take a Face of another Body as the target afterwards); sph
 around the equator from the chord tolerance, at most 128 by default, half as many bands, poles
 exact; Sphere tool `K` works like Circle: center, then radius clicked or typed; edges between
 Faces count as drawn on purpose only when the Faces are parallel within 0.001°, so the facets
-meeting at a sphere's poles stay hidden).; CI (`.github/workflows/ci.yml`: fmt, clippy with `-D warnings`, tests on Linux and
+meeting at a sphere's poles stay hidden); threads (`thread` Command, `cadget-core::thread`: ISO 68-1 profile, the
+ridge built directly as Faces, rising over half a turn at each end; a hole is a boolean with such a thread and a
+countersink where it starts, reaching 1.5 pitches past an open end, but not into the next wall. A rod is an Editable
+Body, so its ends can be pulled and drawn on, and its small Faces show no soft edges. While the length
+is dragged a plain cylinder is shown (`preview_thread`); `thread` in `settings.json`); CI (`.github/workflows/ci.yml`: fmt, clippy with `-D warnings`, tests on Linux and
 Windows) and packaging with
 cargo-dist (`dist-workspace.toml`, `.github/workflows/release.yml`: a `v*` tag builds `cadget`
 for Linux x86_64/aarch64 and Windows x86_64 with shell and PowerShell
@@ -319,6 +364,18 @@ of CPU (it took about 100 ms for 82k triangles before); a warm pick under 0.1 ms
 (24 MB on the GPU instead of 157 MB), BVH 0.15 s on the first pick. A committed Move 0.08 s
 plus 0.02 s render geometry and the BVH again on the next pick.
 
+Threads, measured the same way: a rod M10 × 30 (7,800 triangles) takes 1 ms and a hole of that size through a plate
+70 ms; M20 × 100 (22,700 triangles) 2 ms and 200 ms. The preview takes 3 ms.
+
+Known limits of threads: a thread is at least two pitches long, its pitch at most 0.46 of the diameter, and it has at
+most 60,000 steps along the helix. The far side of a through hole gets no countersink. A hole is only opened there if it is
+open all around at that depth, so a slanted far side needs a greater depth. The size of a finished thread cannot be
+changed; scaling one also scales its pitch.
+
+Updates: `cadget-app/src/updates.rs` asks, downloads and checks, with the network and the system behind
+a trait so that tests need neither; `src/app/updates.rs` shows it. HTTPS comes from `ureq` and `rustls`, the
+certificates from the system. Known limits: the installers are not signed; other open Cadget windows are not closed.
+
 Hotkeys: one table (`cadget-app/src/hotkeys.rs`) lists every action with its id, name, group and
 default keys; `CadgetApp::act` (`src/app/keys.rs`) says what each does, for its key and its menu
 entry. Hints name keys by action (`{move}`), so they follow every change. `hotkeys.json` maps ids to
@@ -331,6 +388,20 @@ window, a taken key is moved only after asking, and the other action then has no
 all can be reset. While an operation runs, digits and `,` `.` `;` `-` belong to its value, and once
 a value has begun `m`, `c`, `i`, `n`, `"` and Space do too, whatever action has that key. The views, Zoom
 to all, Drop and Delete wait until no operation is in progress. Only Undo and Redo repeat while held.
+
+New and recent files: New replaces the session as Open does, so a connected agent goes on in the new
+project; an import that is still reading its file arrives there, and a Repair or Separate that is
+running is dropped.
+While a file dialog is open, New and Open recent wait for the user to close it. The list
+(`cadget-app/src/recent.rs`) is in `recent.json` in the config directory, a list of paths, not in
+`settings.json`: it is read again before each change and when the menu opens, so several running
+Cadgets share it. A project gets into it once the window has its file, however that came about: File →
+Open, the command line, Save, or an agent's `save`. One file by two paths, such as a link, is one entry,
+under the path used last. A file that is gone leaves the list when it is chosen; if its folder is gone
+too, as with a drive that is not connected, it stays.
+
+Known limits of recent files: a path that is not valid Unicode is not remembered; two Cadgets that save
+in the same instant can lose one entry; no keys for the entries.
 
 Known limits of hotkeys: signs such as `/` or `?` do not tell apart whether Shift is held, as that
 depends on the layout; the pages in the Help menu, the licenses and the entries of the Agent menu are not in the table.
@@ -382,6 +453,17 @@ status bar. It needs 0.4 mm of wall around and below its hole and between holes.
 in the settings. Pins stay set while the plane moves along or tilts, and are checked again there. Cut
 (`pins` in the `cut` Command) drills both parts and lays the pins with chamfered ends on the ground
 beside the model, all in one undo step.
+
+Templates: `cadget-core::outline` has the outlines that come with Cadget (sizes, checks, corners), drawn by
+the `draw_outline` Command. `cadget_core::template_of` takes entities out of a scene and lays them down (the
+middle of the underside at the origin, a flat drawing with its front up); the `place_template`
+Command puts that into a scene. It carries the content, so the core reads no files: the app and
+`cadget-agent` fill it in by name from `cadget_io::TemplateFolder`. The app reads the folder and paints
+the pictures on another thread (`cadget-app/src/templates.rs`).
+
+Known limits of templates: loose Edges in a template do not divide a Face; the preview of a template
+with a very large mesh is transformed every frame and may stutter; an outline drawn into a Face cannot be turned
+or resized afterwards, only undone.
 
 Known limits of the section view: a Body part
 that starts exactly at the plane on the hidden side still shows the outline of its Face there.

@@ -189,6 +189,8 @@ impl CadgetApp {
             ToolKind::Boolean => Some("cadget boolean ops"),
             ToolKind::Scale => Some("cadget scale"),
             ToolKind::Section if self.tools.section.is_some() => Some("cadget section"),
+            ToolKind::Templates if self.tools.template.is_some() => Some("cadget template in hand"),
+            ToolKind::Templates => Some("cadget templates"),
             _ => None,
         };
         let card = tool_card.and_then(|id| ctx.memory(|m| m.area_rect(Id::unique(id))));

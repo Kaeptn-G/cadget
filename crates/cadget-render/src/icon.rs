@@ -8,6 +8,7 @@ pub enum Icon {
     Rectangle,
     Circle,
     Sphere,
+    Thread,
     PushPull,
     Move,
     Rotate,
@@ -17,6 +18,7 @@ pub enum Icon {
     Drop,
     LayFlat,
     Section,
+    Templates,
     Group,
     Body,
     Eye,
@@ -33,12 +35,13 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 27] = [
+    pub const ALL: [Icon; 29] = [
         Icon::Select,
         Icon::Line,
         Icon::Rectangle,
         Icon::Circle,
         Icon::Sphere,
+        Icon::Thread,
         Icon::PushPull,
         Icon::Move,
         Icon::Rotate,
@@ -48,6 +51,7 @@ impl Icon {
         Icon::Drop,
         Icon::LayFlat,
         Icon::Section,
+        Icon::Templates,
         Icon::Group,
         Icon::Body,
         Icon::Eye,
@@ -77,6 +81,10 @@ impl Icon {
                 "M4 12 a8 8 0 1 0 16 0 a8 8 0 1 0 -16 0 M4 12 a8 3 0 0 0 16 0 \
                  M12 4 a3 8 0 0 0 0 16"
             }
+            Icon::Thread => {
+                "M9 3 H15 L17 5 L15 7.5 L17 10 L15 12.5 L17 15 L15 17.5 V21 H9 V20.5 L7 18 \
+                 L9 15.5 L7 13 L9 10.5 L7 8 L9 5.5 Z M7 8 L17 5 M7 13 L17 10 M7 18 L17 15"
+            }
             Icon::PushPull => "M4 15 L12 19 L20 15 L12 11 Z M12 15 V3 M8.5 6.5 L12 3 L15.5 6.5",
             Icon::Move => {
                 "M12 3 V21 M3 12 H21 M9 6 L12 3 L15 6 M9 18 L12 21 L15 18 \
@@ -99,6 +107,13 @@ impl Icon {
             Icon::Section => {
                 "M4 13 V20.5 H20 V13 Z M3.4 3.5 h1.2 M8.73 3.5 h1.2 M14.07 3.5 h1.2 \
                  M19.4 3.5 h1.2 M3.4 8.2 h1.2 M19.4 8.2 h1.2"
+            }
+            // A hexagon, a slot, a rounded rectangle and a drop.
+            Icon::Templates => {
+                "M4.8 3.5 H9.2 L11.4 7.3 L9.2 11 H4.8 L2.6 7.3 Z \
+                 M16 3.5 a2 2 0 0 1 4 0 V9 a2 2 0 0 1 -4 0 Z \
+                 M5 14 H9 a2 2 0 0 1 2 2 V19 a2 2 0 0 1 -2 2 H5 a2 2 0 0 1 -2 -2 V16 a2 2 0 0 1 2 -2 Z \
+                 M18 13 L20.5 15.8 a3.4 3.4 0 1 1 -5 0 Z"
             }
             Icon::Group => {
                 "M3 7 a2 2 0 0 1 2 -2 h4 l2 2 h8 a2 2 0 0 1 2 2 v8 a2 2 0 0 1 -2 2 H5 \
@@ -151,12 +166,13 @@ const fn tool(icon: Icon, name: &'static str, key: &'static str, divide: bool) -
 }
 
 /// The tools in toolbar order.
-pub const TOOLS: [Tool; 14] = [
+pub const TOOLS: [Tool; 16] = [
     tool(Icon::Select, "Select", "Space", false),
     tool(Icon::Line, "Line", "L", true),
     tool(Icon::Rectangle, "Rectangle", "R", false),
     tool(Icon::Circle, "Circle", "C", false),
     tool(Icon::Sphere, "Sphere", "K", false),
+    tool(Icon::Thread, "Thread", "H", false),
     tool(Icon::PushPull, "Push/Pull", "P", true),
     tool(Icon::Move, "Move", "M", false),
     tool(Icon::Rotate, "Rotate", "Q", false),
@@ -166,4 +182,5 @@ pub const TOOLS: [Tool; 14] = [
     tool(Icon::Tape, "Tape measure", "T", true),
     tool(Icon::Boolean, "Boolean", "B", false),
     tool(Icon::Section, "Section", "X", false),
+    tool(Icon::Templates, "Templates", "E", true),
 ];

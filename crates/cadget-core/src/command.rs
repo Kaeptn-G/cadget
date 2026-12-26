@@ -3,17 +3,22 @@
 //! Each Command has a params struct whose doc comments and JSON schema are
 //! the single source for MCP tools, chat tools and script bindings.
 
+use std::sync::Arc;
+
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 
-use crate::scene::EntityId;
+use crate::outline::Outline;
+use crate::scene::{EntityId, Scene};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum Command {
     DrawRectangle(DrawRectangle),
     DrawCircle(DrawCircle),
+    DrawOutline(DrawOutline),
     DrawSphere(DrawSphere),
+    Thread(Thread),
     DrawLine(DrawLine),
     PushPull(PushPull),
     Boolean(Boolean),
@@ -34,6 +39,7 @@ pub enum Command {
     ConvertBody(ConvertBody),
     Repair(Repair),
     Separate(Separate),
+    PlaceTemplate(PlaceTemplate),
 }
 
 /// Draw a rectangle on the plane through `corner` with the given `normal` (default up, +Z).
@@ -76,6 +82,40 @@ pub struct DrawSphere {
     pub segments: Option<u32>,
 }
 
+/// Make a screw thread: a threaded rod as a new Editable Body, or with `hole_in` a threaded
+/// hole in that Body. It is right-handed with the ISO metric profile (60°) and starts at
+/// `center`, the middle of the rod or hole on a Face or the ground. A rod is exactly `diameter`
+/// wide; a hole is wider by `clearance`, so that a printed rod and also a bought screw of the
+/// same size turn in it. The thread rises from nothing over half a turn at each closed end, and
+/// a hole has a small countersink where it starts. For a hole through the Body make `length` at
+/// least as long as the Body is thick there: the thread is then open at both ends. Rods stay
+/// separate Bodies; join one to a head with boolean (union). Below M6 a heat-set insert usually
+/// holds better than a printed thread.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Thread {
+    /// Middle of the thread where it starts [x, y, z] in mm.
+    pub center: [f64; 3],
+    /// Outer diameter of the screw in mm: 10 for M10.
+    pub diameter: f64,
+    /// Pitch in mm, how far one turn goes, at most 0.46 of the diameter; default the coarse
+    /// pitch of the metric thread, which M3, M4, M5, M6, M8, M10, M12, M14, M16, M18 and M20
+    /// have. Give it for every other diameter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch: Option<f64>,
+    /// Length of the rod along the normal (negative: against it), or depth of the hole against
+    /// the normal, into the Body (the sign does not matter); at least two pitches.
+    pub length: f64,
+    /// Normal of the Face it starts on, pointing out of the Body; default [0, 0, 1].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal: Option<[f64; 3]>,
+    /// Id of the Body to cut a threaded hole into; omit for a rod.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hole_in: Option<EntityId>,
+    /// How much wider in diameter the hole is than the screw, in mm; default 0.3. Rods ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<f64>,
+}
+
 /// Draw a circle (as a polygon within the 0.01 mm chord tolerance) on the plane through
 /// `center` with the given `normal` (default up, +Z). Like draw_rectangle, a circle inside
 /// a Body Face with the same normal is imprinted into it (push_pull it inward for a hole),
@@ -92,6 +132,25 @@ pub struct DrawCircle {
     /// Number of segments; default follows the chord tolerance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub segments: Option<u32>,
+}
+
+/// Draw one of the flat outlines that come with Cadget as templates: hexagon, slot, rounded
+/// rectangle, teardrop, keyhole or D shape. Like draw_circle, one inside a Body Face with the
+/// same normal is imprinted into it (push_pull it for a pocket or a peg), otherwise it becomes
+/// a loose Sketch Face. The sizes are exact: for a part that has to fit in, add about 0.3 mm.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct DrawOutline {
+    /// The shape with its sizes in mm, such as {"shape": "hexagon", "across_flats": 10.3}.
+    pub outline: Outline,
+    /// Where its middle goes [x, y, z] in mm.
+    pub center: [f64; 3],
+    /// Plane normal [x, y, z]; default [0, 0, 1].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal: Option<[f64; 3]>,
+    /// Direction of the outline's x axis; its y axis is normal × x. Default as for
+    /// draw_rectangle, so on walls y points up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_axis: Option<[f64; 3]>,
 }
 
 /// Draw straight Edges through `points` (a polyline; repeat the first point to close it).
@@ -321,6 +380,33 @@ pub struct Separate {
     pub ids: Vec<EntityId>,
 }
 
+/// Put a template the user has saved into the scene (list_templates names them; for the
+/// outlines that come with Cadget use draw_outline). It keeps the size it was saved in. The
+/// middle of its underside goes to `point`, its bottom onto the plane with `normal`. Bodies and
+/// Groups stay on their own, also where they touch others; Sketch Faces inside a Body Face
+/// with the same normal are imprinted into it as by draw_circle. `created` lists Groups and
+/// Bodies first.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlaceTemplate {
+    /// Name of the template.
+    pub name: String,
+    /// Where the middle of its underside goes [x, y, z] in mm; default the origin.
+    #[serde(default)]
+    pub point: [f64; 3],
+    /// The direction that is up for the template; default [0, 0, 1]. Use a Face's normal to
+    /// put it on that Face.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal: Option<[f64; 3]>,
+    /// Direction of the template's x axis; default as for draw_rectangle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_axis: Option<[f64; 3]>,
+    /// What is in it, as [`crate::template_of`] makes it. Whoever takes the Command puts it
+    /// in; agents only give the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub content: Option<Arc<Scene>>,
+}
+
 /// Delete a Body, Sketch Face, loose Edge, guide or Group (with everything inside it).
 /// A Group left empty is removed too.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -478,7 +564,9 @@ impl Command {
         vec![
             spec::<DrawRectangle>("draw_rectangle"),
             spec::<DrawCircle>("draw_circle"),
+            spec::<DrawOutline>("draw_outline"),
             spec::<DrawSphere>("draw_sphere"),
+            spec::<Thread>("thread"),
             spec::<DrawLine>("draw_line"),
             spec::<PushPull>("push_pull"),
             spec::<Boolean>("boolean"),
@@ -499,6 +587,7 @@ impl Command {
             spec::<ConvertBody>("convert_body"),
             spec::<Repair>("repair"),
             spec::<Separate>("separate"),
+            spec::<PlaceTemplate>("place_template"),
         ]
     }
 
@@ -524,7 +613,9 @@ impl Command {
         match self {
             Command::DrawRectangle(_) => "draw_rectangle",
             Command::DrawCircle(_) => "draw_circle",
+            Command::DrawOutline(_) => "draw_outline",
             Command::DrawSphere(_) => "draw_sphere",
+            Command::Thread(_) => "thread",
             Command::DrawLine(_) => "draw_line",
             Command::PushPull(_) => "push_pull",
             Command::Boolean(_) => "boolean",
@@ -545,6 +636,7 @@ impl Command {
             Command::ConvertBody(_) => "convert_body",
             Command::Repair(_) => "repair",
             Command::Separate(_) => "separate",
+            Command::PlaceTemplate(_) => "place_template",
         }
     }
 }

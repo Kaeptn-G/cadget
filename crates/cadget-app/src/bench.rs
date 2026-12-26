@@ -343,3 +343,45 @@ fn hidden_edges_behind_a_million_triangles() {
         }
     }
 }
+
+#[test]
+#[ignore = "benchmark; run in release with --ignored --nocapture"]
+fn threads_under_the_cursor() {
+    use cadget_core::command::Thread;
+    for (diameter, length) in [(10.0, 30.0), (20.0, 100.0)] {
+        let mut doc = Document::new();
+        let rod = Command::Thread(Thread {
+            diameter,
+            length,
+            ..Default::default()
+        });
+        eprintln!("M{diameter} x {length}");
+        let id = time("make the rod", || doc.execute(&rod).unwrap().created[0]);
+        let scene = doc.scene();
+        let body = scene.body(id).unwrap();
+        time("triangles, edges, BVH", || body.cached().warm());
+        time("render geometry", || body_geometry(body, &Palette::light()));
+        let ray = Ray {
+            origin: DVec3::new(0.3, -500.0, length / 2.0),
+            dir: DVec3::Y,
+        };
+        scene.pick(&ray).unwrap();
+        let to_screen = |p: DVec3| Some(DVec2::new(p.x, -p.z) * 8.0);
+        let q = Query {
+            ray,
+            cursor: DVec2::new(0.3, -length / 2.0) * 8.0,
+            to_screen: &to_screen,
+            radius_px: 10.0,
+            start: None,
+            constraint: Constraint::None,
+            snap: true,
+            exclude: &[],
+            section: None,
+            cut: None,
+            eye: Some(Eye::Towards(DVec3::NEG_Y)),
+        };
+        time("inference (first)", || infer(scene, &q).unwrap());
+        time("inference", || infer(scene, &q).unwrap());
+        time("centers", || hovered_circle_centers(scene, &q));
+    }
+}

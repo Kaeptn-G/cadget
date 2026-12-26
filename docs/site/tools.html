@@ -11,12 +11,54 @@
 <tr><th><kbd>→</kbd> <kbd>←</kbd> <kbd>↑</kbd></th><td>Lock the red, green or blue axis. The same key again unlocks it.</td></tr>
 <tr><th><kbd>Shift</kbd> held</th><td>Stay on the line the cursor has just snapped to.</td></tr>
 <tr><th><kbd>O</kbd></th><td>Use the origin as the next point.</td></tr>
-<tr><th><kbd>Ctrl</kbd> tapped</th><td>Move, Rotate and Scale: make a copy. Tape measure: only measure. Section: tilt the plane. Drop and Lay flat: use the other side.</td></tr>
+<tr><th><kbd>Ctrl</kbd> tapped</th><td>Move, Rotate and Scale: make a copy. Thread: switch between rod and hole. Tape measure: only measure. Section: tilt the plane. Drop and Lay flat: use the other side.</td></tr>
 <tr><th><kbd>S</kbd> again</th><td>Scale, with nothing selected: switch between whole bodies and one face. Make the top of a
 cylinder smaller for a cone, or the floor of a round pocket for a countersink; <b>0</b> makes a tip.</td></tr>
 <tr><th><kbd>B</kbd> again</th><td>Boolean: go on from union to subtract to intersect.</td></tr>
 <tr><th>With a selection</th><td>The keys of Move, Rotate, Scale and Push/Pull start at its middle at once. Move the mouse or type a number, then click or press the same key again (after a number in Move: <kbd>Enter</kbd>). To choose another point, press <kbd>Esc</kbd> and click it. Boolean with two or more bodies asks which one is the base.</td></tr>
 <tr><th><kbd>Esc</kbd></th><td>Stop, then clear the selection, then go back to Select.</td></tr>
+</table>
+
+<h2 id="templates">Templates</h2>
+<p>Press <kbd>E</kbd> and click a template in the card. Those at the top come with Cadget. Click where the
+middle goes, on a face or on the ground, then type the size and press <kbd>Enter</kbd>, or pull it with the
+mouse and click. Drawn on a body, the shape is a face of it: push it in for a pocket or pull it out.</p>
+<table>
+<tr><th>Hexagon</th><td>For nuts and screw heads. Type the width across flats: 10 for an M6 nut.</td></tr>
+<tr><th>Slot</th><td>For screws you can shift. Type width and length, from end to end: <b>4.5;15</b>.</td></tr>
+<tr><th>Rounded rectangle</th><td>For cases and lids. Type width, length and the radius of the corners: <b>40;30;3</b>.</td></tr>
+<tr><th>Teardrop</th><td>For holes through walls that print without supports. Type the diameter. The tip has to
+point up; if you type the size without moving the mouse, it does.</td></tr>
+<tr><th>Keyhole</th><td>Hangs a part on a screw. Type the hole for the head, the slot for the shaft and how far
+the screw slides: <b>9;4.5;10</b>.</td></tr>
+<tr><th>D shape</th><td>For motor shafts and knobs. Type the diameter and the size from the flat side to the
+round one: <b>5;4.5</b>.</td></tr>
+</table>
+<p>The sizes are exactly what you type. A printed pocket needs a little more room than the part that goes
+in: about 10.3 instead of 10 for that M6 nut.</p>
+<p>Your own templates are below. Select a body, a group or a drawing, choose <b>Edit → Save as template…</b>
+and give it a name. It is then there in all your projects, in the size you saved. Click it in the card and
+it hangs on the cursor: every click puts one down, a number typed before turns it by that many degrees,
+<kbd>Esc</kbd> puts it away. A body stays a body of its own; a drawing on a face divides that face. The small
+button in the corner of a template renames or deletes it.</p>
+<p>Each of your templates is a <code>.cadget</code> file in the folder <code>templates</code>, in
+<code>~/.config/cadget</code> on Linux and <code>%APPDATA%\cadget</code> on Windows. <b>Edit → Open the
+template folder</b> shows it. To share a template, copy its file.</p>
+
+<h2 id="thread">Screw threads</h2>
+<p>Press <kbd>H</kbd>, choose the size in the card, then click the middle on a face or on the ground and type the
+length. <b>Rod</b> makes a threaded rod, <b>Hole</b> cuts a threaded hole into the body you click.</p>
+<table>
+<tr><th>Size</th><td>The list has the metric threads from M3 to M20. “Fine” ones have flatter turns that lie closer together; for printing, the
+normal ones are easier. For a lid or a cap, set your own diameter <b>Ø</b> and <b>Pitch</b>: how far one turn goes.</td></tr>
+<tr><th>Clearance</th><td>How much wider the hole is than the screw, in diameter. The rod always keeps its exact size. Start with
+0.3 mm; if the screw sticks, take a little more. A bought screw fits the hole too.</td></tr>
+<tr><th>Depth of a hole</th><td>As deep as the body is thick, or deeper, and it goes right through. In a hole with a floor, plan
+about one turn more than the screw needs.</td></tr>
+<tr><th>Bolts and nuts</th><td>For a bolt, draw the head with the <a href="#templates">Hexagon</a> template, pull it up, put the rod on it and join the two with Boolean. For a
+nut, pull a Hexagon up and cut a hole into it.</td></tr>
+<tr><th>Small sizes</th><td>Below M6 a printed thread hardly holds. A heat-set insert, a small metal nut that you melt into the plastic, usually
+holds better.</td></tr>
 </table>
 
 <h2 id="view">View</h2>
@@ -46,7 +88,8 @@ cylinder smaller for a cone, or the floor of a round pocket for a countersink; <
 
 <h2 id="files">Files</h2>
 <table>
-<tr><th><kbd>Ctrl</kbd>+<kbd>O</kbd></th><td>Open a project.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>N</kbd></th><td>Start a new, empty project.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>O</kbd></th><td>Open a project. The last ten are in the menu under <b>File → Open recent</b>.</td></tr>
 <tr><th><kbd>Ctrl</kbd>+<kbd>S</kbd></th><td>Save the project; with <kbd>Shift</kbd>, under a new name.</td></tr>
 <tr><th><kbd>Ctrl</kbd>+<kbd>I</kbd></th><td>Import STL files, one or several. You can also drag them into the window. If a file holds several parts, Cadget asks whether to separate them.</td></tr>
 <tr><th><kbd>Ctrl</kbd>+<kbd>E</kbd></th><td>Export a 3MF or STL file for your slicer. The end of the

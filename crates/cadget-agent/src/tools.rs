@@ -7,10 +7,11 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
+use cadget_core::outline::Outline;
 use cadget_core::{Command, Document, Scene};
-use cadget_io::IoError;
+use cadget_io::{IoError, TemplateFolder};
 use serde_json::{Value, json};
 
 /// The document an agent (and the app) works on, plus the file it belongs to.
@@ -76,6 +77,61 @@ impl Session {
         };
         Ok(Session::opened(scene, Some(path)))
     }
+}
+
+static TEMPLATES: OnceLock<TemplateFolder> = OnceLock::new();
+
+/// Says once, when the program starts, where the user's templates are.
+/// Without it agents only see those that come with Cadget.
+pub fn set_template_folder(folder: TemplateFolder) {
+    let _ = TEMPLATES.set(folder);
+}
+
+/// The templates: the outlines that come with Cadget, and the user's own.
+fn list_templates() -> Result<Value, String> {
+    let outlines: Vec<Value> = (Outline::ALL.iter())
+        .map(|o| json!({ "outline": o, "place_with": "draw_outline" }))
+        .collect();
+    let files = match TEMPLATES.get() {
+        Some(folder) => folder.files().map_err(|e| e.to_string())?,
+        None => Vec::new(),
+    };
+    let saved: Vec<Value> = files
+        .iter()
+        .map(|f| match f.load() {
+            Ok(scene) => {
+                let ids: Vec<_> = (scene.bodies.iter().map(|b| b.id))
+                    .chain(scene.sketch.iter().map(|s| s.id))
+                    .chain(scene.edges.iter().map(|e| e.id))
+                    .collect();
+                let size = cadget_core::measure::bounds(&scene, &ids)
+                    .map(|(lo, hi)| (hi - lo).to_array().map(|x| (x * 1e4).round() / 1e4));
+                json!({
+                    "name": f.name,
+                    "place_with": "place_template",
+                    "size": size,
+                    "bodies": scene.bodies.len(),
+                    "sketch_faces": scene.sketch.len(),
+                })
+            }
+            Err(e) => json!({ "name": f.name, "error": e.to_string() }),
+        })
+        .collect();
+    Ok(json!({ "come_with_cadget": outlines, "saved_by_user": saved }))
+}
+
+/// Puts what is in the template it names into a place_template Command.
+fn with_template(mut cmd: Command) -> Result<Command, String> {
+    if let Command::PlaceTemplate(c) = &mut cmd {
+        let find = |folder: &TemplateFolder| folder.find(&c.name).map_err(|e| e.to_string());
+        let file = (TEMPLATES.get().map(find).transpose()?.flatten())
+            .ok_or_else(|| format!("no template '{}', see list_templates", c.name))?;
+        let scene = file
+            .load()
+            .map_err(|e| format!("template '{}': {e}", c.name))?;
+        c.content = Some(std::sync::Arc::new(scene));
+    }
+    Ok(cmd)
 }
 
 /// What a tool returns: JSON for the agent, or an image to look at.
@@ -171,6 +227,11 @@ A string \"$N\" in place of an id means the first id created by command N of thi
                 "separate": { "type": "boolean", "description": "If the file holds several closed parts, make a body of each, in a group with the name, like separate; created then lists the group first (default false: one body)" }
             }, "required": ["path"] }),
         ),
+        tool(
+            "list_templates",
+            "List the templates: outlines that come with Cadget (hexagon for nuts, slot, keyhole and so on, each with its sizes in mm, here common ones; draw them in any size with draw_outline) and what the user has saved, with its size [x, y, z] in mm (put it into the scene with place_template). Only the user can save, rename and delete templates.",
+            json!({ "type": "object", "properties": {} }),
+        ),
         tool("undo", "Undo the last change.", json!({ "type": "object", "properties": {} })),
         tool("redo", "Redo the last undone change.", json!({ "type": "object", "properties": {} })),
         tool(
@@ -245,8 +306,9 @@ fn path_arg(args: &Value, key: &str) -> Option<PathBuf> {
 /// the session, such as the app's window. The copy, with the caches of its
 /// new meshes warmed, replaces the session if that did not change in the
 /// meantime; otherwise `f` runs again, on the session itself, under the lock.
-/// If another file was opened in the meantime, `f` does not run again, because
-/// its ids mean something else there: its result is dropped and `Err` says so.
+/// If another project was opened or started in the meantime, `f` does not run
+/// again, because its ids mean something else there: its result is dropped and
+/// `Err` says so.
 ///
 /// Detached calls take turns (one process has one session), so a client that
 /// sends a change and then a read without waiting sees the change, as when
@@ -268,7 +330,9 @@ pub fn run_detached<T>(
     }
     let mut s = lock_session(session);
     if s.id != copy.id {
-        return Err("another file was opened meanwhile, so nothing was changed in it".into());
+        return Err(
+            "another project was opened or started meanwhile, so nothing was changed in it".into(),
+        );
     }
     if state(&s) == base {
         *s = copy;
@@ -367,6 +431,7 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
             let delta = point_arg(&args, "to")? - point_arg(&args, "from")?;
             Ok(json!({ "distance": delta.length(), "delta": delta.to_array() }))
         }
+        "list_templates" => list_templates(),
         "undo" => Ok(json!({ "undone": doc.undo() })),
         "redo" => Ok(json!({ "redone": doc.redo() })),
         "run_commands" => {
@@ -385,6 +450,7 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
                         let resolved = resolve_refs(raw, &outcomes).map_err(fail)?;
                         let cmd: Command =
                             serde_json::from_value(resolved).map_err(|e| fail(e.to_string()))?;
+                        let cmd = with_template(cmd).map_err(fail)?;
                         outcomes.push(
                             d.execute(&cmd)
                                 .map_err(|e| fail(format!("{} {e}", cmd.name())))?,
@@ -458,6 +524,7 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
         }
         _ => {
             let cmd = Command::from_call(name, args).map_err(|e| e.to_string())?;
+            let cmd = with_template(cmd)?;
             let outcome = doc.execute(&cmd).map_err(|e| e.to_string())?;
             Ok(serde_json::to_value(outcome).expect("outcome serializes"))
         }
