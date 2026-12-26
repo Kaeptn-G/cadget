@@ -6,8 +6,10 @@
 <div>
 <p>Cadget speaks MCP, the common way for AI programs to use other programs. The agent gets the same
 tools as you: it draws, pulls, measures, looks at the result from any side and corrects itself.</p>
-<p>Cadget contains no AI and sends nothing anywhere by itself. You bring an agent you already use, for
-example Claude Code. What the agent reads about your model goes to the company that runs its AI.</p>
+<p>Cadget contains no AI and never sends anything about you or your models by itself. The only thing it asks
+the internet for is a <a href="get-started.html#updates">new version of Cadget</a>, and only if you allow or start that.
+You bring an agent you already use, for example Claude Code. What the agent reads about your model goes to
+the company that runs its AI.</p>
 </div>
 <!-- agent example -->
 </div>
@@ -36,6 +38,7 @@ Copy it from Cadget, not from here, so that the real token is in it.</li>
 address <code>http://127.0.0.1:7280/mcp</code> as a server of the type HTTP, with the header
 <code>Authorization: Bearer</code> and the token. You get it with <b>Copy token</b> in the same menu.</p>
 <p>Each call of the agent is one step for undo. A list of commands it sends together is one step too.</p>
+<p>The agent works on the project in the window. If you open another one or start a new one, it goes on there.</p>
 
 <h2 id="background">Without a window</h2>
 <p>For Claude Code, run this once in a terminal, with your own file name:</p>

@@ -38,6 +38,7 @@ use glam::DVec2;
 
 use crate::lang::{self, LanguageChoice, tr};
 use crate::outliner::{self, Outliner};
+use crate::recent::Recent;
 use crate::templates::Shelf;
 use crate::theme::{self, ThemeChoice};
 use crate::tools::{
@@ -52,6 +53,7 @@ mod paint;
 mod repair;
 mod section;
 mod templates;
+mod updates;
 
 pub fn run(file: Option<PathBuf>, mcp: McpOptions) -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -289,6 +291,9 @@ pub struct CadgetApp {
     circle_centers: Vec<DVec3>,
     settings: Settings,
     hotkeys: Hotkeys,
+    recent: Recent,
+    /// The project file last put into `recent`.
+    remembered: Option<PathBuf>,
     hotkeys_window: Option<keys::HotkeysWindow>,
     held: keys::Held,
     /// Ctrl is held and no other key was pressed with it (a Ctrl tap toggles
@@ -313,6 +318,7 @@ pub struct CadgetApp {
     quit: bool,
     /// Whether the window with the licenses of the libraries is open.
     show_licenses: bool,
+    updates: updates::Updates,
     /// Start of a selection rectangle being dragged.
     drag_start: Option<Pos2>,
     /// Modifier keys of the current frame, for clicks.
@@ -342,6 +348,8 @@ impl CadgetApp {
             let language = crate::devshot::language_override().unwrap_or(settings.language);
             lang::set(language.language());
         }
+        let devshot = crate::devshot::DevShot::from_env();
+        let screenshot = devshot.is_some();
         let mut app = CadgetApp {
             session,
             import: None,
@@ -352,7 +360,7 @@ impl CadgetApp {
             wayland_drop: crate::wayland_drop::WaylandDrop::new(cc),
             ask: None,
             dialog: None,
-            devshot: crate::devshot::DevShot::from_env(),
+            devshot,
             mcp,
             camera: Camera::default(),
             orbit_pivot: None,
@@ -371,6 +379,11 @@ impl CadgetApp {
                 true => None,
                 false => config_dir().map(|d| d.join("hotkeys.json")),
             }),
+            recent: Recent::load(match cfg!(test) {
+                true => None,
+                false => config_dir().map(|d| d.join("recent.json")),
+            }),
+            remembered: None,
             hotkeys_window: None,
             held: keys::Held::default(),
             ctrl_tap: None,
@@ -387,6 +400,7 @@ impl CadgetApp {
             unsaved: None,
             quit: false,
             show_licenses: false,
+            updates: updates::Updates::start(screenshot),
             drag_start: None,
             modifiers: Modifiers::NONE,
             status: "[{rectangle} rectangle · ][{circle} circle · ][{push_pull} push/pull · ][{boolean} boolean · ][{select} select · ]type values + Enter[ · {snap} snap]".into(),
@@ -1321,6 +1335,7 @@ impl eframe::App for CadgetApp {
         self.poll_import(ui.ctx());
         self.poll_work(ui.ctx());
         self.check_unrepaired();
+        self.poll_updates(ui.ctx());
         if let Some(shot) = &mut self.devshot {
             shot.frame(ui.ctx());
         }
@@ -1339,7 +1354,7 @@ impl eframe::App for CadgetApp {
         // A text field (renaming in the outliner) gets the keys first.
         self.poll_close(ui.ctx());
         self.track_keys(ui.ctx());
-        if self.unsaved.is_none() {
+        if self.unsaved.is_none() && !self.asks_about_updates() {
             if self.hotkeys_window.is_some() {
                 self.capture_key(ui.ctx());
             } else if self.parts_question.is_none()
@@ -1352,12 +1367,18 @@ impl eframe::App for CadgetApp {
 
         egui::CentralPanel::no_frame().show(ui, |ui| self.viewport_ui(ui));
         self.chrome(ui.ctx());
+        self.updates_ui(ui.ctx());
         self.export_warning_ui(ui.ctx());
         self.parts_question_ui(ui.ctx());
         self.unsaved_ui(ui.ctx());
         self.licenses_ui(ui.ctx());
         self.hotkeys_ui(ui.ctx());
         self.template_question_ui(ui.ctx());
+        self.remember_file();
+    }
+
+    fn on_exit(&mut self) {
+        self.updates.stop();
     }
 }
 
@@ -1381,13 +1402,17 @@ mod tests {
             include_str!("app/paint.rs"),
             include_str!("app/repair.rs"),
             include_str!("app/section.rs"),
+            include_str!("app/updates.rs"),
             include_str!("app/templates.rs"),
             include_str!("dialog.rs"),
             include_str!("hotkeys.rs"),
             include_str!("import.rs"),
             include_str!("outliner.rs"),
+            include_str!("recent.rs"),
             include_str!("templates.rs"),
             include_str!("tools.rs"),
+            include_str!("updates.rs"),
+            include_str!("lang/de/updates.json"),
         ];
         let ctx = egui::Context::default();
         ctx.set_fonts(theme::fonts());

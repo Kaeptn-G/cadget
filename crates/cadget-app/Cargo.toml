@@ -35,6 +35,13 @@ tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 dirs = "6"
 sys-locale = "0.3"
 png = "0.18"
+# Looking for new versions, see src/updates.rs. TLS comes with rustls, so nothing has to be there at
+# build time; which certificates are good is up to the system.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+sha2 = "0.11"
+semver = "1"
+tempfile = "3"
 
 # Not used directly: draws proper title bar buttons on Wayland desktops that leave them to the
 # app (GNOME). Without it they are plain squares.
@@ -45,8 +52,9 @@ percent-encoding = "2"
 rustix = { version = "1", features = ["event", "pipe"] }
 wayland-client = { version = "0.31", features = ["system"] }
 
-[dev-dependencies]
-tempfile = "3"
+# Finds the installation of the MSI.
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
 
 [build-dependencies]
 winresource = "0.1"

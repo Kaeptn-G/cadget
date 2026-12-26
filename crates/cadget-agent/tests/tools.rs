@@ -448,7 +448,7 @@ fn a_detached_call_does_not_reach_a_file_opened_meanwhile() {
         *session.lock().unwrap() = Session::default();
         rectangle(s, 0.0)
     });
-    assert!(out.unwrap_err().contains("another file"));
+    assert!(out.unwrap_err().contains("another project"));
     assert_eq!(calls, 1);
     assert!(session.lock().unwrap().doc.scene().sketch.is_empty());
 }

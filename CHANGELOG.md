@@ -5,9 +5,19 @@
 ### New
 
 - **Cadget speaks German.** It follows the language of your system; View → Language picks another.
+- **New project and recent files.** `Ctrl+N` starts an empty project, and File → Open recent lists the
+  last ten you had open. Cadget asks before unsaved changes are lost.
+- **Updates from within Cadget.** If you say yes on the first start, Cadget looks once a day for a new
+  version. Help → Check for updates… does it at any time. The installer for Windows and the packages for
+  Ubuntu and Debian are downloaded, checked and opened for you.
 - **Templates.** The new tool `E` brings outlines for nuts, slots, cases, keyholes, motor shafts and holes
   without supports. Click the middle on a face, type the size, then push or pull. Edit → Save as template…
   keeps what is selected for all your projects. AI agents can use both.
+
+### Better
+
+- **The installer for Windows finds the Cadget you have.** An update goes into the same folder, also if you
+  chose one of your own.
 
 ### Fixed
 

@@ -62,7 +62,6 @@
   "Rename template": "Vorlage umbenennen",
   "Delete template": "Vorlage löschen",
   "Rename": "Umbenennen",
-  "Cancel": "Abbrechen",
   "Name": "Name",
   "Delete {name}? This cannot be undone. What you have placed with it stays.": "{name} löschen? Das lässt sich nicht rückgängig machen. Was du damit eingefügt hast, bleibt.",
   "saved as template {name}": "als Vorlage {name} gespeichert",

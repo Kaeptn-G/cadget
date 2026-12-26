@@ -19,9 +19,11 @@ mod import;
 mod input;
 mod lang;
 mod outliner;
+mod recent;
 mod templates;
 mod theme;
 mod tools;
+mod updates;
 #[cfg(target_os = "linux")]
 mod wayland_drop;
 

@@ -97,6 +97,17 @@ fn fmt_volume(v: f64) -> String {
     format!("{sign}{out} mm³")
 }
 
+/// `text` with at most `max` characters, the middle left out if it has more.
+fn shortened(text: &str, max: usize) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max {
+        return text.into();
+    }
+    let end = max / 2;
+    let (start, end) = (&chars[..max - end - 1], &chars[chars.len() - end..]);
+    start.iter().chain(&['…']).chain(end).collect()
+}
+
 impl CadgetApp {
     /// Draws the cards. Call after the viewport, so they lie on top of it.
     pub(super) fn chrome(&mut self, ctx: &egui::Context) {
@@ -162,6 +173,9 @@ impl CadgetApp {
                             divider(ui, c, 32.0);
                             let menu = icons::button(ui, Icon::Menu, 32.0, 18.0, c.icon, None)
                                 .on_hover_text("Menu");
+                            if menu.clicked() {
+                                self.recent.refresh();
+                            }
                             egui::Popup::menu(&menu).show(|ui| {
                                 ui.set_min_width(180.0);
                                 self.menus(ui);
@@ -221,7 +235,9 @@ impl CadgetApp {
     /// The menus that used to be the menu bar: File, Edit, View, Agent, Help.
     fn menus(&mut self, ui: &mut egui::Ui) {
         ui.menu_button(tr!("File"), |ui| {
+            self.item(ui, Action::New);
             self.item(ui, Action::Open);
+            self.recent_menu(ui);
             self.item(ui, Action::Save);
             self.item(ui, Action::SaveAs);
             ui.separator();
@@ -322,11 +338,44 @@ impl CadgetApp {
                 }
             }
             ui.separator();
+            self.item(ui, Action::CheckUpdates);
+            let mut daily = self.updates.automatic();
+            let action = Action::LookForUpdates;
+            let label = self.hotkeys.label(action.title(), action);
+            if ui.checkbox(&mut daily, label).clicked() {
+                self.act(action, ui.ctx());
+            }
+            ui.separator();
             if ui.button(tr!("Licenses")).clicked() {
                 self.show_licenses = true;
             }
             let version = concat!("Cadget ", env!("CARGO_PKG_VERSION"));
             ui.label(RichText::new(version).small());
+        });
+    }
+
+    /// The projects opened or saved last, each with its folder.
+    fn recent_menu(&mut self, ui: &mut egui::Ui) {
+        let files = self.recent.files().to_vec();
+        ui.add_enabled_ui(!files.is_empty(), |ui| {
+            ui.menu_button(tr!("Open recent"), |ui| {
+                for file in files {
+                    let name = |p: &std::path::Path| {
+                        let name = p.file_name().unwrap_or(p.as_os_str());
+                        shortened(&name.to_string_lossy(), 40)
+                    };
+                    let folder = file.parent().map(name).unwrap_or_default();
+                    let button = egui::Button::new(name(&file)).shortcut_text(folder);
+                    let button = ui.add(button).on_hover_text(file.display().to_string());
+                    if button.clicked() {
+                        self.open_recent(ui.ctx(), file);
+                    }
+                }
+                ui.separator();
+                if ui.button(tr!("Clear the list")).clicked() {
+                    self.clear_recent();
+                }
+            });
         });
     }
 
@@ -948,6 +997,12 @@ impl CadgetApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_names_lose_their_middle() {
+        assert_eq!(shortened("Gehäuse", 7), "Gehäuse");
+        assert_eq!(shortened("Gehäusedeckel", 9), "Gehä…ckel");
+    }
 
     #[test]
     fn sizes_and_volumes_read_like_the_design() {
