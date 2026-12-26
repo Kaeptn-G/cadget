@@ -5,6 +5,8 @@
 ### New
 
 - **Cadget speaks German.** It follows the language of your system; View → Language picks another.
+- **New project and recent files.** `Ctrl+N` starts an empty project, and File → Open recent lists the
+  last ten you had open. Cadget asks before unsaved changes are lost.
 
 ### Fixed
 

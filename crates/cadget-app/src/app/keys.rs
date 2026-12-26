@@ -219,6 +219,7 @@ impl CadgetApp {
             Action::Transparent => self.toggle_transparent(),
             Action::Snap => self.toggle_snap(),
             Action::Theme => self.set_theme(ctx, self.settings.theme.next()),
+            Action::New => self.new_project(ctx),
             Action::Open => self.open_dialog(),
             Action::Save => self.save(ctx, false),
             Action::SaveAs => self.save(ctx, true),
