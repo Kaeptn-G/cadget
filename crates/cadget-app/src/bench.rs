@@ -128,6 +128,9 @@ fn a_million_triangles() {
     time("feature edges (cold)", || {
         body.cached().feature_edges().0.len()
     });
+    time("looking for crossings (cold)", || {
+        assert_eq!(body.cached().report().crossings, 0)
+    });
     time("body geometry (vertices)", || {
         assert_eq!(cache.sync(scene.visible_bodies(), build), 1)
     });
@@ -243,7 +246,41 @@ fn repairing_a_million_triangles() {
         separate: false,
     };
     let id = doc.execute(&Command::ImportMesh(cup)).unwrap().created[0];
+    let body = doc.scene().body(id).unwrap().clone();
+    time("look for crossings, 100 000 at one point", || {
+        assert_eq!(body.cached().report().crossings, 0)
+    });
     time("fill a hole of 100 000 edges", || {
+        doc.execute(&Command::Repair(Repair { id })).unwrap()
+    });
+    let body = doc.scene().body(id).unwrap();
+    assert_eq!(body.cached().report().describe(), None);
+
+    // Two balls that overlap.
+    let (mut vertices, faces) = sphere(50.0, 7);
+    let n = vertices.len() as u32;
+    vertices.extend(
+        vertices
+            .clone()
+            .iter()
+            .map(|[x, y, z]| [x + 60.0, y + 1.0, *z]),
+    );
+    let both = ImportMesh {
+        name: None,
+        vertices,
+        triangles: (faces.iter().copied())
+            .chain(faces.iter().map(|t| t.map(|i| i + n)))
+            .collect(),
+        keep_position: true,
+        kind: ImportKind::Auto,
+        separate: false,
+    };
+    let id = doc.execute(&Command::ImportMesh(both)).unwrap().created[0];
+    let body = doc.scene().body(id).unwrap().clone();
+    time("look for crossings, two balls", || {
+        assert_eq!(body.cached().report().crossings, 1)
+    });
+    time("unite two balls", || {
         doc.execute(&Command::Repair(Repair { id })).unwrap()
     });
     let body = doc.scene().body(id).unwrap();

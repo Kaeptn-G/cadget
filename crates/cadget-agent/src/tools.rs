@@ -294,6 +294,10 @@ pub fn render_scene_view(scene: &Scene, args: &Value) -> Result<Vec<u8>, String>
 }
 
 fn render_view(session: &Session, args: &Value) -> Result<Vec<u8>, String> {
+    // So that the picture shows where a surface passes through itself.
+    for b in session.doc.scene().visible_bodies() {
+        b.cached().report();
+    }
     use cadget_render::{Camera, StandardView};
     let view = match args.get("view").and_then(Value::as_str).unwrap_or("iso") {
         "iso" => StandardView::Iso,
