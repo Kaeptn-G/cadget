@@ -7,14 +7,20 @@
 //! Each item is computed the first time it is asked for.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use glam::DVec3;
 
-use crate::mesh::{EdgeAnalysis, FaceMesh, ManifoldReport, Triangle};
+use crate::crossings::crossings;
+use crate::mesh::{EdgeAnalysis, FaceMesh, ManifoldReport, Triangle, places_of};
 use crate::pick::Ray;
 use crate::scene::{Body, BodyKind, EntityId};
 use crate::tolerance::MERGE_TOLERANCE;
+
+/// Up to this many triangles, looking for crossings takes no time worth
+/// another thread.
+const FEW: usize = 5000;
 
 /// Mesh Bodies draw edges between triangles meeting at more than this.
 pub const SHARP_DEGREES: f64 = 30.0;
@@ -27,7 +33,18 @@ struct Derived {
     edges: OnceLock<Arc<EdgeAnalysis>>,
     bvh: OnceLock<Bvh>,
     volume: OnceLock<f64>,
+    crossings: OnceLock<Crossings>,
+    /// Whether another thread was sent to look for them.
+    looking: AtomicBool,
     places: OnceLock<Vec<[DVec3; 2]>>,
+}
+
+/// Where a surface passes through itself.
+#[derive(Default)]
+struct Crossings {
+    lines: Vec<[DVec3; 2]>,
+    /// How many connected runs the lines form.
+    places: usize,
 }
 
 type Cache = HashMap<usize, (Weak<FaceMesh>, Arc<Derived>)>;
@@ -49,11 +66,21 @@ fn existing(mesh: &Arc<FaceMesh>) -> Option<Arc<Derived>> {
 /// Lets `to` share the edge analysis of `from`, if that was made. Only for
 /// a `to` with the same Faces as `from`, placed by a transform that keeps
 /// angles (rigid, mirrored or uniformly scaled): the Manifold report and the
-/// sharp and problem edges are then the same.
+/// sharp and problem edges are then the same. That the surface does not pass
+/// through itself carries over, too; where it does is looked for again.
 pub(crate) fn carry_edges(from: &Arc<FaceMesh>, to: &Arc<FaceMesh>) {
-    if let Some(e) = existing(from).and_then(|d| d.edges.get().cloned()) {
-        let _ = derived(to).edges.set(e);
+    let Some(from) = existing(from) else { return };
+    if let Some(e) = from.edges.get() {
+        let _ = derived(to).edges.set(e.clone());
     }
+    if from.crossings.get().is_some_and(|c| c.lines.is_empty()) {
+        without_crossings(to);
+    }
+}
+
+/// Says that the surface of `mesh` is known not to pass through itself.
+pub(crate) fn without_crossings(mesh: &Arc<FaceMesh>) {
+    let _ = derived(mesh).crossings.set(Crossings::default());
 }
 
 fn derived(mesh: &Arc<FaceMesh>) -> Arc<Derived> {
@@ -110,7 +137,7 @@ impl crate::Scene {
 
 /// A Body's mesh together with its cached derived data.
 pub struct Cached<'a> {
-    mesh: &'a FaceMesh,
+    mesh: &'a Arc<FaceMesh>,
     kind: BodyKind,
     d: Arc<Derived>,
 }
@@ -155,8 +182,54 @@ impl Cached<'_> {
             .get_or_init(|| Arc::new(self.mesh.edge_analysis(SHARP_DEGREES)))
     }
 
+    /// What keeps the Body from being Manifold. For a large mesh it can take
+    /// a moment to find out; see [`Self::report_so_far`].
     pub fn report(&self) -> ManifoldReport {
-        self.edges().report
+        ManifoldReport {
+            crossings: self.crossings().places,
+            ..self.edges().report
+        }
+    }
+
+    /// [`Self::report`] for those who cannot wait, such as a window: `None`
+    /// while another thread still looks for places where the surface passes
+    /// through itself. The first call sends that thread.
+    pub fn report_so_far(&self) -> Option<ManifoldReport> {
+        if self.d.crossings.get().is_none() && self.triangles().len() > FEW {
+            if !self.d.looking.swap(true, Ordering::Relaxed) {
+                let (mesh, kind, d) = (self.mesh.clone(), self.kind, self.d.clone());
+                std::thread::Builder::new()
+                    .name("cadget crossings".into())
+                    .spawn(move || {
+                        let mesh = &mesh;
+                        Cached { mesh, kind, d }.crossings();
+                    })
+                    .expect("spawn a thread");
+            }
+            return None;
+        }
+        Some(self.report())
+    }
+
+    /// Whether the surface has no holes or stray sides, so that it has an
+    /// inside, even if it passes through itself.
+    pub fn is_closed(&self) -> bool {
+        self.edges().report.is_manifold()
+    }
+
+    fn crossings(&self) -> &Crossings {
+        self.d.crossings.get_or_init(|| {
+            let found = crossings(&self.mesh.vertices, self.triangles(), self.bvh());
+            let lines: Vec<[DVec3; 2]> = found.iter().map(|c| c.line).collect();
+            let places = places_of(lines.iter().copied()).len();
+            Crossings { lines, places }
+        })
+    }
+
+    /// The lines where the surface passes through itself; none while
+    /// [`Self::report_so_far`] does not know them yet.
+    pub fn crossing_lines(&self) -> &[[DVec3; 2]] {
+        self.d.crossings.get().map_or(&[], |c| &c.lines)
     }
 
     /// Sharp edges (over [`SHARP_DEGREES`]) and problem edges.
@@ -166,11 +239,14 @@ impl Cached<'_> {
     }
 
     /// Where the Body is not Manifold: the bounds of each run of connected
-    /// problem edges, the longest run first.
+    /// problem edges and lines where the surface passes through itself, the
+    /// longest run first.
     pub fn problem_places(&self) -> &[[DVec3; 2]] {
-        self.d
-            .places
-            .get_or_init(|| self.mesh.places_of(&self.edges().problems))
+        self.d.places.get_or_init(|| {
+            let at = |i: u32| self.mesh.vertices[i as usize];
+            let edges = self.edges().problems.iter().map(|e| e.map(at));
+            places_of(edges.chain(self.crossings().lines.iter().copied()))
+        })
     }
 
     pub fn volume(&self) -> f64 {
@@ -227,10 +303,12 @@ impl Cached<'_> {
         found
     }
 
-    /// Computes what drawing and picking need: triangles, edges and the BVH.
+    /// Computes what drawing and picking need, triangles, edges and the BVH,
+    /// and then where the surface passes through itself.
     pub fn warm(&self) {
         self.edges();
         self.bvh();
+        self.crossings();
     }
 
     /// True once [`Self::warm`] has nothing left to do.
@@ -238,6 +316,7 @@ impl Cached<'_> {
         self.d.triangles.get().is_some()
             && self.d.edges.get().is_some()
             && self.d.bvh.get().is_some()
+            && self.d.crossings.get().is_some()
     }
 }
 
@@ -333,8 +412,12 @@ impl Builder<'_> {
     }
 }
 
-/// Bounding volume hierarchy over triangles, for picking.
-struct Bvh {
+/// See [`Bvh::near_pairs`].
+pub(crate) const NO_PATCH: u32 = u32::MAX;
+
+/// Bounding volume hierarchy over triangles, for picking and for finding
+/// triangles near each other.
+pub(crate) struct Bvh {
     nodes: Vec<Node>,
     /// Triangle indices, grouped by leaf.
     order: Vec<u32>,
@@ -357,7 +440,7 @@ const LEAF: usize = 8;
 const PARALLEL: usize = 32 * 1024;
 
 impl Bvh {
-    fn build(vertices: &[DVec3], tris: &[Triangle]) -> Bvh {
+    pub(crate) fn build(vertices: &[DVec3], tris: &[Triangle]) -> Bvh {
         use rayon::prelude::*;
         let centroids: Vec<DVec3> = tris
             .par_iter()
@@ -379,6 +462,112 @@ impl Bvh {
         };
         Bvh { nodes, order }
     }
+
+    /// Bounds of all triangles; `None` without any.
+    pub(crate) fn bounds(&self) -> Option<(DVec3, DVec3)> {
+        self.nodes.first().map(|n| (n.lo, n.hi))
+    }
+
+    /// Calls `f` once for every two triangles whose bounds are no more than
+    /// `slack` apart, on several threads, each with a result of its own;
+    /// `merge` puts these together. Triangles of one patch are left out if
+    /// `patches` tells the patch of each ([`NO_PATCH`] for none). `None` if
+    /// there are more pairs than `limit`.
+    pub(crate) fn near_pairs<T: Default + Send>(
+        &self,
+        vertices: &[DVec3],
+        tris: &[Triangle],
+        slack: f64,
+        (patches, limit): (Option<&[u32]>, usize),
+        f: impl Fn(u32, u32, &mut T) + Sync,
+        merge: impl Fn(&mut T, T) + Sync + Send,
+    ) -> Option<T> {
+        use rayon::prelude::*;
+        let patch_of = |t: u32| patches.map_or(NO_PATCH, |p| p[t as usize]);
+        // The patch all triangles below a node belong to; children come later.
+        let mut patch = vec![NO_PATCH; self.nodes.len()];
+        for (i, n) in self.nodes.iter().enumerate().rev() {
+            if patches.is_none() {
+                break;
+            }
+            patch[i] = if n.count == 0 {
+                let (l, r) = (patch[n.first as usize], patch[n.right as usize]);
+                if l == r { l } else { NO_PATCH }
+            } else {
+                let mut of = (self.order[n.first as usize..][..n.count as usize].iter())
+                    .map(|&t| patch_of(t));
+                let first = of.next().unwrap_or(NO_PATCH);
+                if of.all(|p| p == first) {
+                    first
+                } else {
+                    NO_PATCH
+                }
+            };
+        }
+        let count = AtomicUsize::new(0);
+        let slack = DVec3::splat(slack);
+        // In the order of the leaves.
+        let bounds: Vec<(DVec3, DVec3)> = (self.order.par_iter())
+            .map(|&t| {
+                let [a, b, c] = tris[t as usize].v.map(|i| vertices[i as usize]);
+                (a.min(b).min(c), a.max(b).max(c))
+            })
+            .collect();
+        let near =
+            |lo: DVec3, hi: DVec3, o: (DVec3, DVec3)| lo.cmple(o.1).all() && hi.cmpge(o.0).all();
+        let leaf = |n: &Node| n.first as usize..(n.first + n.count) as usize;
+        let one = |mut out: T, i: usize| {
+            let node = &self.nodes[i];
+            if node.count == 0 || count.load(Ordering::Relaxed) > limit {
+                return out;
+            }
+            let mut pairs = 0;
+            let (lo, hi) = (node.lo - slack, node.hi + slack);
+            // Leaves before this one have looked for it themselves.
+            let mut stack = vec![0];
+            while let Some(j) = stack.pop() {
+                let other = &self.nodes[j];
+                let one = patch[i] != NO_PATCH && patch[i] == patch[j];
+                if one || !near(lo, hi, (other.lo, other.hi)) {
+                    continue;
+                }
+                if other.count == 0 {
+                    stack.push(other.right as usize);
+                    if other.right as usize > i {
+                        stack.push(other.first as usize);
+                    }
+                    continue;
+                }
+                if j < i {
+                    continue;
+                }
+                for x in leaf(node) {
+                    let (lo, hi) = (bounds[x].0 - slack, bounds[x].1 + slack);
+                    for y in leaf(other).filter(|&y| y > x) {
+                        if near(lo, hi, bounds[y]) {
+                            pairs += 1;
+                            f(self.order[x], self.order[y], &mut out);
+                        }
+                    }
+                }
+                if pairs > limit {
+                    break;
+                }
+            }
+            count.fetch_add(pairs, Ordering::Relaxed);
+            out
+        };
+        let merged = |mut all: T, some: T| {
+            merge(&mut all, some);
+            all
+        };
+        let all = (0..self.nodes.len())
+            .into_par_iter()
+            .fold(T::default, one)
+            .reduce(T::default, merged);
+        (count.into_inner() <= limit).then_some(all)
+    }
+
     /// Ray parameter where `ray` enters the box, if it does before `max`.
     fn enters(lo: DVec3, hi: DVec3, ray: &Ray, max: f64) -> Option<f64> {
         let (mut near, mut far) = (0.0f64, max);

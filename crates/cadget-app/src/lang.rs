@@ -114,6 +114,7 @@ pub use current::{get, set};
 /// The German texts, a file for each part of the app.
 const GERMAN: &[(&str, &str)] = &[
     ("menus.json", include_str!("lang/de/menus.json")),
+    ("repair.json", include_str!("lang/de/repair.json")),
     ("recent.json", include_str!("lang/de/recent.json")),
     ("updates.json", include_str!("lang/de/updates.json")),
     ("templates.json", include_str!("lang/de/templates.json")),

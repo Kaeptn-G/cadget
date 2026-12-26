@@ -184,6 +184,9 @@ pub fn body_geometry(b: &Body, palette: &Palette) -> BodyGeometry {
     for [a, c] in problems {
         line(p(*a), p(*c), palette.problem);
     }
+    for [a, c] in cached.crossing_lines() {
+        line(*a, *c, palette.problem);
+    }
     g
 }
 
@@ -346,7 +349,15 @@ impl DrawUniform {
 /// changes. A mesh is never changed in place while shared, so the same
 /// `Arc` means the same data; the `Weak` keeps its address from being reused.
 pub struct BodyCache<T> {
-    entries: HashMap<EntityId, (Weak<FaceMesh>, BodyKind, T)>,
+    entries: HashMap<EntityId, Entry<T>>,
+}
+
+struct Entry<T> {
+    mesh: Weak<FaceMesh>,
+    kind: BodyKind,
+    /// Whether lines were known where its surface passes through itself.
+    crossed: bool,
+    built: T,
 }
 
 impl<T> Default for BodyCache<T> {
@@ -369,12 +380,23 @@ impl<T> BodyCache<T> {
         let mut keep = std::collections::HashSet::new();
         for b in bodies {
             keep.insert(b.id);
-            let fresh = self.entries.get(&b.id).is_some_and(|(mesh, kind, _)| {
-                std::ptr::eq(mesh.as_ptr(), Arc::as_ptr(&b.mesh)) && *kind == b.kind
+            // These lines can come to be known after the Body was built.
+            let cached = b.cached();
+            cached.report_so_far();
+            let crossed = !cached.crossing_lines().is_empty();
+            let fresh = self.entries.get(&b.id).is_some_and(|e| {
+                std::ptr::eq(e.mesh.as_ptr(), Arc::as_ptr(&b.mesh))
+                    && e.kind == b.kind
+                    && e.crossed == crossed
             });
             if !fresh {
-                self.entries
-                    .insert(b.id, (Arc::downgrade(&b.mesh), b.kind, build(b)));
+                let entry = Entry {
+                    mesh: Arc::downgrade(&b.mesh),
+                    kind: b.kind,
+                    crossed,
+                    built: build(b),
+                };
+                self.entries.insert(b.id, entry);
                 built += 1;
             }
         }
@@ -383,7 +405,7 @@ impl<T> BodyCache<T> {
     }
 
     pub fn get(&self, id: EntityId) -> Option<&T> {
-        self.entries.get(&id).map(|(_, _, t)| t)
+        self.entries.get(&id).map(|e| &e.built)
     }
 
     pub fn len(&self) -> usize {

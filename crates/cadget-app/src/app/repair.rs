@@ -228,7 +228,7 @@ impl CadgetApp {
     }
 
     /// The places a repair left, over everything else in the view: the
-    /// problem edges, and a ring where they are too small to see.
+    /// problem edges, lines where the surface passes through itself, and a ring where they are too small to see.
     pub(super) fn paint_unrepaired(&self, ui: &egui::Ui, rect: Rect) {
         let Some(u) = &self.unrepaired else { return };
         let body = {
@@ -250,6 +250,11 @@ impl CadgetApp {
             let [a, b] = e.map(|i| pos(body.mesh.vertices[i as usize]));
             Some(egui::Shape::line_segment([a?, b?], line))
         }));
+        let crossings = cached.crossing_lines().iter().take(MAX_EDGES);
+        painter.extend(
+            crossings
+                .filter_map(|&[a, b]| Some(egui::Shape::line_segment([pos(a)?, pos(b)?], line))),
+        );
         for (i, [lo, hi]) in u.places.iter().enumerate().take(MAX_RINGS) {
             let middle = (*lo + *hi) / 2.0;
             let size = (*hi - *lo).length() / self.mm_per_px(rect, middle);
@@ -380,6 +385,38 @@ mod tests {
         h.app.session().doc = deleted;
         h.run(Vec::new());
         assert!(h.app.unrepaired.is_none());
+    }
+
+    #[test]
+    fn overlapping_parts_warn_everywhere_until_they_are_united() {
+        let mut h = Harness::new();
+        let at = |x: f64| cube(DVec3::new(x, x / 5.0, x / 5.0), 10.0, false);
+        let id = add(&mut h, &[at(0.0), at(5.0)].concat());
+        let issue = |h: &Harness| outliner::tree(&h.scene())[0].issue.clone();
+        let why = "1 place where the surface passes through itself";
+        assert_eq!(issue(&h).as_deref(), Some(why));
+        h.app.export();
+        let warning = h.app.export_warning.take().unwrap();
+        assert_eq!(warning[0].issue, why);
+        h.app.repair(id);
+        wait(&mut h);
+        assert_eq!(h.app.status, "repaired ✔ manifold");
+        assert_eq!(issue(&h), None);
+        let volume = h.scene().body(id).unwrap().mesh.volume();
+        assert!((volume - (2000.0 - 5.0 * 9.0 * 9.0)).abs() < 1e-6);
+
+        // By a hair only: nothing changes, and the card leads there.
+        let id = add(&mut h, &[at(50.0), at(59.999)].concat());
+        h.app.repair(id);
+        wait(&mut h);
+        assert_eq!(
+            h.app.status,
+            "repaired what is clear · 1 place left, marked red"
+        );
+        h.app.next_place();
+        h.run(Vec::new());
+        assert_eq!(h.app.status, "place 1 of 1");
+        assert!((h.app.camera.target.x - 60.0).abs() < 0.01);
     }
 
     #[test]

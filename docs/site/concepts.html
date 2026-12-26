@@ -50,10 +50,12 @@ their own. An STL file knows no parts and no names: everything in it is one shap
 
 <h2 id="manifold">What makes a part printable</h2>
 <p>A slicer has to know what is inside and what is outside. That works only if the surface of a body is
-closed, without gaps or stray sides; the word for it is <em>manifold</em>. What you build in Cadget
-stays that way. Files from elsewhere may have holes, stray sides or parts that share an
-edge: Cadget marks such a body in the outliner, where a right click repairs it, and warns you before
+closed, without gaps or stray sides, and does not pass through itself; the word for it is
+<em>manifold</em>. What you build in Cadget stays that way. Files from elsewhere may have holes, stray
+sides, parts that share an edge or parts that overlap: Cadget marks such a body in the outliner, where a right click repairs it, and warns you before
 it exports one.</p>
+<p>Parts of one body that overlap become a single part when you repair it. If you want to keep them apart,
+use <em>Separate into parts</em> instead.</p>
 <p>Sometimes there is more than one way to mend a place. Cadget does not guess then: it tells you how
 many places are left and marks them red, also through the body. <em>Show</em> takes you to them one
 by one.</p>

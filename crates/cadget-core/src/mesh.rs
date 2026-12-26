@@ -1,5 +1,7 @@
 //! Polygon-face mesh: the geometry of an Editable Body.
 
+use std::collections::HashMap;
+
 use glam::DVec3;
 use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
@@ -49,6 +51,10 @@ pub struct ManifoldReport {
     /// Edges whose two Faces run them the same way (a Face turned inside out).
     pub flipped_edges: usize,
     pub degenerate_faces: usize,
+    /// Places where the surface passes through itself. Known only to
+    /// [`Cached::report`](crate::cache::Cached::report), which looks at more
+    /// than the Edges.
+    pub crossings: usize,
 }
 
 /// What [`FaceMesh::edge_analysis`] finds.
@@ -62,6 +68,7 @@ pub struct EdgeAnalysis {
 }
 
 impl ManifoldReport {
+    /// Whether nothing was found.
     pub fn is_manifold(&self) -> bool {
         *self == ManifoldReport::default()
     }
@@ -81,6 +88,11 @@ impl ManifoldReport {
                 "edges between faces facing opposite ways",
             ),
             (self.degenerate_faces, "degenerate face", "degenerate faces"),
+            (
+                self.crossings,
+                "place where the surface passes through itself",
+                "places where the surface passes through itself",
+            ),
         ]
         .into_iter()
         .filter(|(n, ..)| *n > 0)
@@ -123,6 +135,67 @@ fn newell(n: usize, at: impl Fn(usize) -> DVec3) -> DVec3 {
         );
     }
     sum.normalize_or_zero()
+}
+
+/// The bounds of each connected run of `lines`, the one with the most lines
+/// first. Lines that end within two thousandths of a millimetre of each other
+/// can count as connected: where surfaces cross, the ends are calculated.
+pub(crate) fn places_of(lines: impl Iterator<Item = [DVec3; 2]> + Clone) -> Vec<[DVec3; 2]> {
+    const CELL: f64 = 2e-3;
+    const NEAR: f64 = 2e-4;
+    let mut ends: Vec<DVec3> = lines.clone().flatten().collect();
+    let order = |a: &DVec3, b: &DVec3| {
+        (a.x.total_cmp(&b.x))
+            .then(a.y.total_cmp(&b.y))
+            .then(a.z.total_cmp(&b.z))
+    };
+    ends.sort_unstable_by(order);
+    ends.dedup();
+    let at = |p: DVec3| ends.binary_search_by(|q| order(q, &p)).unwrap_or(0);
+    let mut parent: Vec<usize> = (0..ends.len()).collect();
+    fn root(parent: &mut [usize], mut i: usize) -> usize {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    }
+    fn join(parent: &mut [usize], a: usize, b: usize) {
+        let (a, b) = (root(parent, a), root(parent, b));
+        parent[a.max(b)] = a.min(b);
+    }
+    // Every end is in each cell it is near to, mostly a single one.
+    let mut cells: HashMap<[i64; 3], usize> = HashMap::with_capacity(ends.len());
+    for (i, p) in ends.iter().enumerate() {
+        let cell = |by: f64| ((*p + by) / CELL).floor().to_array().map(|c| c as i64);
+        let (lo, hi) = (cell(-NEAR), cell(NEAR));
+        for x in lo[0]..=hi[0] {
+            for y in lo[1]..=hi[1] {
+                for z in lo[2]..=hi[2] {
+                    let first = *cells.entry([x, y, z]).or_insert(i);
+                    join(&mut parent, first, i);
+                }
+            }
+        }
+    }
+    for [a, b] in lines.clone() {
+        join(&mut parent, at(a), at(b));
+    }
+    let mut places: Vec<(usize, usize, [DVec3; 2])> = Vec::new();
+    let mut place = vec![usize::MAX; ends.len()];
+    for [a, b] in lines {
+        let r = root(&mut parent, at(a));
+        if place[r] == usize::MAX {
+            place[r] = places.len();
+            places.push((0, r, [DVec3::INFINITY, DVec3::NEG_INFINITY]));
+        }
+        let (count, _, [lo, hi]) = &mut places[place[r]];
+        *count += 1;
+        *lo = lo.min(a).min(b);
+        *hi = hi.max(a).max(b);
+    }
+    places.sort_by_key(|(count, r, _)| (std::cmp::Reverse(*count), *r));
+    places.into_iter().map(|(.., bounds)| bounds).collect()
 }
 
 /// How far a push/pull cutter reaches past the Faces it would otherwise only touch.
@@ -334,8 +407,9 @@ impl FaceMesh {
         (lo, hi)
     }
 
-    /// Checks that the Body is Manifold: every edge borders exactly two Faces
-    /// with opposite direction, and no Face is degenerate.
+    /// Checks that every edge borders exactly two Faces with opposite
+    /// direction, and no Face is degenerate. Whether the surface passes
+    /// through itself is not looked at.
     pub fn check_manifold(&self) -> Result<(), String> {
         if let Some(f) = self
             .faces
@@ -354,7 +428,7 @@ impl FaceMesh {
         Ok(())
     }
 
-    /// Counts the ways the mesh fails to be Manifold.
+    /// Counts the ways the Edges and Faces fail to be Manifold.
     pub fn manifold_report(&self) -> ManifoldReport {
         self.edge_analysis(180.0).report
     }
@@ -394,54 +468,6 @@ impl FaceMesh {
             out.problems.push([a, b]);
         }
         out
-    }
-
-    /// The bounds of each connected run of `edges`, the one with the most
-    /// Edges first. Vertices at the same point count as one.
-    pub fn places_of(&self, edges: &[[u32; 2]]) -> Vec<[DVec3; 2]> {
-        let mut ends: Vec<DVec3> = (edges.iter().flatten())
-            .map(|&i| self.vertices[i as usize])
-            .collect();
-        let order = |a: &DVec3, b: &DVec3| {
-            (a.x.total_cmp(&b.x))
-                .then(a.y.total_cmp(&b.y))
-                .then(a.z.total_cmp(&b.z))
-        };
-        ends.sort_unstable_by(order);
-        ends.dedup();
-        let at = |i: u32| {
-            let p = self.vertices[i as usize];
-            ends.binary_search_by(|q| order(q, &p)).unwrap_or(0)
-        };
-        let mut parent: Vec<usize> = (0..ends.len()).collect();
-        fn root(parent: &mut [usize], mut i: usize) -> usize {
-            while parent[i] != i {
-                parent[i] = parent[parent[i]];
-                i = parent[i];
-            }
-            i
-        }
-        for [a, b] in edges {
-            let (a, b) = (root(&mut parent, at(*a)), root(&mut parent, at(*b)));
-            parent[a.max(b)] = a.min(b);
-        }
-        let mut places: Vec<(usize, usize, [DVec3; 2])> = Vec::new();
-        let mut place = vec![usize::MAX; ends.len()];
-        for e in edges {
-            let r = root(&mut parent, at(e[0]));
-            if place[r] == usize::MAX {
-                place[r] = places.len();
-                places.push((0, r, [DVec3::INFINITY, DVec3::NEG_INFINITY]));
-            }
-            let (count, _, [lo, hi]) = &mut places[place[r]];
-            *count += 1;
-            for i in e {
-                *lo = lo.min(self.vertices[*i as usize]);
-                *hi = hi.max(self.vertices[*i as usize]);
-            }
-        }
-        places.sort_by_key(|(count, r, _)| (std::cmp::Reverse(*count), *r));
-        places.into_iter().map(|(.., bounds)| bounds).collect()
     }
 
     /// Drops vertices no Face uses and renumbers the rest.

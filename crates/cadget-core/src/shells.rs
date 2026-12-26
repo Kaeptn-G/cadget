@@ -403,7 +403,9 @@ impl TriMesh {
 
     /// Turns triangles so that neighbours agree, most of them staying as they
     /// are, then every closed shell so that it faces outward, or inward if it
-    /// is a cavity. Returns how many triangles were turned.
+    /// is a cavity. Shells that pass through each other keep facing alike or
+    /// not, as the largest of them turns: one that faces inward may be a hole
+    /// that sticks out. Returns how many triangles were turned.
     pub fn orient(&mut self) -> usize {
         let uses = self.edge_uses();
         self.orient_with(&uses)
@@ -453,6 +455,7 @@ impl TriMesh {
         }
         if shells.iter().any(|s| s.volume < 0.0) {
             let around = containers(self, &shells);
+            let largest = self.crossing_shells(&shells, &around);
             // From the outside in: whether each was turned, and faces outward now.
             let mut order: Vec<usize> = (0..shells.len()).collect();
             order.sort_by(|&a, &b| shells[b].volume.abs().total_cmp(&shells[a].volume.abs()));
@@ -463,12 +466,60 @@ impl TriMesh {
                 let outward = (shells[i].volume >= 0.0) != turned;
                 let keep = outward || in_solid;
                 now[i] = (turned == keep, outward || !in_solid);
+                if largest[i] != i {
+                    let turned = now[largest[i]].0;
+                    now[i] = (turned, (shells[i].volume >= 0.0) != turned);
+                }
                 if now[i].0 {
                     shells[i].tris.iter().for_each(|&t| _ = turn(self, t));
                 }
             }
         }
         turned.iter().filter(|t| **t).count()
+    }
+
+    /// For each shell the largest of those it hangs together with by passing
+    /// through each other, itself if there are none. Looks only at shells that
+    /// are in no other and where one of them faces inward.
+    fn crossing_shells(&self, shells: &[Shell], around: &[Option<usize>]) -> Vec<usize> {
+        let mut largest: Vec<u32> = (0..shells.len() as u32).collect();
+        let free: Vec<usize> = (0..shells.len())
+            .filter(|&i| around[i].is_none() && shells[i].is_solid())
+            .collect();
+        let meet = |a: &Shell, b: &Shell| a.lo.cmple(b.hi).all() && a.hi.cmpge(b.lo).all();
+        let mut near: HashSet<usize> = HashSet::new();
+        for &i in free.iter().filter(|&&i| shells[i].volume < 0.0) {
+            for &j in free.iter().filter(|&&j| j != i) {
+                if meet(&shells[i], &shells[j]) {
+                    near.extend([i, j]);
+                }
+            }
+        }
+        if !near.is_empty() {
+            // From the largest on, whose number `join` keeps.
+            let mut near: Vec<usize> = near.into_iter().collect();
+            let size = |i: usize| shells[i].volume.abs();
+            near.sort_by(|&a, &b| size(b).total_cmp(&size(a)).then(a.cmp(&b)));
+            let mut of = Vec::new();
+            let mut some = TriMesh {
+                vertices: self.vertices.clone(),
+                triangles: Vec::new(),
+            };
+            for (k, &i) in near.iter().enumerate() {
+                of.resize(of.len() + shells[i].tris.len(), k as u32);
+                let tris = shells[i].tris.iter().map(|&t| self.triangles[t]);
+                some.triangles.extend(tris);
+            }
+            let mut group: Vec<u32> = (0..near.len() as u32).collect();
+            for c in some.crossings() {
+                let [a, b] = c.tris.map(|t| of[t as usize]);
+                join(&mut group, a, b);
+            }
+            for (k, &i) in near.iter().enumerate() {
+                largest[i] = near[root(&mut group, k as u32) as usize] as u32;
+            }
+        }
+        largest.into_iter().map(|i| i as usize).collect()
     }
 
     /// Gives every shell vertices of its own where shells touch along an

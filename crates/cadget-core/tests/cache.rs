@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use cadget_core::command::{DrawRectangle, Move, PushPull, Rotate, Scale};
+use cadget_core::command::{DrawRectangle, ImportKind, ImportMesh, Move, PushPull, Rotate, Scale};
 use cadget_core::{Command, DVec3, Document, EntityId, Ray};
 
 fn cube(doc: &mut Document) -> EntityId {
@@ -167,4 +167,81 @@ fn documents_copy_with_their_history() {
     assert!(copy.undo());
     assert_eq!(copy.scene().bodies.len(), 0);
     assert_eq!(doc.scene().bodies.len(), 1);
+}
+
+/// Two waves that cross, of `n` × `n` cells each.
+fn waves(doc: &mut Document, n: u32) -> EntityId {
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for side in [1.0, -1.0] {
+        let first = vertices.len() as u32;
+        for i in 0..=n {
+            for j in 0..=n {
+                let (x, y) = (f64::from(i), f64::from(j) + 0.3 * side);
+                vertices.push([x, y, side * (x * 0.31 + 0.1).sin()]);
+            }
+        }
+        for i in 0..n {
+            for j in 0..n {
+                let at = |i: u32, j: u32| first + i * (n + 1) + j;
+                let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+                triangles.extend([[a, b, c], [a, c, d]]);
+            }
+        }
+    }
+    let import = ImportMesh {
+        name: None,
+        vertices,
+        triangles,
+        keep_position: true,
+        kind: ImportKind::Mesh,
+        separate: false,
+    };
+    doc.execute(&Command::ImportMesh(import)).unwrap().created[0]
+}
+
+#[test]
+fn a_large_mesh_is_looked_through_for_crossings_on_another_thread() {
+    let mut doc = Document::new();
+    let id = waves(&mut doc, 80);
+    let body = doc.scene().body(id).unwrap().clone();
+    assert!(body.cached().report_so_far().is_none(), "not known yet");
+    assert!(!body.cached().is_closed(), "known at once");
+    let found = body.cached().report();
+    assert_eq!(body.cached().report_so_far(), Some(found));
+    assert_eq!(found.crossings, 7);
+    let cached = body.cached();
+    let lines = cached.crossing_lines();
+    assert!(lines.iter().flatten().all(|p| p.z.abs() < 1e-6));
+
+    // A small one is looked through at once.
+    let small = waves(&mut doc, 20);
+    let small = doc.scene().body(small).unwrap().clone();
+    assert_eq!(small.cached().report_so_far().unwrap().crossings, 2);
+
+    // Moved, the lines are elsewhere: they are looked for again.
+    let offset = [0.0, 0.0, 7.0];
+    let ids = vec![id];
+    let copy = false;
+    doc.execute(&Command::Move(Move { ids, offset, copy }))
+        .unwrap();
+    let moved = doc.scene().body(id).unwrap();
+    assert!(moved.cached().crossing_lines().is_empty());
+    assert_eq!(moved.cached().report(), found);
+    let cached = moved.cached();
+    let lines = cached.crossing_lines();
+    assert!(lines.iter().flatten().all(|p| (p.z - 7.0).abs() < 1e-6));
+
+    // That there are none carries over.
+    let id = cube(&mut doc);
+    doc.scene().body(id).unwrap().cached().warm();
+    let (ids, offset) = (vec![id], [1.0, 2.0, 3.0]);
+    doc.execute(&Command::Move(Move { ids, offset, copy }))
+        .unwrap();
+    let moved = doc.scene().body(id).unwrap().cached();
+    moved.pick(&Ray {
+        origin: DVec3::ZERO,
+        dir: DVec3::X,
+    });
+    assert!(moved.is_warm());
 }

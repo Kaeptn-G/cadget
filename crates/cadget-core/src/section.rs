@@ -91,7 +91,7 @@ impl Section {
     /// a Body that is not closed: it has no inside.
     pub fn faces(&self, body: &Body) -> Vec<SectionFace> {
         let cached = body.cached();
-        if !cached.report().is_manifold() {
+        if !cached.is_closed() {
             return Vec::new();
         }
         let mut clip = Clip::new(&body.mesh.vertices, self);
@@ -136,7 +136,7 @@ impl Section {
             let tris = mesh.face_triangles(f);
             clip.face(fi as u32, tris.iter().map(|t| t.v), mesh.face_normal(f));
         }
-        let closed = body.cached().report().is_manifold();
+        let closed = body.cached().is_closed();
         let mut used: HashSet<EntityId> = HashSet::new();
         let mut part = |k: usize| -> Result<(BodyKind, FaceMesh), String> {
             let tagged = TaggedMesh {

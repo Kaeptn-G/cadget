@@ -192,7 +192,7 @@ pub(super) fn separate(scene: &mut Scene, c: &Separate) -> Result<Outcome, Comma
     let mut outcome = Outcome::default();
     for id in scene.bodies_in(&c.ids) {
         let body = scene.bodies[body_index(scene, id)?].clone();
-        let whole = body.cached().report().is_manifold();
+        let whole = body.cached().is_closed();
         let mesh = TriMesh::from_faces(&body.mesh);
         let bodies = if whole {
             // Its vertices tell already which parts only touch.
@@ -269,16 +269,25 @@ pub(super) fn repair(scene: &mut Scene, c: &Repair) -> Result<Outcome, CommandEr
         ..Default::default()
     };
     let mut mesh = TriMesh::from_faces(&scene.bodies[bi].mesh);
-    if scene.bodies[bi].cached().report().is_manifold() {
+    let cached = scene.bodies[bi].cached();
+    let mut changed = true;
+    // Whether it is known that nothing passes through anything.
+    let clear;
+    if cached.is_closed() {
         // Nothing to mend, but it may be inside out.
-        if mesh.orient() == 0 {
-            return Ok(outcome);
-        }
+        changed = mesh.orient() > 0;
+        clear = cached.report().crossings == 0;
     } else {
-        mesh = mesh.repaired();
+        (mesh, clear) = mesh.mended();
         if mesh.triangles.is_empty() {
             return Err(CommandError::Invalid("nothing is left to repair".into()));
         }
+    }
+    if !clear {
+        changed |= mesh.unite_crossing_parts();
+    }
+    if !changed {
+        return Ok(outcome);
     }
     let kind = scene.bodies[bi].kind;
     let (kind, faces) = match body_mesh(scene, &mesh, kind) {
@@ -287,6 +296,9 @@ pub(super) fn repair(scene: &mut Scene, c: &Repair) -> Result<Outcome, CommandEr
     };
     let body = &mut scene.bodies[bi];
     body.mesh = Arc::new(faces);
+    if clear {
+        crate::cache::without_crossings(&body.mesh);
+    }
     body.kind = kind;
     Ok(outcome)
 }

@@ -817,7 +817,7 @@ impl CadgetApp {
                     kind,
                     size,
                     cached.volume(),
-                    cached.report().describe(),
+                    cached.report_so_far().map(|r| r.describe()),
                 )
             }),
             _ => None,
@@ -844,11 +844,17 @@ impl CadgetApp {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_space(4.0);
                     let (icon, color, text) = match &issue {
-                        None => (Icon::Check, c.ok_text, "Manifold"),
-                        Some(_) => (Icon::Warning, c.warn, "Not manifold"),
+                        Some(None) => (Icon::Check, c.ok_text, "Manifold"),
+                        Some(Some(_)) => (Icon::Warning, c.warn, "Not manifold"),
+                        // A large mesh, on another thread.
+                        None => {
+                            let text = RichText::new(tr!("Checking…")).size(12.0);
+                            ui.label(text.color(c.muted));
+                            return;
+                        }
                     };
                     let r = ui.label(RichText::new(text).size(12.0).color(color));
-                    if let Some(issue) = &issue {
+                    if let Some(Some(issue)) = &issue {
                         r.on_hover_text(issue);
                     }
                     let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());

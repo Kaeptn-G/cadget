@@ -7,6 +7,7 @@ pub mod arrange;
 pub mod boolean;
 pub mod cache;
 pub mod command;
+mod crossings;
 pub mod document;
 pub mod draw;
 mod edges;
@@ -28,6 +29,7 @@ mod taper;
 pub mod thread;
 pub mod tolerance;
 pub mod triangulate;
+mod unite;
 mod validate;
 
 pub use command::{Command, CommandError, CommandSpec, Outcome};

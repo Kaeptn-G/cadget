@@ -20,6 +20,9 @@
 
 - **The installer for Windows finds the Cadget you have.** An update goes into the same folder, also if you
   chose one of your own.
+- **Repair finds surfaces that pass through themselves**, such as parts in one STL file that overlap.
+  Overlapping parts are joined into one. What is not clear is marked red, as before, and the export warns
+  about it.
 
 ### Fixed
 

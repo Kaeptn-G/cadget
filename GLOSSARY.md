@@ -69,7 +69,7 @@ How much wider in diameter a hole is than the Thread or Pin that goes into it.
 _Avoid_: Tolerance (which is about precision), gap, play
 
 **Manifold**:
-The property of a Body being watertight and printable: every Edge borders exactly two Faces and the surface encloses a volume.
+The property of a Body being watertight and printable: every Edge borders exactly two Faces, and the surface encloses a volume and does not pass through itself.
 _Avoid_: Watertight, solid (as adjective)
 
 ## Precision

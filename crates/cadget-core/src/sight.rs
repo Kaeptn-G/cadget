@@ -157,5 +157,5 @@ fn inside(b: &Body, ray: &Ray, t: f64) -> bool {
     b.cached()
         .pick(&from)
         .is_some_and(|(_, tri)| normal(b, &tri).dot(ray.dir) > 0.0)
-        && b.cached().report().is_manifold()
+        && b.cached().is_closed()
 }
