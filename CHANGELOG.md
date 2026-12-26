@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New
+
+- **Cadget speaks German.** It follows the language of your system; View → Language picks another.
+
 ### Fixed
 
 - Push/pull no longer fails on a face where three lines nearly meet in one point. Exported files had a

@@ -1,7 +1,8 @@
 //! For working on the look of the app: with `CADGET_SCREENSHOT=out.png`
 //! set, the app saves a picture of its window once it has settled and
 //! quits. (`cadget part.cadget` with it shows that file.) `CADGET_THEME`
-//! set to `light`, `dark` or `system` picks the theme for this run only; `CADGET_TRANSPARENT` starts
+//! set to `light`, `dark` or `system` picks the theme for this run only, `CADGET_LANGUAGE` set to
+//! `en` or `de` the language; `CADGET_TRANSPARENT` starts
 //! with transparent Bodies, `CADGET_SECTION` with the section view.
 
 use std::path::PathBuf;
@@ -16,6 +17,11 @@ const SETTLE_FRAMES: u32 = 20;
 /// The theme `CADGET_THEME` asks for, if any. Not saved in the settings.
 pub fn theme_override() -> Option<crate::theme::ThemeChoice> {
     crate::theme::ThemeChoice::parse(&std::env::var("CADGET_THEME").ok()?)
+}
+
+/// The language `CADGET_LANGUAGE` asks for, if any. Not saved in the settings.
+pub fn language_override() -> Option<crate::lang::LanguageChoice> {
+    crate::lang::LanguageChoice::parse(&std::env::var("CADGET_LANGUAGE").ok()?)
 }
 
 /// Whether `CADGET_TRANSPARENT` is set.

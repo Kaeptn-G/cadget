@@ -75,6 +75,25 @@ keys or none); `CadgetApp::act` in `src/app/keys.rs` says what it does, and `sel
 in `src/app/chrome.rs` puts it into a menu. In hints, write `{id}` for its key and put what makes no
 sense without one in brackets: `"[ · {scale} again: scale one face]"`.
 
+### Texts of the window
+
+The window speaks English and German (`src/lang.rs`). Write a text in English where it is used, inside
+`tr!`, and its German into a file in `src/lang/de/`; a new part of the app gets a file of its own, listed in
+`GERMAN`:
+
+```rust
+tr!("Undo")                          // &'static str
+tr!("{n} copied", n = ids.len())     // String; every value is named
+```
+
+Do not put sentences together from pieces: other languages order them differently. For one and many write two
+texts. `{id}` and `[…]` of hints work inside `tr!` as well; `Hotkeys::fill` comes after it. Names in a table, such as
+those of the actions, go through `translate`. The tests fail if a text in `tr!` has no German, if a
+translation lacks a value or key, and if nothing uses it any more. In tests the window is English unless
+they call `lang::set`.
+
+What agents, terminals, logs and files see stays English. `CADGET_LANGUAGE=de` picks the language for one run.
+
 ## Agents over MCP
 
 **Live, in the running app:** the app serves MCP over HTTP on `http://127.0.0.1:7280/mcp`

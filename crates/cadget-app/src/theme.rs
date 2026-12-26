@@ -1,6 +1,7 @@
 //! Light and dark themes: the colours of the floating cards, egui's own
 //! visuals for both, and the viewport palette that goes with each.
 
+use crate::lang::tr;
 use cadget_render::Palette;
 use eframe::egui::{self, Color32, CornerRadius, Margin, Shadow, Stroke, Theme};
 
@@ -50,9 +51,9 @@ impl ThemeChoice {
 
     pub fn label(self) -> &'static str {
         match self {
-            ThemeChoice::System => "System",
-            ThemeChoice::Light => "Light",
-            ThemeChoice::Dark => "Dark",
+            ThemeChoice::System => tr!("System"),
+            ThemeChoice::Light => tr!("Light"),
+            ThemeChoice::Dark => tr!("Dark"),
         }
     }
 }

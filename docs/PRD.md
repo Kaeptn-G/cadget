@@ -278,7 +278,8 @@ changed meshes get their triangles, edges and BVH computed in the background); v
 undo/redo top left, tools top centre, agent status and theme button top right, outliner with
 the selected Body's size, volume and Manifold state bottom left, measurement pill with snap and
 axis lock bottom right; light and dark themes, following the desktop setting or picked in
-View → Theme (`theme` in `settings.json`), blue accent in light, orange in dark; the viewport
+View → Theme (`theme` in `settings.json`), the language of the system or the one picked in
+View → Language (`language`: `system`, `en`, `de`; so far only the menus are in German), blue accent in light, orange in dark; the viewport
 draws with the theme's `cadget_render::Palette`; a selection mixes the accent into Faces and
 draws its edges in it; soft edges, where Faces of an Editable Body bend by less than 30°, are
 not drawn, so cylinders look round; tool and outliner icons are stroke paths painted by egui

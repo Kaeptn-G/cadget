@@ -9,6 +9,8 @@ use cadget_render::{Icon, TOOLS, Tool};
 use eframe::egui::{Key, Modifiers};
 use serde_json::{Map, Value};
 
+use crate::lang::translate;
+
 /// The groups of the window that lists the actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
@@ -28,6 +30,11 @@ impl Group {
             Group::File => "File",
             Group::Edit => "Edit",
         }
+    }
+
+    /// Its name in the language of the window.
+    pub fn title(self) -> &'static str {
+        translate(self.name())
     }
 }
 
@@ -141,6 +148,11 @@ impl Action {
 
     pub fn name(self) -> &'static str {
         self.info().name
+    }
+
+    /// Its name in the language of the window.
+    pub fn title(self) -> &'static str {
+        translate(self.name())
     }
 
     pub fn group(self) -> Group {
@@ -396,7 +408,7 @@ impl Hotkeys {
                     set.push(a);
                     continue;
                 }
-                Some((a, Err(why))) => self.problems.push(format!("{}: {why}", a.name())),
+                Some((a, Err(why))) => self.problems.push(format!("{}: {why}", a.title())),
                 None => self.problems.push(format!("there is no action \"{id}\"")),
             }
             self.other.insert(id, value);
@@ -413,7 +425,7 @@ impl Hotkeys {
                     [] => "has no key".into(),
                     [k, ..] => format!("only has {k}"),
                 };
-                let (a, first) = (a.name(), first.name());
+                let (a, first) = (a.title(), first.title());
                 (self.problems).push(format!("{key} is the key of {first}, so {a} {left}"));
             }
         }

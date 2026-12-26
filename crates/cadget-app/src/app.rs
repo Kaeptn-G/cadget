@@ -36,6 +36,7 @@ use cadget_render::{Camera, Highlight, Renderer, SceneGeometry, StandardView, bo
 use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2, Rect, Sense, Vec2};
 use glam::DVec2;
 
+use crate::lang::{self, LanguageChoice, tr};
 use crate::outliner::{self, Outliner};
 use crate::theme::{self, ThemeChoice};
 use crate::tools::{
@@ -322,6 +323,15 @@ impl CadgetApp {
         });
         let session = Arc::new(Mutex::new(Session::default()));
         let mcp = McpState::start(mcp, &session);
+        // Tests must not depend on the settings of whoever runs them.
+        let settings = match cfg!(test) {
+            true => Settings::default(),
+            false => Settings::load(),
+        };
+        if !cfg!(test) {
+            let language = crate::devshot::language_override().unwrap_or(settings.language);
+            lang::set(language.language());
+        }
         let mut app = CadgetApp {
             session,
             import: None,
@@ -346,8 +356,7 @@ impl CadgetApp {
             hover_edge: None,
             inference: None,
             circle_centers: Vec::new(),
-            // Tests must not depend on the settings of whoever runs them.
-            settings: if cfg!(test) { Settings::default() } else { Settings::load() },
+            settings,
             hotkeys: Hotkeys::load(match cfg!(test) {
                 true => None,
                 false => config_dir().map(|d| d.join("hotkeys.json")),
@@ -389,7 +398,7 @@ impl CadgetApp {
             [first, rest @ ..] => format!(
                 "{first} · {} more, see Edit → {}",
                 rest.len(),
-                Action::Hotkeys.name()
+                Action::Hotkeys.title()
             ),
         };
         let opened = match self.session().path {

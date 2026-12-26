@@ -17,6 +17,7 @@ mod hotkeys;
 mod icons;
 mod import;
 mod input;
+mod lang;
 mod outliner;
 mod theme;
 mod tools;

@@ -376,7 +376,7 @@ impl CadgetApp {
     }
 
     fn set_hotkeys(&mut self, action: Action, keys: Vec<Hotkey>) {
-        let name = action.name();
+        let name = action.title();
         let mut note = match keys.first() {
             Some(key) => format!("{name}: {key}"),
             None => format!("{name} has no key"),
@@ -425,7 +425,7 @@ impl CadgetApp {
                 .show(ui, |ui| {
                     for group in Group::ALL {
                         ui.add_space(4.0);
-                        ui.label(RichText::new(group.name()).strong());
+                        ui.label(RichText::new(group.title()).strong());
                         for action in Action::all().filter(|a| a.group() == group) {
                             did = hotkey_row(ui, &c, hotkeys, window, action).or(did.take());
                         }
@@ -502,7 +502,7 @@ fn hotkey_row(
         ui.painter().text(
             name.left_center() + egui::vec2(8.0, 0.0),
             egui::Align2::LEFT_CENTER,
-            action.name(),
+            action.title(),
             egui::FontId::proportional(13.0),
             c.text,
         );
@@ -552,7 +552,7 @@ fn question(hotkeys: &Hotkeys, ask: &Ask) -> (String, &'static str) {
     };
     let mut text = String::new();
     for holder in hotkeys.holders(*action, keys) {
-        let name = holder.name();
+        let name = holder.title();
         let held = hotkeys.keys(holder);
         let taken: Vec<String> = (held.iter().filter(|k| keys.contains(k)))
             .map(Hotkey::to_string)
@@ -566,7 +566,7 @@ fn question(hotkeys: &Hotkeys, ask: &Ask) -> (String, &'static str) {
             taken.join(" or ")
         );
     }
-    (format!("{text}Move it to {}?", action.name()), "Move")
+    (format!("{text}Move it to {}?", action.title()), "Move")
 }
 
 #[cfg(test)]

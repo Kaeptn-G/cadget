@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use cadget_core::pins::PinSize;
 
 use crate::dialog::ExportFormat;
+use crate::lang::LanguageChoice;
 use crate::theme::ThemeChoice;
 
 /// Default port of the local MCP server.
@@ -73,6 +74,7 @@ fn write_private(path: &std::path::Path, content: &str) -> std::io::Result<()> {
 pub struct Settings {
     pub auto_snap: bool,
     pub theme: ThemeChoice,
+    pub language: LanguageChoice,
     /// Sizes of the pins set when cutting.
     pub pins: PinSize,
     /// The format of the last export.
@@ -84,6 +86,7 @@ impl Default for Settings {
         Settings {
             auto_snap: true,
             theme: ThemeChoice::System,
+            language: LanguageChoice::System,
             pins: PinSize::default(),
             export_format: ExportFormat::default(),
         }
@@ -99,6 +102,10 @@ impl Settings {
                 .as_str()
                 .and_then(ThemeChoice::parse)
                 .unwrap_or(d.theme),
+            language: v["language"]
+                .as_str()
+                .and_then(LanguageChoice::parse)
+                .unwrap_or(d.language),
             pins: {
                 let get = |key: &str, default| v["pins"][key].as_f64().unwrap_or(default);
                 let pins = PinSize {
@@ -139,6 +146,7 @@ impl Settings {
             .unwrap_or_else(|| serde_json::json!({}));
         v["auto_snap"] = self.auto_snap.into();
         v["theme"] = self.theme.as_str().into();
+        v["language"] = self.language.as_str().into();
         v["pins"] = serde_json::json!({
             "diameter": self.pins.diameter,
             "depth": self.pins.depth,
@@ -165,6 +173,9 @@ mod tests {
         assert_eq!(dark.theme, ThemeChoice::Dark);
         let odd = Settings::from_json(&serde_json::json!({ "theme": 3 }));
         assert_eq!(odd.theme, ThemeChoice::System);
+        let language = |v| Settings::from_json(&serde_json::json!({ "language": v })).language;
+        assert_eq!(language("de"), LanguageChoice::German);
+        assert_eq!(language("xx"), LanguageChoice::System);
         let pins = Settings::from_json(&serde_json::json!({ "pins": { "diameter": 3 } })).pins;
         assert_eq!((pins.diameter, pins.depth), (3.0, 8.0));
         let bad = Settings::from_json(&serde_json::json!({ "pins": { "diameter": -3 } }));

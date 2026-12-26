@@ -219,7 +219,7 @@ impl CadgetApp {
 
     /// The menus that used to be the menu bar: File, Edit, View, Agent, Help.
     fn menus(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("File", |ui| {
+        ui.menu_button(tr!("File"), |ui| {
             self.item(ui, Action::Open);
             self.item(ui, Action::Save);
             self.item(ui, Action::SaveAs);
@@ -227,7 +227,7 @@ impl CadgetApp {
             self.item(ui, Action::ImportStl);
             self.item(ui, Action::Export);
         });
-        ui.menu_button("Edit", |ui| {
+        ui.menu_button(tr!("Edit"), |ui| {
             let (can_undo, can_redo) = {
                 let s = self.session();
                 (s.doc.can_undo(), s.doc.can_redo())
@@ -235,10 +235,10 @@ impl CadgetApp {
             ui.add_enabled_ui(can_undo, |ui| self.item(ui, Action::Undo));
             ui.add_enabled_ui(can_redo, |ui| self.item(ui, Action::Redo));
             ui.separator();
-            if ui.button("Copy  Ctrl+C").clicked() {
+            if ui.button(format!("{}  Ctrl+C", tr!("Copy"))).clicked() {
                 self.copy_selection(ui.ctx());
             }
-            if ui.button("Paste  Ctrl+V").clicked() {
+            if ui.button(format!("{}  Ctrl+V", tr!("Paste"))).clicked() {
                 self.paste();
             }
             ui.separator();
@@ -247,14 +247,15 @@ impl CadgetApp {
             ui.separator();
             self.item(ui, Action::Group);
             self.item(ui, Action::Ungroup);
-            self.item(ui, Action::Separate)
-                .on_hover_text("Make a body of each closed part of the selected bodies");
+            self.item(ui, Action::Separate).on_hover_text(tr!(
+                "Make a body of each closed part of the selected bodies"
+            ));
             ui.separator();
             self.item(ui, Action::DeleteGuides);
             ui.separator();
             self.item(ui, Action::Hotkeys);
         });
-        ui.menu_button("View", |ui| {
+        ui.menu_button(tr!("View"), |ui| {
             for view in [
                 Action::Front,
                 Action::Back,
@@ -267,26 +268,26 @@ impl CadgetApp {
                 self.item(ui, view);
             }
             ui.separator();
-            let label = (self.hotkeys).label("Orthographic", Action::Orthographic);
+            let label = (self.hotkeys).label(tr!("Orthographic"), Action::Orthographic);
             ui.checkbox(&mut self.camera.ortho, label);
             let mut transparent = self.transparent;
-            let label = (self.hotkeys).label("Transparent bodies", Action::Transparent);
+            let label = (self.hotkeys).label(tr!("Transparent bodies"), Action::Transparent);
             if ui.checkbox(&mut transparent, label).clicked() {
                 self.toggle_transparent();
             }
             let mut section = self.tools.section.is_some();
-            let label = self.hotkeys.label("Section view", Action::Section);
+            let label = self.hotkeys.label(tr!("Section view"), Action::Section);
             if ui.checkbox(&mut section, label).clicked() {
                 self.toggle_section();
             }
             let mut snap = self.settings.auto_snap;
-            let label = self.hotkeys.label("Auto-snap", Action::Snap);
+            let label = self.hotkeys.label(tr!("Auto-snap"), Action::Snap);
             if ui.checkbox(&mut snap, label).clicked() {
                 self.toggle_snap();
             }
             self.item(ui, Action::ZoomAll);
             ui.separator();
-            ui.label(RichText::new("Theme").small());
+            ui.label(RichText::new(tr!("Theme")).small());
             for choice in [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark] {
                 if ui
                     .radio(self.settings.theme == choice, choice.label())
@@ -295,14 +296,22 @@ impl CadgetApp {
                     self.set_theme(ui.ctx(), choice);
                 }
             }
+            ui.separator();
+            ui.label(RichText::new(tr!("Language")).small());
+            for choice in LanguageChoice::ALL {
+                let picked = self.settings.language == choice;
+                if ui.radio(picked, choice.label()).clicked() {
+                    self.set_language(choice);
+                }
+            }
         });
-        ui.menu_button("Agent", |ui| self.agent_menu(ui));
-        ui.menu_button("Help", |ui| {
+        ui.menu_button(tr!("Agent"), |ui| self.agent_menu(ui));
+        ui.menu_button(tr!("Help"), |ui| {
             for (label, page) in [
-                ("Get started", "get-started.html"),
-                ("Tours", "index.html#tours"),
-                ("Tools and keys", "tools.html"),
-                ("AI agents", "agents.html"),
+                (tr!("Get started"), "get-started.html"),
+                (tr!("Tours"), "index.html#tours"),
+                (tr!("Tools and keys"), "tools.html"),
+                (tr!("AI agents"), "agents.html"),
             ] {
                 if ui.button(label).clicked() {
                     let url = format!("{DOCUMENTATION}{page}");
@@ -310,7 +319,7 @@ impl CadgetApp {
                 }
             }
             ui.separator();
-            if ui.button("Licenses").clicked() {
+            if ui.button(tr!("Licenses")).clicked() {
                 self.show_licenses = true;
             }
             let version = concat!("Cadget ", env!("CARGO_PKG_VERSION"));
@@ -320,7 +329,7 @@ impl CadgetApp {
 
     /// A menu entry that does `action`, with its key.
     fn item(&mut self, ui: &mut egui::Ui, action: Action) -> egui::Response {
-        let label = self.hotkeys.label(action.name(), action);
+        let label = self.hotkeys.label(action.title(), action);
         let button = ui.button(label);
         if button.clicked() {
             self.act(action, ui.ctx());
@@ -366,6 +375,18 @@ impl CadgetApp {
         };
     }
 
+    fn set_language(&mut self, choice: LanguageChoice) {
+        self.settings.language = choice;
+        lang::set(choice.language());
+        self.status = match self.settings.save() {
+            Ok(()) => tr!("language: {language}", language = choice.label()),
+            Err(e) => tr!(
+                "language changed, but the setting was not saved: {error}",
+                error = e
+            ),
+        };
+    }
+
     fn tools_card(&mut self, ctx: &egui::Context, c: &Colors) {
         let r = Area::new(Id::unique("cadget tools"))
             .anchor(Align2::CENTER_TOP, vec2(0.0, INSET))
@@ -397,7 +418,7 @@ impl CadgetApp {
                                 let at = button.rect.right_bottom() - vec2(3.0, 1.0) - key.size();
                                 ui.painter().galley(at, key, c.muted);
                             }
-                            let tip = self.hotkeys.label(t.name, action);
+                            let tip = self.hotkeys.label(action.title(), action);
                             if button.on_hover_text(tip).clicked() {
                                 match tool {
                                     ToolKind::Drop => self.start_drop(),
