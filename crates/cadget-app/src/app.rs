@@ -38,6 +38,7 @@ use glam::DVec2;
 
 use crate::lang::{self, LanguageChoice, tr};
 use crate::outliner::{self, Outliner};
+use crate::recent::Recent;
 use crate::theme::{self, ThemeChoice};
 use crate::tools::{
     Cursor, DrawPlane, Pending, SNAP_RADIUS, SectionMode, Step, ToolKind, Tools, View, next_op,
@@ -283,6 +284,9 @@ pub struct CadgetApp {
     circle_centers: Vec<DVec3>,
     settings: Settings,
     hotkeys: Hotkeys,
+    recent: Recent,
+    /// The project file last put into `recent`.
+    remembered: Option<PathBuf>,
     hotkeys_window: Option<keys::HotkeysWindow>,
     held: keys::Held,
     /// Ctrl is held and no other key was pressed with it (a Ctrl tap toggles
@@ -361,6 +365,11 @@ impl CadgetApp {
                 true => None,
                 false => config_dir().map(|d| d.join("hotkeys.json")),
             }),
+            recent: Recent::load(match cfg!(test) {
+                true => None,
+                false => config_dir().map(|d| d.join("recent.json")),
+            }),
+            remembered: None,
             hotkeys_window: None,
             held: keys::Held::default(),
             ctrl_tap: None,
@@ -1332,6 +1341,7 @@ impl eframe::App for CadgetApp {
         self.unsaved_ui(ui.ctx());
         self.licenses_ui(ui.ctx());
         self.hotkeys_ui(ui.ctx());
+        self.remember_file();
     }
 }
 
@@ -1359,6 +1369,7 @@ mod tests {
             include_str!("hotkeys.rs"),
             include_str!("import.rs"),
             include_str!("outliner.rs"),
+            include_str!("recent.rs"),
             include_str!("tools.rs"),
         ];
         let ctx = egui::Context::default();

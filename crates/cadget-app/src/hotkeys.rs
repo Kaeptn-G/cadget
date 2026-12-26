@@ -104,6 +104,7 @@ actions! {
         Theme "theme", "Next theme", [];
     }
     File {
+        New "new", "New", ["Ctrl+N"];
         Open "open", "Open…", ["Ctrl+O"];
         Save "save", "Save", ["Ctrl+S"];
         SaveAs "save_as", "Save as…", ["Ctrl+Shift+S"];

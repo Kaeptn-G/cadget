@@ -19,6 +19,7 @@ mod import;
 mod input;
 mod lang;
 mod outliner;
+mod recent;
 mod theme;
 mod tools;
 #[cfg(target_os = "linux")]

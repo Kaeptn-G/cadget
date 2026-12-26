@@ -52,6 +52,8 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 
 ### Files
 - Native project format `.cadget`: versioned, ZIP containing JSON.
+- File → New (`Ctrl+N`) starts an empty project, which counts as saved. File → Open recent lists the
+  last 10 projects opened or saved. Both ask about unsaved changes first, as Open does.
 - STL import, binary and ASCII. Export as 3MF or STL (binary; ASCII for agents).
 - STL import merges coplanar triangles into Faces when the mesh is suitable (an **Editable
   Body**); otherwise it becomes a **Mesh Body** that can be transformed and used in booleans
@@ -320,6 +322,20 @@ window, a taken key is moved only after asking, and the other action then has no
 all can be reset. While an operation runs, digits and `,` `.` `;` `-` belong to its value, and once
 a value has begun `m`, `c`, `i`, `n`, `"` and Space do too, whatever action has that key. The views, Zoom
 to all, Drop and Delete wait until no operation is in progress. Only Undo and Redo repeat while held.
+
+New and recent files: New replaces the session as Open does, so a connected agent goes on in the new
+project; an import that is still reading its file arrives there, and a Repair or Separate that is
+running is dropped.
+While a file dialog is open, New and Open recent wait for the user to close it. The list
+(`cadget-app/src/recent.rs`) is in `recent.json` in the config directory, a list of paths, not in
+`settings.json`: it is read again before each change and when the menu opens, so several running
+Cadgets share it. A project gets into it once the window has its file, however that came about: File →
+Open, the command line, Save, or an agent's `save`. One file by two paths, such as a link, is one entry,
+under the path used last. A file that is gone leaves the list when it is chosen; if its folder is gone
+too, as with a drive that is not connected, it stays.
+
+Known limits of recent files: a path that is not valid Unicode is not remembered; two Cadgets that save
+in the same instant can lose one entry; no keys for the entries.
 
 Known limits of hotkeys: signs such as `/` or `?` do not tell apart whether Shift is held, as that
 depends on the layout; the pages in the Help menu, the licenses and the entries of the Agent menu are not in the table.
