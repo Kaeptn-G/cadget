@@ -426,6 +426,28 @@ fn a_tiny_triangle_where_three_lines_nearly_meet_can_be_pulled_and_pushed() {
     }
 }
 
+/// The Faces that stay on the top meet the pulled one in a corner whose
+/// coordinates are rounded.
+#[test]
+fn faces_that_meet_in_a_corner_do_not_pass_through_each_other() {
+    let (mut doc, body) = boxed();
+    line(&mut doc, &[[11.5, 9.5, 5.0], [1.0, 7.0, 5.0]]);
+    line(&mut doc, &[[2.5, 11.75, 5.0], [1.0, -1.0, 5.0]]);
+    line(&mut doc, &[[8.75, 5.75, 5.0], [8.25, 10.25, 5.0]]);
+    let m = mesh(&doc, body).clone();
+    let up = |f: &&cadget_core::Face| m.face_normal(f).abs_diff_eq(DVec3::Z, 1e-9);
+    for face in m.faces.iter().filter(up).map(|f| f.id) {
+        let mut d = Document::from_scene(doc.scene().clone());
+        d.execute(&Command::PushPull(PushPull {
+            face,
+            distance: 1.0,
+        }))
+        .unwrap();
+        let report = d.scene().body(body).unwrap().cached().report();
+        assert!(report.is_manifold(), "{report:?}");
+    }
+}
+
 proptest::proptest! {
     /// Lines across the top keep the box manifold and its volume, and every
     /// resulting top Face can still be pulled up.
