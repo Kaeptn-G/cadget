@@ -56,7 +56,7 @@ A loose dowel that joins the two parts of a Cut; a Body of its own that fits a h
 _Avoid_: Peg, connector, dowel
 
 **Manifold**:
-The property of a Body being watertight and printable: every Edge borders exactly two Faces and the surface encloses a volume.
+The property of a Body being watertight and printable: every Edge borders exactly two Faces, and the surface encloses a volume and does not pass through itself.
 _Avoid_: Watertight, solid (as adjective)
 
 ## Precision

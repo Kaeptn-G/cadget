@@ -6,6 +6,12 @@
 
 - **Cadget speaks German.** It follows the language of your system; View → Language picks another.
 
+### Better
+
+- **Repair finds surfaces that pass through themselves**, such as parts in one STL file that overlap.
+  Overlapping parts are joined into one. What is not clear is marked red, as before, and the export warns
+  about it.
+
 ### Fixed
 
 - Push/pull no longer fails on a face where three lines nearly meet in one point. Exported files had a

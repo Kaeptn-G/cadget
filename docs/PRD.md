@@ -67,10 +67,18 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   by one, a cavity belongs to its part. The same can be done later with Edit → Separate into parts
   or in the outliner. Agents pass `separate`; without it they get one Body.
 - Repair keeps parts that touch apart, drops faces left over (repeats, walls inside the solid,
-  fins), adds missing ones and fills holes of any size. A manifold Body stays as it is. What
+  fins), adds missing ones and fills holes of any size. A manifold Body stays as it is.
+- A Body whose surface passes through itself is not manifold: it is marked, listed and exported
+  like one with holes. That includes several parts in one Body that overlap, as in many STL files.
+  Parts that only touch, or reach less than 0.0001 mm into each other (more in Bodies larger than
+  200 mm, whose numbers are rounded more), do not count. Repair unites closed parts that overlap.
+  It leaves what is not clear: a part that passes through itself, a hole that sticks out of its
+  part, and overlaps thinner than 0.05 mm on average, where parts are rather meant to touch
+  (an inlay, a pin in its hole); Separate takes those apart. What
   could only be guessed stays, too: the status line says how many places are left, they are marked
   red, also through the Body, and a card zooms from one to the next until the Body changes.
-- Export warns about non-manifold Bodies (open edges are drawn red, the outliner marks them ⚠)
+- Export warns about non-manifold Bodies (open edges and lines where the surface passes
+  through itself are drawn red, the outliner marks them ⚠)
   and lets the user export anyway; agents must pass `force`.
 - One export (`Ctrl+E`) for both formats: the file dialog offers 3MF and STL, first the one used
   last (`export_format` in `settings.json`), at the start 3MF. The extension of the chosen file
@@ -259,7 +267,9 @@ drag and drop and visibility; hidden Bodies are left out of exports); STL import
 edges, cannot be push/pulled or drawn on, and stay Mesh Bodies through booleans; repair
 (`cadget-core::repair`, `cadget-core::shells`: triangles around a shared edge are paired by their
 angle into wedges of solid, which gives the shells; shells that touch get vertices of their own at
-the same place, so the Body is Manifold and must not be welded by position again) and the
+the same place, so the Body is Manifold and must not be welded by position again;
+`cadget-core::crossings` finds where surfaces pass through each other, by the picking BVH, and
+`cadget-core::unite` unites such parts by booleans) and the
 `separate` Command; Repair and Separate run on another thread like the import; File → Import
 STL `Ctrl+I`; outliner ⚠ marker with Repair and Convert; export warning dialog, `force` for
 agents); 3MF export (`cadget-io::threemf`, the default of File → Export, `export_3mf` agent
@@ -273,7 +283,8 @@ from screen-space derivatives; Move, Rotate and Scale previews place Bodies with
 instead of transforming them; the viewport redraws on input and otherwise every 100 ms; STL
 import in the app and every agent tool run on a copy of the session on another thread
 (`cadget_agent::run_detached`), which replaces the session unless it changed meanwhile; new and
-changed meshes get their triangles, edges and BVH computed in the background); visual design
+changed meshes get their triangles, edges and BVH computed in the background, and are checked for
+surfaces that pass through themselves there; the window shows "Checking…" meanwhile); visual design
 (the viewport fills the window and the UI floats over it as cards: file chip with the menu and
 undo/redo top left, tools top centre, agent status and theme button top right, outliner with
 the selected Body's size, volume and Manifold state bottom left, measurement pill with snap and
@@ -390,11 +401,15 @@ Known limits of placing: a Face laid down lies on the plane even where other par
 Body reach below it; nothing moves sideways, so a Body put onto another Body's Face can land on
 that Face's plane beside the Face.
 
-Known limits of import and repair: surfaces that intersect themselves are neither reported nor
-repaired; a wall that two touching parts share, where each should have its own, counts as a wall
+Known limits of import and repair: a part that lies completely within the solid of another is not
+reported, as no surface passes through another; a single Face that overlaps itself is only found by
+the Faces around it; a surface that passes through itself is not repaired; one repair spends about
+a minute on uniting parts at most and leaves the rest marked; an export waits for the check of
+a large mesh if it is still running; filling a hole of 100 000 edges takes about 20 s; a wall that two touching parts share, where each should have its own, counts as a wall
 inside the solid, and repair joins the parts; a hole whose boundary overlaps itself seen from the
-front is only filled up to 256 edges; a fill does not check whether it runs into another part of
-the Body; Separate puts open pieces outside of all closed parts together into one last Body;
+front is only filled up to 256 edges; a hole stays open if its fill would run into another part of
+the Body; Separate puts open pieces, and holes that stick out, outside of all closed parts together
+into one last Body;
 a boolean with a Mesh Body as tool
 leaves its triangles as small Faces of an Editable target.
 
