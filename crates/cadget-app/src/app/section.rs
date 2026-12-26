@@ -20,7 +20,7 @@ impl CadgetApp {
             cadget_core::measure::bounds(scene, &selected).or_else(|| Self::visible_bounds(scene))
         };
         let Some((lo, hi)) = bounds else {
-            self.status = "no visible body to look into".into();
+            self.status = tr!("no visible body to look into").into();
             return false;
         };
         let to_viewer = self.camera.eye() - self.camera.target;
@@ -49,7 +49,7 @@ impl CadgetApp {
         if self.tools.tool == ToolKind::Section {
             self.set_tool(ToolKind::Select);
         }
-        self.status = "section view off".into();
+        self.status = tr!("section view off").into();
     }
 
     /// The Section key: the section view with its tool; with the tool active, off again.
@@ -75,14 +75,14 @@ impl CadgetApp {
     /// Whether a pin at `at` fits beside `others`, else why not.
     pub(super) fn check_pin(&self, at: DVec3, others: &[DVec3]) -> Result<(), String> {
         let Some((_, material)) = &self.cut_material else {
-            return Err("nothing is cut here".into());
+            return Err(tr!("nothing is cut here").into());
         };
         let targets = self.cut_targets();
         let session = self.session();
         let scene = session.doc.scene();
         let body = material.pin_body(scene, at, &self.settings.pins, others)?;
         if !targets.is_empty() && !scene.bodies_in(&targets).contains(&body) {
-            return Err("this body is not selected, so it is not cut".into());
+            return Err(tr!("this body is not selected, so it is not cut").into());
         }
         Ok(())
     }
@@ -150,18 +150,18 @@ impl CadgetApp {
                 self.tools.section_pins.remove(i);
             }
             Some(PinHover::Bad(_, why)) => {
-                self.status = format!("no pin here: {why}");
+                self.status = tr!("no pin here: {error}", error = lang::message(why));
                 return;
             }
             None => {
-                self.status = "click cut material to set a pin".into();
+                self.status = tr!("click cut material to set a pin").into();
                 return;
             }
         }
         self.status = match self.tools.section_pins.len() {
-            0 => "no pins".into(),
-            1 => "1 pin · Cut makes the holes and the pin".into(),
-            n => format!("{n} pins · Cut makes the holes and the pins"),
+            0 => tr!("no pins").into(),
+            1 => tr!("1 pin · Cut makes the holes and the pin").into(),
+            n => tr!("{n} pins · Cut makes the holes and the pins", n = n),
         };
     }
 
@@ -216,13 +216,13 @@ impl CadgetApp {
         self.set_tool(ToolKind::Select);
         self.selection = parts;
         let what = match out.modified.len() {
-            1 => "cut 1 body in two · both parts are selected".into(),
-            n => format!("cut {n} bodies in two · the parts are selected"),
+            1 => tr!("cut 1 body in two · both parts are selected").into(),
+            n => tr!("cut {n} bodies in two · the parts are selected", n = n),
         };
         self.status = match pins {
             0 => what,
-            1 => format!("{what} · the pin lies beside them"),
-            n => format!("{what} · {n} pins lie beside them"),
+            1 => format!("{what} · {}", tr!("the pin lies beside them")),
+            n => format!("{what} · {}", tr!("{n} pins lie beside them", n = n)),
         };
     }
 }

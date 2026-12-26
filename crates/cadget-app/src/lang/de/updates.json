@@ -24,8 +24,6 @@
   "Close and install": "Schließen und installieren",
   "Opening the installer…": "Das Installationsprogramm wird geöffnet…",
   "Later": "Später",
-  "Hide": "Ausblenden",
-  "Close": "Schließen",
 
   "Cadget could not look for a new version: {error}": "Cadget konnte nicht nach einer neuen Version suchen: {error}",
   "Cadget does not understand the answer from GitHub.": "Cadget versteht die Antwort von GitHub nicht.",

@@ -18,8 +18,6 @@ const MAX_RINGS: usize = 500;
 
 /// A Command running on another thread.
 pub(super) struct Work {
-    /// "repairing", "separating"
-    doing: &'static str,
     cmd: Command,
     /// The mesh a Repair started from.
     before: Option<Arc<FaceMesh>>,
@@ -37,18 +35,10 @@ pub(super) struct Unrepaired {
     pub at: Option<usize>,
 }
 
-/// "1 place", "3 places".
-fn places(n: usize) -> String {
-    match n {
-        1 => "1 place".into(),
-        n => format!("{n} places"),
-    }
-}
-
 impl CadgetApp {
     pub(super) fn repair(&mut self, id: EntityId) {
         let before = (self.session().doc.scene().body(id)).map(|b| b.mesh.clone());
-        self.start_work("repairing", Command::Repair(Repair { id }), before);
+        self.start_work(Command::Repair(Repair { id }), before);
     }
 
     /// Edit → Separate into parts: every Body in the selection.
@@ -63,17 +53,21 @@ impl CadgetApp {
             ids.retain(|id| scene.body(*id).is_some() || scene.group(*id).is_some());
         }
         if ids.is_empty() {
-            self.status = "select a body to separate into its parts".into();
+            self.status = tr!("select a body to separate into its parts").into();
             return;
         }
-        self.start_work("separating", Command::Separate(Separate { ids }), None);
+        self.start_work(Command::Separate(Separate { ids }), None);
     }
 
     /// Runs `cmd` as one undo step on another thread; the window stays usable
     /// meanwhile ([`Self::poll_work`] picks up the result).
-    fn start_work(&mut self, doing: &'static str, cmd: Command, before: Option<Arc<FaceMesh>>) {
+    fn start_work(&mut self, cmd: Command, before: Option<Arc<FaceMesh>>) {
         if let Some(w) = &self.work {
-            self.status = format!("still {}…", w.doing);
+            self.status = match w.cmd {
+                Command::Repair(_) => tr!("still repairing…"),
+                _ => tr!("still separating…"),
+            }
+            .into();
             return;
         }
         let (tx, result) = channel();
@@ -92,9 +86,12 @@ impl CadgetApp {
                 }));
             })
             .expect("spawn a thread");
-        self.status = format!("{doing}…");
+        self.status = match cmd {
+            Command::Repair(_) => tr!("repairing…"),
+            _ => tr!("separating…"),
+        }
+        .into();
         self.work = Some(Work {
-            doing,
             cmd,
             before,
             result,
@@ -114,7 +111,7 @@ impl CadgetApp {
         };
         let Some(w) = self.work.take() else { return };
         match (result, w.cmd) {
-            (Err(e), cmd) => self.status = format!("{}: {e}", cmd.name()),
+            (Err(e), cmd) => self.status = failed(&cmd, e),
             (Ok(_), Command::Repair(r)) => self.repaired(r.id, w.before),
             (Ok(out), _) => self.separated(out),
         }
@@ -128,10 +125,14 @@ impl CadgetApp {
         let places_left = body.cached().problem_places().to_vec();
         self.status = match places_left.len() {
             0 if before.is_some_and(|b| Arc::ptr_eq(&b, &body.mesh)) => {
-                "nothing to repair ✔ manifold".into()
+                tr!("nothing to repair ✔ manifold").into()
             }
-            0 => "repaired ✔ manifold".into(),
-            n => format!("repaired what is clear · {} left, marked red", places(n)),
+            0 => tr!("repaired ✔ manifold").into(),
+            1 => tr!("repaired what is clear · 1 place left, marked red").into(),
+            n => tr!(
+                "repaired what is clear · {n} places left, marked red",
+                n = n
+            ),
         };
         self.unrepaired = (!places_left.is_empty()).then(|| Unrepaired {
             body: id,
@@ -147,7 +148,7 @@ impl CadgetApp {
             let scene = session.doc.scene();
             (out.created.iter()).partition(|id| scene.group(**id).is_some())
         };
-        self.status = format!("separated into {} bodies ✔", bodies.len());
+        self.status = tr!("separated into {n} bodies ✔", n = bodies.len());
         let context = |s: &Self, g: &EntityId| s.session().doc.scene().parent(*g);
         if groups.iter().all(|g| context(self, g) == self.open_group) {
             self.selection = groups;
@@ -180,7 +181,7 @@ impl CadgetApp {
         let margin = (hi - lo).length() * 0.25 + (all_hi - all_lo).length() * 0.03;
         let margin = DVec3::splat(margin);
         self.camera.frame(lo - margin, hi + margin);
-        self.status = format!("place {} of {}", i + 1, u.places.len());
+        self.status = tr!("place {i} of {n}", i = i + 1, n = u.places.len());
     }
 
     /// Under the toolbar, or under the card of the tool there.
@@ -197,12 +198,15 @@ impl CadgetApp {
         };
         let card = tool_card.and_then(|id| ctx.memory(|m| m.area_rect(Id::unique(id))));
         let top = card.map_or(below, |r| r.bottom() + 8.0);
-        let text = format!("{} could not be repaired", places(n));
+        let text = match n {
+            1 => tr!("1 place could not be repaired").into(),
+            n => tr!("{n} places could not be repaired", n = n),
+        };
         let button = match u.at {
-            None if n == 1 => "Show".to_string(),
-            None => format!("Show 1 of {n}"),
-            Some(_) if n == 1 => "Show again".to_string(),
-            Some(i) => format!("Next: {} of {n}", (i + 1) % n + 1),
+            None if n == 1 => tr!("Show").to_string(),
+            None => tr!("Show 1 of {n}", n = n),
+            Some(_) if n == 1 => tr!("Show again").to_string(),
+            Some(i) => tr!("Next: {i} of {n}", i = (i + 1) % n + 1, n = n),
         };
         let (mut next, mut close) = (false, false);
         Area::new(Id::unique("cadget unrepaired"))
@@ -212,12 +216,11 @@ impl CadgetApp {
                     ui.horizontal(|ui| {
                         let (rect, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                         Icon::Warning.paint(ui.painter(), rect.shrink(1.0), c.warn, 2.0);
-                        ui.label(RichText::new(text).color(c.text)).on_hover_text(
-                            "There is more than one way to mend it. \
-                             The place is marked red, also through the body",
-                        );
-                        next = ui.button(button).on_hover_text("Zoom to it").clicked();
-                        close = ui.button("Close").clicked();
+                        ui.label(RichText::new(text).color(c.text))
+                            .on_hover_text(tr!("There is more than one way to mend it. \
+                             The place is marked red, also through the body"));
+                        next = ui.button(button).on_hover_text(tr!("Zoom to it")).clicked();
+                        close = ui.button(tr!("Close")).clicked();
                     });
                 });
             });
@@ -419,6 +422,45 @@ mod tests {
         h.run(Vec::new());
         assert_eq!(h.app.status, "place 1 of 1");
         assert!((h.app.camera.target.x - 60.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_warning_and_a_repair_in_german() {
+        lang::set(lang::Language::German);
+        let mut h = Harness::new();
+        let at = |x: f64| cube(DVec3::new(x, x / 5.0, x / 5.0), 10.0, false);
+        let id = add(&mut h, &[at(0.0), at(5.0)].concat());
+        h.app.export();
+        for _ in 0..3 {
+            h.run(Vec::new());
+        }
+        assert!(h.shows("Diese Körper sind nicht sauber geschlossen"));
+        assert!(h.shows("⚠ thing: 1 Stelle, an der die Oberfläche durch sich selbst geht"));
+        h.press("Abbrechen");
+        h.app.repair(id);
+        assert_eq!(h.app.status, "wird repariert…");
+        h.app.repair(id);
+        assert_eq!(h.app.status, "wird noch repariert…");
+        wait(&mut h);
+        assert_eq!(h.app.status, "repariert ✔ manifold");
+
+        let id = add(&mut h, &with_sheets());
+        h.app.repair(id);
+        wait(&mut h);
+        let left = "repariert, was eindeutig ist · 2 Stellen bleiben, rot markiert";
+        assert_eq!(h.app.status, left);
+        h.run(Vec::new());
+        assert!(h.shows("2 Stellen ließen sich nicht reparieren"));
+        h.press("1 von 2 anzeigen");
+        assert_eq!(h.app.status, "Stelle 1 von 2");
+        assert!(h.shows("Nächste: 2 von 2"));
+        h.app.separate(vec![h.scene().bodies[0].id]);
+        wait(&mut h);
+        assert_eq!(
+            h.app.status,
+            "Trennen: kein Körper hier enthält mehrere geschlossene Teile \
+             (repariere Teile mit Löchern zuerst)"
+        );
     }
 
     #[test]

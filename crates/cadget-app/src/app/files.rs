@@ -13,9 +13,9 @@ impl CadgetApp {
         {
             Ok(scene) => {
                 self.switch_to(Session::opened(scene, Some(path.clone())));
-                self.status = format!("opened {}", path.display());
+                self.status = tr!("opened {file}", file = path.display());
             }
-            Err(e) => self.status = format!("open failed: {e}"),
+            Err(e) => self.status = tr!("open failed: {error}", error = lang::message(e)),
         }
     }
 
@@ -100,7 +100,10 @@ impl CadgetApp {
     /// Adds to the status if the list of recent files could not be written.
     fn list_saved(&mut self, result: std::io::Result<()>) {
         if let Err(e) = result {
-            let why = tr!("the list of recent files was not saved: {error}", error = e);
+            let why = tr!(
+                "the list of recent files was not saved: {error}",
+                error = lang::message(e)
+            );
             self.status = format!("{} · {why}", self.status);
         }
     }
@@ -109,7 +112,7 @@ impl CadgetApp {
     fn dialog_open(&mut self) -> bool {
         let open = self.dialog.is_some() || self.ask.is_some();
         if open {
-            self.status = "a file dialog is already open".into();
+            self.status = tr!("a file dialog is already open").into();
         }
         open
     }
@@ -167,12 +170,12 @@ impl CadgetApp {
         let result = self.session().save(Some(path));
         match result {
             Ok(path) => {
-                self.status = format!("saved {}", path.display());
+                self.status = tr!("saved {file}", file = path.display());
                 if let Some(next) = next {
                     self.go_on(ctx, next);
                 }
             }
-            Err(e) => self.status = format!("save failed: {e}"),
+            Err(e) => self.status = tr!("save failed: {error}", error = lang::message(e)),
         }
     }
 
@@ -217,30 +220,38 @@ impl CadgetApp {
             let name = session.path.as_ref().and_then(|p| p.file_name());
             name.map(|n| n.to_string_lossy().into_owned())
         };
-        let name = file.as_deref().unwrap_or("this project");
         let (mut save, mut discard, mut cancel) = (false, false, false);
         let modal = egui::Modal::new(egui::Id::unique("cadget unsaved")).show(ctx, |ui| {
             ui.set_max_width(360.0);
-            ui.heading("Unsaved changes");
+            ui.heading(tr!("Unsaved changes"));
             ui.add_space(4.0);
-            ui.label(match &next {
-                Next::Open(_) => format!("Save the changes to {name} before opening another?"),
-                Next::New => match &file {
-                    Some(file) => tr!(
-                        "Save the changes to {file} before starting a new project?",
-                        file = file
-                    ),
-                    None => {
-                        tr!("Save the changes to this project before starting a new one?").into()
-                    }
-                },
-                Next::Quit | Next::Install => format!("Save the changes to {name} before closing?"),
+            ui.label(match (&next, &file) {
+                (Next::Open(_), Some(file)) => tr!(
+                    "Save the changes to {file} before opening another?",
+                    file = file
+                ),
+                (Next::Open(_), None) => {
+                    tr!("Save the changes to this project before opening another?").into()
+                }
+                (Next::New, Some(file)) => tr!(
+                    "Save the changes to {file} before starting a new project?",
+                    file = file
+                ),
+                (Next::New, None) => {
+                    tr!("Save the changes to this project before starting a new one?").into()
+                }
+                (Next::Quit | Next::Install, Some(file)) => {
+                    tr!("Save the changes to {file} before closing?", file = file)
+                }
+                (Next::Quit | Next::Install, None) => {
+                    tr!("Save the changes to this project before closing?").into()
+                }
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                save = ui.button("Save").clicked();
-                discard = ui.button("Discard").clicked();
-                cancel = ui.button("Cancel").clicked();
+                save = ui.button(tr!("Save")).clicked();
+                discard = ui.button(tr!("Discard")).clicked();
+                cancel = ui.button(tr!("Cancel")).clicked();
             });
         });
         // Escape and a click beside it cancel, Enter saves unless a button has the focus.
@@ -272,21 +283,23 @@ impl CadgetApp {
             return;
         };
         let (mut go, mut cancel) = (false, false);
-        egui::Window::new("Not manifold")
+        egui::Window::new(tr!("Not manifold"))
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label("These bodies are not closed solids and may not print:");
+                ui.label(tr!("These bodies are not closed solids and may not print:"));
                 ui.add_space(4.0);
                 for p in problems {
-                    ui.label(format!("⚠ {}: {}", p.body, p.issue));
+                    ui.label(format!("⚠ {}: {}", p.body, lang::message(&p.issue)));
                 }
                 ui.add_space(4.0);
-                ui.label("Repair them from the outliner (right click), or export anyway.");
+                ui.label(tr!(
+                    "Repair them from the outliner (right click), or export anyway."
+                ));
                 ui.horizontal(|ui| {
-                    go = ui.button("Export anyway").clicked();
-                    cancel = ui.button("Cancel").clicked();
+                    go = ui.button(tr!("Export anyway")).clicked();
+                    cancel = ui.button(tr!("Cancel")).clicked();
                 });
             });
         if go || cancel {
@@ -307,7 +320,7 @@ impl CadgetApp {
     /// Whether an import is running; says so if it is.
     pub(super) fn still_importing(&mut self) -> bool {
         if let Some(job) = &self.import {
-            self.status = format!("still importing {}…", job.what);
+            self.status = tr!("still importing {what}…", what = job.what);
         }
         self.import.is_some() || self.parts_question.is_some()
     }
@@ -319,7 +332,7 @@ impl CadgetApp {
             return;
         }
         let job = ImportJob::start(paths, self.session.clone(), self.open_group);
-        self.status = format!("importing {}…", job.what);
+        self.status = tr!("importing {what}…", what = job.what);
         self.import = Some(job);
     }
 
@@ -333,7 +346,7 @@ impl CadgetApp {
         self.import = None;
         let done = match done {
             ImportStep::Ask(files) => {
-                self.status = "waiting for your answer".into();
+                self.status = tr!("waiting for your answer").into();
                 self.parts_question = Some(files);
                 return;
             }
@@ -360,17 +373,17 @@ impl CadgetApp {
         let (mut separate, mut one, mut cancel) = (false, false, false);
         let modal = egui::Modal::new(egui::Id::unique("cadget parts")).show(ctx, |ui| {
             ui.set_max_width(380.0);
-            ui.heading("Several parts");
+            ui.heading(tr!("Several parts"));
             ui.add_space(4.0);
             ui.label(text);
-            ui.label(
-                "Separated, every part is a body of its own, in a group with the file's name.",
-            );
+            ui.label(tr!(
+                "Separated, every part is a body of its own, in a group with the file's name."
+            ));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                separate = ui.button("Separate").clicked();
-                one = ui.button("Keep as one body").clicked();
-                cancel = ui.button("Cancel").clicked();
+                separate = ui.button(tr!("Separate")).clicked();
+                one = ui.button(tr!("Keep as one body")).clicked();
+                cancel = ui.button(tr!("Cancel")).clicked();
             });
         });
         // Escape and a click beside it cancel, Enter separates unless a button has the focus.
@@ -379,7 +392,7 @@ impl CadgetApp {
             ctx.memory(|m| m.focused().is_none()) && ctx.input(|i| i.key_pressed(Key::Enter));
         if cancel {
             self.parts_question = None;
-            self.status = "import cancelled".into();
+            self.status = tr!("import cancelled").into();
         } else if (separate || one)
             && let Some(files) = self.parts_question.take()
         {
@@ -389,7 +402,7 @@ impl CadgetApp {
 
     pub(super) fn finish_import(&mut self, files: Files, separate: bool) {
         let job = ImportJob::finish(files, separate, self.session.clone(), self.open_group);
-        self.status = format!("importing {}…", job.what);
+        self.status = tr!("importing {what}…", what = job.what);
         self.import = Some(job);
     }
 
@@ -415,7 +428,7 @@ impl CadgetApp {
         }
         paths.retain(|p| is_stl(p));
         if paths.is_empty() {
-            self.status = "only STL files can be dropped here".into();
+            self.status = tr!("only STL files can be dropped here").into();
         }
         self.import_paths(paths);
     }
@@ -423,7 +436,10 @@ impl CadgetApp {
     fn ask_for_export(&mut self) {
         let scene = Box::new(self.session().doc.scene().clone());
         if scene.visible_bodies().next().is_none() {
-            self.status = format!("export failed: {}", cadget_io::IoError::Empty);
+            self.status = tr!(
+                "export failed: {error}",
+                error = lang::message(cadget_io::IoError::Empty)
+            );
             return;
         }
         let format = self.settings.export_format;
@@ -441,9 +457,9 @@ impl CadgetApp {
             path = name.into();
             // The dialog has not asked about replacing this one.
             if path.exists() {
-                self.status = format!(
-                    "export failed: {} exists already; type the full name to replace it",
-                    path.display()
+                self.status = tr!(
+                    "export failed: {file} exists already; type the full name to replace it",
+                    file = path.display()
                 );
                 return;
             }
@@ -461,17 +477,26 @@ impl CadgetApp {
             }),
         };
         if let Err(e) = result {
-            self.status = format!("export failed: {e}");
+            self.status = tr!("export failed: {error}", error = lang::message(e));
             return;
         }
-        self.status = format!("exported {triangles} triangles to {}", path.display());
+        self.status = tr!(
+            "exported {n} triangles to {file}",
+            n = triangles,
+            file = path.display()
+        );
         if self.settings.export_format != format {
             self.settings.export_format = format;
             // Tests must not change the settings of whoever runs them.
             if !cfg!(test)
                 && let Err(e) = self.settings.save()
             {
-                self.status += &format!(", but its format was not remembered: {e}");
+                self.status = tr!(
+                    "exported {n} triangles to {file}, but its format was not remembered: {error}",
+                    n = triangles,
+                    file = path.display(),
+                    error = lang::message(e)
+                );
             }
         }
     }

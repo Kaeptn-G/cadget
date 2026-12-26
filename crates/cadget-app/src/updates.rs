@@ -14,7 +14,7 @@ use semver::Version;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::lang::tr;
+use crate::lang::{message, tr};
 
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const LATEST: &str = "https://api.github.com/repos/Kaeptn-G/cadget/releases/latest";
@@ -93,7 +93,7 @@ pub enum Problem {
 impl Problem {
     pub fn text(&self) -> String {
         match self {
-            Problem::Look(e) => tr!("Cadget could not look for a new version: {error}", error = e),
+            Problem::Look(e) => tr!("Cadget could not look for a new version: {error}", error = message(e)),
             Problem::Answer => tr!("Cadget does not understand the answer from GitHub.").into(),
             Problem::NoPackage => {
                 tr!("It has no installer for this computer. See its page for other files.").into()
@@ -102,12 +102,12 @@ impl Problem {
                 "GitHub lists no valid checksum for the installer, so Cadget does not download it. See its page."
             )
             .into(),
-            Problem::Download(e) => tr!("The download failed: {error}", error = e),
+            Problem::Download(e) => tr!("The download failed: {error}", error = message(e)),
             Problem::Damaged => tr!(
                 "The downloaded file is incomplete or not the one GitHub lists. It was deleted and not opened."
             )
             .into(),
-            Problem::Open(e) => tr!("The installer did not open: {error}", error = e),
+            Problem::Open(e) => tr!("The installer did not open: {error}", error = message(e)),
             Problem::Cancelled => tr!("The download was cancelled.").into(),
         }
     }

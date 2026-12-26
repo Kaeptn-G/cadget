@@ -202,7 +202,7 @@ impl CadgetApp {
             Action::Drop => self.start_drop(),
             Action::Section => self.section_key(),
             Action::SectionFlip | Action::SectionCut if self.tools.section.is_none() => {
-                self.status = "turn the section view on first[ ({section})]".into();
+                self.status = tr!("turn the section view on first[ ({section})]").into();
             }
             Action::SectionFlip => self.flip_section(),
             Action::SectionCut => self.cut_at_section(),
@@ -228,11 +228,21 @@ impl CadgetApp {
             Action::Undo => {
                 self.cancel();
                 let undone = self.session().doc.undo();
-                self.status = if undone { "undo" } else { "nothing to undo" }.into();
+                self.status = if undone {
+                    tr!("undo")
+                } else {
+                    tr!("nothing to undo")
+                }
+                .into();
             }
             Action::Redo => {
                 let redone = self.session().doc.redo();
-                self.status = if redone { "redo" } else { "nothing to redo" }.into();
+                self.status = if redone {
+                    tr!("redo")
+                } else {
+                    tr!("nothing to redo")
+                }
+                .into();
             }
             Action::SelectAll => self.select_all(),
             Action::Delete => self.delete_selected(),
@@ -372,7 +382,7 @@ impl CadgetApp {
                 Some(Ask::Move(action, keys)) => self.set_hotkeys(action, keys),
                 Some(Ask::ResetAll) => {
                     self.hotkeys.reset_all();
-                    self.save_hotkeys("all keys are the default again".into());
+                    self.save_hotkeys(tr!("all keys are the default again").into());
                 }
                 None => {}
             },
@@ -386,13 +396,22 @@ impl CadgetApp {
         let name = action.title();
         let mut note = match keys.first() {
             Some(key) => format!("{name}: {key}"),
-            None => format!("{name} has no key"),
+            None => tr!("{name} has no key", name = name),
         };
         if let Some(key) = keys.first().filter(|_| !action.waits()) {
             if key.is_value(false) {
-                note += &format!(" · while an operation runs, {key} is typed as part of its value");
+                note += &format!(
+                    " · {}",
+                    tr!(
+                        "while an operation runs, {key} is typed as part of its value",
+                        key = key
+                    )
+                );
             } else if key.is_value(true) {
-                note += &format!(" · after a number, {key} belongs to the value");
+                note += &format!(
+                    " · {}",
+                    tr!("after a number, {key} belongs to the value", key = key)
+                );
             }
         }
         self.hotkeys.set(action, keys);
@@ -402,7 +421,11 @@ impl CadgetApp {
     fn save_hotkeys(&mut self, note: String) {
         let note = match self.hotkeys.save() {
             Ok(()) => note,
-            Err(e) => format!("{note} · only until Cadget closes, it was not saved: {e}"),
+            Err(e) => tr!(
+                "{note} · only until Cadget closes, it was not saved: {error}",
+                note = note,
+                error = lang::message(e)
+            ),
         };
         self.hotkeys_note(note);
     }
@@ -418,8 +441,8 @@ impl CadgetApp {
         let height = (ctx.content_rect().height() - 260.0).max(120.0);
         let modal = egui::Modal::new(egui::Id::unique("cadget hotkeys")).show(ctx, |ui| {
             ui.set_width(440.0);
-            ui.heading("Hotkeys");
-            ui.label("Click a key, then press the new one.");
+            ui.heading(tr!("Hotkeys"));
+            ui.label(tr!("Click a key, then press the new one."));
             for problem in &hotkeys.problems {
                 ui.colored_label(c.warn, format!("hotkeys.json: {problem}"));
             }
@@ -438,7 +461,7 @@ impl CadgetApp {
                         }
                     }
                     ui.add_space(8.0);
-                    let fixed = "Always the same: Esc, Enter, Backspace, the arrow keys, Ctrl on its own, Ctrl+C to copy, Ctrl+V to paste, and the mouse.";
+                    let fixed = tr!("Always the same: Esc, Enter, Backspace, the arrow keys, Ctrl on its own, Ctrl+C to copy, Ctrl+V to paste, and the mouse.");
                     ui.label(RichText::new(fixed).size(12.0).color(c.muted));
                 });
             ui.separator();
@@ -449,7 +472,7 @@ impl CadgetApp {
                     if ui.button(yes).clicked() {
                         did = Some(Did::Answer(true));
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tr!("Cancel")).clicked() {
                         did = Some(Did::Answer(false));
                     }
                 });
@@ -458,11 +481,11 @@ impl CadgetApp {
             ui.label(RichText::new(&window.note).color(c.muted));
             ui.horizontal(|ui| {
                 let changed = Action::all().any(|a| hotkeys.changed(a));
-                let reset = egui::Button::new("Reset all");
+                let reset = egui::Button::new(tr!("Reset all"));
                 if ui.add_enabled(changed, reset).clicked() {
                     did = Some(Did::ResetAll);
                 }
-                if ui.button("Close").clicked() {
+                if ui.button(tr!("Close")).clicked() {
                     did = Some(Did::Close);
                 }
             });
@@ -516,11 +539,11 @@ fn hotkey_row(
             c.text,
         );
         if window.capture == Some(action) {
-            ui.label(RichText::new("press a key…").color(c.accent_text));
-            if ui.button("No key").clicked() {
+            ui.label(RichText::new(tr!("press a key…")).color(c.accent_text));
+            if ui.button(tr!("No key")).clicked() {
                 did = Some(Did::Set(action, Vec::new()));
             }
-            if ui.button("Cancel").on_hover_text("Esc").clicked() {
+            if ui.button(tr!("Cancel")).on_hover_text("Esc").clicked() {
                 did = Some(Did::GiveUp);
             }
             return;
@@ -528,7 +551,7 @@ fn hotkey_row(
         let keys: Vec<String> = hotkeys.keys(action).iter().map(Hotkey::to_string).collect();
         let text = match keys.len() {
             0 => "—".into(),
-            _ => keys.join(" or "),
+            _ => either(&keys),
         };
         let button = egui::Button::new(text).min_size(egui::vec2(120.0, 22.0));
         let button = ui.push_id(action.id(), |ui| ui.add(button)).inner;
@@ -540,10 +563,10 @@ fn hotkey_row(
                 .map(Hotkey::to_string)
                 .collect();
             let tip = match default.len() {
-                0 => "By default it has no key".into(),
-                _ => format!("Back to {}", default.join(" or ")),
+                0 => tr!("By default it has no key").into(),
+                _ => tr!("Back to {keys}", keys = either(&default)),
             };
-            if ui.button("Reset").on_hover_text(tip).clicked() {
+            if ui.button(tr!("Reset")).on_hover_text(tip).clicked() {
                 did = Some(Did::Set(action, hotkeys.defaults(action)));
             }
         }
@@ -555,8 +578,8 @@ fn hotkey_row(
 fn question(hotkeys: &Hotkeys, ask: &Ask) -> (String, &'static str) {
     let Ask::Move(action, keys) = ask else {
         return (
-            "Give every action its default key again?".into(),
-            "Reset all",
+            tr!("Give every action its default key again?").into(),
+            tr!("Reset all"),
         );
     };
     let mut text = String::new();
@@ -566,16 +589,33 @@ fn question(hotkeys: &Hotkeys, ask: &Ask) -> (String, &'static str) {
         let taken: Vec<String> = (held.iter().filter(|k| keys.contains(k)))
             .map(Hotkey::to_string)
             .collect();
-        let left = match held.iter().find(|k| !keys.contains(k)) {
-            Some(key) => format!("then only has {key}"),
-            None => "then has no key".into(),
+        let taken = either(&taken);
+        text += &match held.iter().find(|k| !keys.contains(k)) {
+            Some(key) => tr!(
+                "{keys} is the key of {name}, which then only has {key}.",
+                keys = taken,
+                name = name,
+                key = key
+            ),
+            None => tr!(
+                "{keys} is the key of {name}, which then has no key.",
+                keys = taken,
+                name = name
+            ),
         };
-        text += &format!(
-            "{} is the key of {name}, which {left}. ",
-            taken.join(" or ")
-        );
+        text.push(' ');
     }
-    (format!("{text}Move it to {}?", action.title()), "Move")
+    text += &tr!("Move it to {name}?", name = action.title());
+    (text, tr!("Move"))
+}
+
+/// "Ctrl+Y or F5".
+fn either(keys: &[String]) -> String {
+    let mut keys = keys.iter();
+    let first = keys.next().cloned().unwrap_or_default();
+    keys.fold(first, |all, key| {
+        tr!("{keys} or {key}", keys = all, key = key)
+    })
 }
 
 #[cfg(test)]

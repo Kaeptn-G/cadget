@@ -9,7 +9,7 @@ use cadget_render::{Icon, TOOLS, Tool};
 use eframe::egui::{Key, Modifiers};
 use serde_json::{Map, Value};
 
-use crate::lang::translate;
+use crate::lang::{message, tr, translate};
 
 /// The groups of the window that lists the actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -284,20 +284,24 @@ impl Hotkey {
             key,
         } = self;
         match key {
-            Key::Escape => Some("Esc is fixed: it stops what you are doing"),
-            Key::Enter => Some("Enter is fixed: it takes the typed values"),
-            Key::Backspace => Some("Backspace is fixed: it takes back what you type, or deletes"),
+            Key::Escape => Some(tr!("Esc is fixed: it stops what you are doing")),
+            Key::Enter => Some(tr!("Enter is fixed: it takes the typed values")),
+            Key::Backspace => Some(tr!(
+                "Backspace is fixed: it takes back what you type, or deletes"
+            )),
             Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight => {
-                Some("the arrow keys are fixed: they lock an axis")
+                Some(tr!("the arrow keys are fixed: they lock an axis"))
             }
-            Key::Tab if !ctrl && !alt => Some("Tab is fixed: it goes to the next button"),
-            Key::C | Key::V | Key::X if ctrl && !alt && !shift => {
-                Some("Ctrl+C, Ctrl+V and Ctrl+X are fixed: they copy and paste")
+            Key::Tab if !ctrl && !alt => Some(tr!("Tab is fixed: it goes to the next button")),
+            Key::C | Key::V | Key::X if ctrl && !alt && !shift => Some(tr!(
+                "Ctrl+C, Ctrl+V and Ctrl+X are fixed: they copy and paste"
+            )),
+            Key::Copy | Key::Cut | Key::Paste => {
+                Some(tr!("this key is fixed: it copies or pastes"))
             }
-            Key::Copy | Key::Cut | Key::Paste => Some("this key is fixed: it copies or pastes"),
             // Windows sends them as Ctrl+X, Ctrl+V and Ctrl+C.
-            Key::Delete | Key::Insert if shift => Some("Windows uses it to cut or paste"),
-            Key::Insert if ctrl => Some("Windows uses it to copy"),
+            Key::Delete | Key::Insert if shift => Some(tr!("Windows uses it to cut or paste")),
+            Key::Insert if ctrl => Some(tr!("Windows uses it to copy")),
             _ => None,
         }
     }
@@ -407,7 +411,10 @@ impl Hotkeys {
             Ok(entries) => h.take(entries),
             Err(e) => {
                 h.broken = true;
-                h.problems = vec![format!("cannot be read, so all keys are the default: {e}")];
+                h.problems = vec![tr!(
+                    "cannot be read, so all keys are the default: {error}",
+                    error = message(e)
+                )];
             }
         }
         h
@@ -426,7 +433,9 @@ impl Hotkeys {
                     continue;
                 }
                 Some((a, Err(why))) => self.problems.push(format!("{}: {why}", a.title())),
-                None => self.problems.push(format!("there is no action \"{id}\"")),
+                None => self
+                    .problems
+                    .push(tr!("there is no action \"{id}\"", id = id)),
             }
             self.other.insert(id, value);
         }
@@ -438,12 +447,23 @@ impl Hotkeys {
                     continue;
                 };
                 self.keys[a as usize].retain(|k| *k != key);
-                let left = match self.keys(a) {
-                    [] => "has no key".into(),
-                    [k, ..] => format!("only has {k}"),
+                let (name, first) = (a.title(), first.title());
+                let problem = match self.keys(a) {
+                    [] => tr!(
+                        "{key} is the key of {first}, so {name} has no key",
+                        key = key,
+                        first = first,
+                        name = name
+                    ),
+                    [k, ..] => tr!(
+                        "{key} is the key of {first}, so {name} only has {left}",
+                        key = key,
+                        first = first,
+                        name = name,
+                        left = k
+                    ),
                 };
-                let (a, first) = (a.title(), first.title());
-                (self.problems).push(format!("{key} is the key of {first}, so {a} {left}"));
+                self.problems.push(problem);
             }
         }
     }
@@ -616,7 +636,7 @@ fn keys_of(value: &Value) -> Result<Vec<Hotkey>, String> {
     let mut keys = Vec::new();
     for name in names {
         let key = name.as_str().and_then(Hotkey::parse);
-        let key = key.ok_or_else(|| format!("{name} is not a key"))?;
+        let key = key.ok_or_else(|| tr!("{name} is not a key", name = name))?;
         if let Some(why) = key.refused() {
             return Err(why.into());
         }
