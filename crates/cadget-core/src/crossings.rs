@@ -328,7 +328,9 @@ impl Check<'_> {
         }
         let n = area.len();
         let around: f64 = (0..n).map(|i| area[i].distance(area[(i + 1) % n])).sum();
-        if signed_area2(&area).abs() <= self.slack * around {
+        // At a corner both share, what is left is a point, and its area only
+        // the rounding of the calculation.
+        if around <= 4.0 * self.slack || signed_area2(&area).abs() <= self.slack * around {
             return Vec::new();
         }
         let back = |p: DVec2| b[0] + u * p.x + v * p.y;
