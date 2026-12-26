@@ -1,0 +1,118 @@
+<article class="page">
+<h1>Werkzeuge und Tasten</h1>
+<p class="sub">Jedes Werkzeug hat eine Taste. Drücke sie, und du hast das Werkzeug in der Hand.</p>
+<p>Diese Seiten zeigen die Tasten, mit denen Cadget anfängt. Du kannst sie <a href="#keys">ändern</a>. Auf vielen deutschen
+Tastaturen heißt Ctrl „Strg“, Shift „Umschalt“ und Delete „Entf“; Space ist die Leertaste.</p>
+<!-- tools -->
+
+<h2 id="while">Während ein Werkzeug arbeitet</h2>
+<table>
+<tr><th>Zahlen, <kbd>Enter</kbd></th><td>Das genaue Maß setzen. Zwei oder drei Werte trennst du mit einem Semikolon: <b>20;15</b>. Vor den Nachkommastellen steht ein Komma oder ein Punkt.</td></tr>
+<tr><th><b>25mm</b>, <b>2cm</b>, <b>1in</b></th><td>Maße dürfen eine Einheit haben; ohne sind es Millimeter. Bei {{Scale}} ist eine einfache Zahl ein Faktor und ein Maß mit Einheit die Größe, die herauskommen soll.</td></tr>
+<tr><th><kbd>→</kbd> <kbd>←</kbd> <kbd>↑</kbd></th><td>Auf die rote, grüne oder blaue Achse sperren. Dieselbe Taste noch einmal löst die Sperre.</td></tr>
+<tr><th><kbd>Shift</kbd> halten</th><td>Auf der Linie bleiben, an der der Cursor gerade eingerastet ist.</td></tr>
+<tr><th><kbd>O</kbd></th><td>Den Ursprung als nächsten Punkt nehmen.</td></tr>
+<tr><th><kbd>Ctrl</kbd> antippen</th><td>{{Move}}, {{Rotate}} und {{Scale}}: eine Kopie machen. {{Thread}}: zwischen Stange und Loch wechseln. {{Tape measure}}: nur messen. {{Section}}: die Ebene kippen. {{Drop}} und {{Lay flat}}: die andere Seite nehmen.</td></tr>
+<tr><th><kbd>S</kbd> noch einmal</th><td>{{Scale}}, wenn nichts ausgewählt ist: zwischen ganzen Körpern und einer Fläche wechseln. Mach die Oberseite eines
+Zylinders kleiner für einen Kegel, oder den Boden einer runden Tasche für eine Senkung; <b>0</b> macht eine Spitze.</td></tr>
+<tr><th><kbd>B</kbd> noch einmal</th><td>{{Boolean}}: von {{Union}} weiter zu {{Subtract}} und {{Intersect}}.</td></tr>
+<tr><th>Mit einer Auswahl</th><td>Die Tasten von {{Move}}, {{Rotate}}, {{Scale}} und {{Push/Pull}} fangen sofort in ihrer Mitte an. Bewege die Maus oder tippe eine Zahl ein, dann klicke oder drücke dieselbe Taste noch einmal (nach einer Zahl bei {{Move}}: <kbd>Enter</kbd>). Willst du einen anderen Punkt, drücke <kbd>Esc</kbd> und klicke ihn an. {{Boolean}} fragt bei zwei oder mehr Körpern, welcher der Grundkörper ist.</td></tr>
+<tr><th><kbd>Esc</kbd></th><td>Abbrechen, dann die Auswahl aufheben, dann zurück zu {{Select}}.</td></tr>
+</table>
+
+<h2 id="templates">Vorlagen</h2>
+<p>Drücke <kbd>E</kbd> und klicke in der Karte auf eine Vorlage. Die oberen bringt Cadget mit. Klicke an, wo die Mitte
+hinkommt, auf einer Fläche oder dem Boden, dann tippe die Größe ein und drücke <kbd>Enter</kbd>, oder ziehe sie mit der
+Maus auf und klicke. Auf einem Körper wird die Form eine Fläche von ihm: Drücke sie hinein für eine Tasche, oder ziehe sie heraus.</p>
+<table>
+<tr><th>{{Hexagon}}</th><td>Für Muttern und Schraubenköpfe. Tippe die Schlüsselweite ein: 10 für eine M6-Mutter.</td></tr>
+<tr><th>{{Slot}}</th><td>Für Schrauben, die sich verschieben lassen. Tippe Breite und Länge von Ende zu Ende ein: <b>4,5;15</b>.</td></tr>
+<tr><th>{{Rounded rectangle}}</th><td>Für Gehäuse und Deckel. Tippe Breite, Länge und den Radius der Ecken ein: <b>40;30;3</b>.</td></tr>
+<tr><th>{{Teardrop}}</th><td>Für Löcher in Wänden, die ohne Stützen druckbar sind. Tippe den Durchmesser ein. Die Spitze muss nach
+oben zeigen; tippst du die Größe ein, ohne die Maus zu bewegen, tut sie das.</td></tr>
+<tr><th>{{Keyhole}}</th><td>Hängt ein Teil an eine Schraube. Tippe das Loch für den Kopf ein, den Schlitz für den Schaft und wie weit
+die Schraube gleitet: <b>9;4,5;10</b>.</td></tr>
+<tr><th>{{D shape}}</th><td>Für Motorwellen und Drehknöpfe. Tippe den Durchmesser ein und das Maß von der flachen zur runden
+Seite: <b>5;4,5</b>.</td></tr>
+</table>
+<p>Die Größe ist genau das, was du eintippst. Eine gedruckte Tasche braucht etwas mehr Platz als das Teil, das hineinkommt:
+etwa 10,3 statt 10 für die M6-Mutter.</p>
+<p>Darunter stehen deine eigenen Vorlagen. Wähle einen Körper, eine Gruppe oder eine Zeichnung aus, dann <b>{{Edit}} → {{Save as template…}}</b>,
+und gib ihr einen Namen. Sie ist dann in allen deinen Projekten da, in der Größe, in der du sie gespeichert hast. Klicke sie in der Karte an,
+und sie hängt am Cursor: Jeder Klick setzt eine ab, eine vorher eingetippte Zahl dreht sie um so viele Grad,
+<kbd>Esc</kbd> legt sie weg. Ein Körper bleibt ein eigener Körper; eine Zeichnung auf einer Fläche teilt diese Fläche. Mit dem kleinen
+Knopf in der Ecke einer Vorlage benennst du sie um oder löschst sie.</p>
+<p>Jede deiner Vorlagen ist eine <code>.cadget</code>-Datei im Ordner <code>templates</code>, unter Linux in
+<code>~/.config/cadget</code> und unter Windows in <code>%APPDATA%\cadget</code>. <b>{{Edit}} → {{Open the template folder}}</b>
+zeigt ihn. Um eine Vorlage weiterzugeben, kopiere ihre Datei.</p>
+
+<h2 id="thread">Schraubengewinde</h2>
+<p>Drücke <kbd>H</kbd>, wähle die Größe in der Karte, dann klicke die Mitte auf einer Fläche oder dem Boden an und tippe die
+Länge ein. <b>{{Rod}}</b> macht eine Gewindestange, <b>{{Hole}}</b> schneidet ein Gewindeloch in den Körper, den du anklickst.</p>
+<table>
+<tr><th>Größe</th><td>In der Liste stehen die metrischen Gewinde von M3 bis M20. Bei „fein“ sind die Windungen flacher und liegen enger beieinander; zum Drucken
+sind die normalen einfacher. Für einen Deckel oder eine Kappe stelle deinen eigenen Durchmesser <b>Ø</b> und die <b>{{Pitch}}</b> ein: wie weit eine Umdrehung führt.</td></tr>
+<tr><th>{{Clearance}}</th><td>So viel größer als die Schraube ist das Loch im Durchmesser. Die Stange behält immer ihr genaues Maß. Fang mit
+0,3 mm an; klemmt die Schraube, nimm etwas mehr. Eine gekaufte Schraube passt auch in das Loch.</td></tr>
+<tr><th>Tiefe eines Lochs</th><td>So tief, wie der Körper dick ist, oder tiefer, und es geht ganz durch. Hat das Loch einen Boden, plane
+etwa eine Windung mehr ein, als die Schraube braucht.</td></tr>
+<tr><th>Schrauben und Muttern</th><td>Für eine Schraube zeichne den Kopf mit der Vorlage <a href="#templates">{{Hexagon}}</a>, zieh ihn hoch, setze die Stange darauf und verbinde beide mit {{Boolean}}. Für eine
+Mutter zieh ein {{Hexagon}} hoch und schneide ein Loch hinein.</td></tr>
+<tr><th>Kleine Größen</th><td>Unter M6 hält ein gedrucktes Gewinde kaum. Ein Einschmelzgewinde, eine kleine Metallmutter, die du in den Kunststoff schmilzt,
+hält meist besser.</td></tr>
+</table>
+
+<h2 id="view">Ansicht</h2>
+<table>
+<tr><th>Mausrad</th><td>Zum Cursor hin zoomen.</td></tr>
+<tr><th>Mausrad gedrückt</th><td>Die Ansicht drehen; mit <kbd>Shift</kbd> verschieben.</td></tr>
+<tr><th><kbd>1</kbd> bis <kbd>7</kbd></th><td>Von vorne, hinten, links, rechts, oben, unten und von schräg oben.</td></tr>
+<tr><th><kbd>0</kbd></th><td>Mit oder ohne Perspektive.</td></tr>
+<tr><th><kbd>F</kbd></th><td>So zoomen, dass alles zu sehen ist.</td></tr>
+<tr><th><kbd>V</kbd></th><td>Durch alle Körper hindurchsehen. Der Cursor rastet dann auch an dem ein, was dahinter liegt.</td></tr>
+<tr><th><kbd>X</kbd></th><td>{{Section view}} an und wieder aus.</td></tr>
+<tr><th><kbd>Shift</kbd>+<kbd>S</kbd></th><td>Einrasten an oder aus.</td></tr>
+</table>
+
+<h2 id="edit">Auswählen und bearbeiten</h2>
+<table>
+<tr><th>Klick</th><td>Eines auswählen. <kbd>Ctrl</kbd> nimmt dazu, <kbd>Shift</kbd> nimmt dazu oder weg.</td></tr>
+<tr><th>Ziehen</th><td>Nach rechts: auswählen, was im Rahmen liegt. Nach links: auch, was der Rahmen berührt.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>A</kbd></th><td>Alles auswählen.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>C</kbd></th><td>Die Auswahl kopieren.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>V</kbd></th><td>Einfügen: Die Kopie hängt am Cursor. Klicke, wo sie hinkommt, oder tippe ein, wie weit sie vom Original weg ist.</td></tr>
+<tr><th><kbd>Delete</kbd></th><td>Die Auswahl löschen.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>G</kbd></th><td>Eine Gruppe machen; mit <kbd>Shift</kbd> auflösen.</td></tr>
+<tr><th>Doppelklick</th><td>Eine Gruppe öffnen, um darin zu arbeiten.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>Z</kbd></th><td>Rückgängig machen; mit <kbd>Shift</kbd> wiederholen.</td></tr>
+</table>
+
+<h2 id="files">Dateien</h2>
+<table>
+<tr><th><kbd>Ctrl</kbd>+<kbd>N</kbd></th><td>Ein neues, leeres Projekt beginnen.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>O</kbd></th><td>Ein Projekt öffnen. Die letzten zehn stehen im Menü unter <b>{{File}} → {{Open recent}}</b>.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>S</kbd></th><td>Das Projekt speichern; mit <kbd>Shift</kbd> unter einem neuen Namen.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>I</kbd></th><td>STL-Dateien importieren, eine oder mehrere. Du kannst sie auch ins Fenster ziehen. Enthält eine Datei mehrere Teile, fragt Cadget, ob es sie trennen soll.</td></tr>
+<tr><th><kbd>Ctrl</kbd>+<kbd>E</kbd></th><td>Eine 3MF- oder STL-Datei für deinen Slicer exportieren. Das Ende des
+Dateinamens entscheidet, welche: <code>.3mf</code> oder <code>.stl</code>. Cadget schlägt zuerst vor, was du zuletzt genommen hast.</td></tr>
+</table>
+
+<h2 id="keys">Tasten ändern</h2>
+<p>Öffne das Menü und wähle <b>{{Edit}} → {{Hotkeys…}}</b>. Das Fenster zeigt alles, was eine Taste haben kann. Klicke auf
+eine Taste, dann drücke die neue; <kbd>Esc</kbd> bricht ab. Hat schon etwas anderes diese Taste, fragt Cadget,
+bevor es sie umlegt. <b>{{Reset}}</b> bringt eine Taste zurück, <b>{{Reset all}}</b> alle. Die Werkzeugleiste, die Menüs und die
+Hinweise zeigen dann deine Tasten.</p>
+<p>Manche Tasten bleiben immer gleich: <kbd>Esc</kbd>, <kbd>Enter</kbd>, <kbd>Backspace</kbd>, <kbd>Tab</kbd>, die Pfeiltasten,
+<kbd>Ctrl</kbd> angetippt, und <kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd> und <kbd>Ctrl</kbd>+<kbd>X</kbd>. Während ein Werkzeug arbeitet, gehören Ziffern immer zu der Zahl,
+die du eintippst. Nach einer Ziffer gilt das auch für die Buchstaben der Einheiten: <b>m</b>, <b>c</b>, <b>i</b> und <b>n</b>.</p>
+<p>Deine Änderungen stehen in der Datei <code>hotkeys.json</code>, unter Linux in <code>~/.config/cadget</code> und unter
+Windows in <code>%APPDATA%\cadget</code>. Du kannst sie auf einen anderen Computer kopieren oder bearbeiten; <code>null</code>
+heißt keine Taste:</p>
+<pre><code>{
+  "move": "W",
+  "save_as": "Ctrl+Alt+S",
+  "view_iso": null
+}</code></pre>
+<p>Auf einem Mac* drücke <kbd>Cmd</kbd> statt <kbd>Ctrl</kbd>.</p>
+<p class="note">* Noch nicht auf einem Mac getestet.</p>
+</article>

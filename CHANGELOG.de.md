@@ -1,0 +1,78 @@
+# Neuigkeiten
+
+## Unveröffentlicht
+
+### Neu
+
+- **Cadget spricht Deutsch**, und seine Website auch. Das Programm richtet sich nach der Sprache deines
+  Systems; unter Ansicht → Sprache wählst du eine andere. Auf der Website wechselst du oben rechts.
+- **Neues Projekt und zuletzt geöffnete Dateien.** `Ctrl+N` beginnt ein leeres Projekt, und Datei → Zuletzt
+  geöffnet zeigt die letzten zehn, die du offen hattest. Cadget fragt, bevor ungespeicherte Änderungen
+  verloren gehen.
+- **Updates direkt in Cadget.** Wenn du beim ersten Start ja sagst, sucht Cadget einmal am Tag nach einer
+  neuen Version. Mit Hilfe → Nach Updates suchen… geht das jederzeit. Das Installationsprogramm für Windows
+  und die Pakete für Ubuntu und Debian werden für dich heruntergeladen, geprüft und geöffnet.
+- **Vorlagen.** Das neue Werkzeug `E` bringt Umrisse für Muttern, Langlöcher, Gehäuse, Schlüssellöcher,
+  Motorwellen und Löcher ohne Stützen. Klicke die Mitte auf einer Fläche an, tippe die Größe ein, dann
+  drücke oder ziehe. Bearbeiten → Als Vorlage speichern… behält die Auswahl für alle deine Projekte.
+  KI-Agenten können beides benutzen.
+- **Schraubengewinde.** Das neue Werkzeug Gewinde (`H`) macht Gewindestangen und Gewindelöcher, M3 bis M20
+  oder jede andere Größe. Löcher bekommen etwas Luft, damit sich eine gedruckte oder gekaufte Schraube darin
+  dreht. KI-Agenten können es benutzen.
+
+### Besser
+
+- **Das Installationsprogramm für Windows findet dein bisheriges Cadget.** Ein Update kommt in denselben
+  Ordner, auch wenn du einen eigenen gewählt hast.
+- **Reparieren findet Oberflächen, die sich selbst durchdringen**, zum Beispiel Teile in einer STL-Datei, die
+  sich überlappen. Überlappende Teile werden zu einem verbunden. Was nicht eindeutig ist, wird wie bisher rot
+  markiert, und der Export warnt davor.
+
+### Behoben
+
+- Drücken/Ziehen scheitert nicht mehr an einer Fläche, auf der sich drei Linien fast in einem Punkt treffen.
+  Exportierte Dateien hatten an solchen Stellen einen Spalt ohne Breite.
+- Eine STL-Datei, die noch importiert wird, landet nicht mehr in einem anderen Projekt, das du inzwischen
+  öffnest.
+- Öffnest du ein Projekt, schließt sich, was für das alte noch offen war, zum Beispiel eine Warnung beim
+  Export.
+- Eine Kugel, die du in einer geöffneten Gruppe zeichnest, kommt in diese Gruppe.
+
+## 0.1.6 - 2026-12-25
+
+Das erste Update nach 0.1.5.
+
+### Neu
+
+- **Export für deinen Slicer als 3MF.** `Ctrl+E` bietet jetzt 3MF und STL an. Eine 3MF-Datei behält die Namen
+  und die Größe, und eine Gruppe kommt als ein Objekt an, mit einem Teil für jeden Körper.
+- **Eigene Tastenkürzel.** Bearbeiten → Tastenkürzel… zeigt alles, was eine Taste haben kann, und du kannst
+  sie ändern.
+- **Kopieren und Einfügen.** `Ctrl+C` und `Ctrl+V` hängen eine Kopie an den Cursor; klicke, wo sie hinkommt,
+  oder tippe ein, wie weit.
+- **In Teile trennen.** Enthält eine STL-Datei mehrere Teile, fragt Cadget, ob es aus jedem einen Körper
+  machen soll. Später findest du das im Menü Bearbeiten und in der Gliederung.
+- **Für KI-Agenten:** die Werkzeuge `export_3mf` und `separate`, und `boolean` nimmt mehrere Körper auf
+  einmal.
+
+### Besser
+
+- **Werkzeuge fangen bei der Auswahl an.** Wähle zuerst aus, dann drücke die Taste von Verschieben, Drehen,
+  Skalieren oder Drücken/Ziehen, und bewege die Maus oder tippe ein Maß ein. Boolesch geht mit mehr als zwei
+  Körpern.
+- **Reparieren kann viel mehr.** Es kommt mit Teilen zurecht, die sich berühren, mit überzähligen und
+  fehlenden Flächen und mit Löchern jeder Größe. Was es nicht reparieren kann, ohne zu raten, markiert es rot und
+  zeigt es dir.
+- **Einrasten hält sich an das, was du siehst.** Der Cursor springt nicht mehr zu Kanten, die ein Körper
+  verdeckt. Drücke `V`, um durch alle Körper zu sehen und sie wieder zu erreichen.
+- **Nichts geht aus Versehen verloren.** Cadget fragt, bevor es sich schließt oder ein anderes Projekt
+  öffnet, solange Änderungen nicht gespeichert sind, und eine volle Festplatte zerstört nicht mehr die Datei,
+  die du hattest.
+
+### Behoben
+
+- Eine kaputte Projektdatei wird mit einer Begründung abgelehnt, statt dass Cadget später abstürzt.
+- Vorschauen folgen, wenn ein Agent das Modell darunter ändert.
+- Hohle Teile bleiben hohl, wenn du sie importierst.
+
+Für Macs gibt es keine neuen Versionen mehr, bis jemand sie dort testen kann; die letzte ist 0.1.5.

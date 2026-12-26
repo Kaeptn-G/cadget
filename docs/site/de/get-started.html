@@ -1,0 +1,75 @@
+<article class="page">
+<h1>Erste Schritte</h1>
+<p class="sub">Von null zur Datei für deinen Drucker, in etwa fünf Minuten.</p>
+
+<h2 id="install">Installieren</h2>
+<h3>Windows</h3>
+<p>Lade das <a href="https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-app-x86_64-pc-windows-msvc.msi">Installationsprogramm für Windows</a> herunter und öffne es.
+Danach findest du Cadget im Startmenü. Das Installationsprogramm ist noch nicht signiert, darum warnt Windows vielleicht vor einem
+unbekannten Herausgeber: Wähle „Weitere Informationen“, dann „Trotzdem ausführen“.</p>
+<h3>Ubuntu und Debian</h3>
+<p>Für Ubuntu 22.04, Debian 12 oder neuer lade das
+<a href="https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-amd64.deb">Paket für Intel und AMD</a> oder
+<a href="https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-arm64.deb">das für ARM</a> herunter. Öffne es mit deiner Softwareverwaltung, oder installiere es
+im Terminal, in dem Ordner mit der heruntergeladenen Datei:</p>
+<pre><code>sudo apt install ./cadget-amd64.deb</code></pre>
+<p>Danach findest du Cadget bei deinen Anwendungen.</p>
+<h3>Andere Linux-Systeme</h3>
+<p>Führe das hier in einem Terminal aus, öffne dann ein neues und starte das Programm mit <code>cadget</code>:</p>
+<pre><code>curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Kaeptn-G/cadget/releases/latest/download/cadget-app-installer.sh | sh</code></pre>
+<p>Alle Dateien gibt es auch auf der <a href="https://github.com/Kaeptn-G/cadget/releases">Seite mit den Versionen</a>. Hast du
+Cadget über das Terminal installiert und willst es entfernen, lösche die Datei <code>~/.cargo/bin/cadget</code>.</p>
+<h3 id="mac">macOS*</h3>
+<p>Die letzte Version für Macs ist 0.1.5. Installiere sie in einem Terminal:</p>
+<pre><code>curl --proto '=https' --tlsv1.2 -LsSf https://github.com/Kaeptn-G/cadget/releases/download/v0.1.5/cadget-app-installer.sh | sh</code></pre>
+<p class="note">* Noch niemand hat Cadget auf einem Mac getestet, darum gibt es neue Versionen vorerst nicht dafür. Wenn du es ausprobierst, <a href="https://github.com/Kaeptn-G/cadget/issues">erzähl uns bitte</a>, wie es läuft.</p>
+
+<h2 id="updates">Updates</h2>
+<p>Beim ersten Start fragt Cadget, ob es nach neuen Versionen suchen darf. Sagst du ja, fragt es höchstens einmal am Tag bei
+GitHub nach. Sagst du nein, geht es nie von selbst ins Internet. Ändern kannst du das im Menü mit
+<b>{{Help}} → {{Look for updates daily}}</b>, und jederzeit nachsehen mit <b>{{Help}} → {{Check for updates…}}</b>. Cadget sendet nichts
+über dich oder deine Modelle. Wie jede Website sieht GitHub deine Internetadresse.</p>
+<ul>
+<li><b>Windows, mit dem Installationsprogramm:</b> Cadget lädt das neue Installationsprogramm herunter, prüft, ob es unverändert angekommen ist, schließt sich
+und öffnet es. Es ersetzt dein bisheriges Cadget, im selben Ordner.</li>
+<li><b>Ubuntu und Debian, mit dem Paket:</b> genauso, nur öffnet sich das Paket in deiner Softwareverwaltung.</li>
+<li><b>Alles andere:</b> Cadget sagt dir, dass es eine neue Version gibt, und zeigt ihre Seite. Installiere sie so wie beim
+ersten Mal.</li>
+</ul>
+<p>Bevor Cadget sich schließt, fragt es, ob es deine Änderungen speichern soll.</p>
+
+<h2 id="look">Sieh dich um</h2>
+<p>Du brauchst eine Maus mit einem Rad, das du drücken kannst.</p>
+<ul>
+<li>Halte das Rad gedrückt und ziehe, um die Ansicht um den Punkt unter dem Cursor zu drehen.</li>
+<li>Halte dazu <kbd>Shift</kbd>, um die Ansicht zu verschieben.</li>
+<li>Drehe das Rad, um zum Cursor hin zu zoomen.</li>
+<li>Drücke <kbd>F</kbd>, um wieder alles zu sehen, und <kbd>7</kbd> für die Ansicht von schräg oben.</li>
+</ul>
+<p>Das Raster ist der Boden, dort wäre das Druckbett deines Druckers. Die rote, die grüne und die blaue Linie sind die
+Achsen: nach rechts, nach hinten und nach oben.</p>
+
+<h2 id="first">Baue ein erstes Teil</h2>
+<p>Eine Platte von 40 mal 20 mm, 5 mm dick, mit einem Loch:</p>
+<ol>
+<li>Drücke <kbd>R</kbd> für das Rechteck und <kbd>O</kbd>, um im Ursprung anzufangen. Tippe <b>40;20</b> ein und
+drücke <kbd>Enter</kbd>.</li>
+<li>Drücke <kbd>P</kbd> für {{Push/Pull}} und klicke auf das Rechteck. Tippe <b>5</b> ein und drücke <kbd>Enter</kbd>.</li>
+<li>Drücke <kbd>C</kbd> für den Kreis und klicke irgendwo oben auf die Platte. Tippe <b>3</b> für den Radius ein und
+drücke <kbd>Enter</kbd>.</li>
+<li>Drücke <kbd>P</kbd>, klicke auf den Kreis, tippe <b>-5</b> ein und drücke <kbd>Enter</kbd>. Das Loch geht ganz durch.</li>
+</ol>
+<p>Etwas ging schief? <kbd>Esc</kbd> bricht ab, was du gerade tust, <kbd>Ctrl</kbd>+<kbd>Z</kbd> nimmt den letzten Schritt
+zurück. Auf vielen deutschen Tastaturen heißt Ctrl „Strg“ und Shift „Umschalt“. Auf einem Mac* nimm <kbd>Cmd</kbd>, wo auf diesen
+Seiten <kbd>Ctrl</kbd> steht.</p>
+
+<h2 id="print">Drucke es</h2>
+<p><kbd>Ctrl</kbd>+<kbd>E</kbd> schreibt eine Datei mit allem, was du siehst. Lass das Format auf 3MF: Es behält die Namen und
+die Teile, und die Größe stimmt immer. Kann dein Slicer, also das Programm zu deinem Drucker, kein 3MF öffnen,
+wähle STL. So eine Datei lässt sich später nicht gut bearbeiten. Speichere darum auch das Projekt mit
+<kbd>Ctrl</kbd>+<kbd>S</kbd>; daraus wird eine <code>.cadget</code>-Datei.</p>
+
+<h2 id="next">Wie es weitergeht</h2>
+<p>Die Touren zeigen, wie du mit mehreren Teilen arbeitest. Jeden Schritt kannst du im Browser machen.</p>
+<!-- tours -->
+</article>

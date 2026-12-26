@@ -4,7 +4,8 @@
 
 ### New
 
-- **Cadget speaks German.** It follows the language of your system; View → Language picks another.
+- **Cadget speaks German**, and so does its website. The program follows the language of your system;
+  View → Language picks another. On the website you switch at the top right.
 - **New project and recent files.** `Ctrl+N` starts an empty project, and File → Open recent lists the
   last ten you had open. Cadget asks before unsaved changes are lost.
 - **Updates from within Cadget.** If you say yes on the first start, Cadget looks once a day for a new

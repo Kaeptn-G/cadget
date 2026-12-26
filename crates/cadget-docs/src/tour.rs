@@ -1,6 +1,10 @@
 //! A tour: a Markdown file whose `##` sections are the steps of building a
 //! model. A step may hold one code block marked `cadget`, a JSON object (see
 //! [`Plan`]) that says what the reader does in the app and what comes of it.
+//!
+//! In another language a tour has only its texts (see [`translate`]).
+
+use std::collections::BTreeMap;
 
 use cadget_core::command::{AddGuide, Cut};
 use cadget_core::mesh::polygon_normal;
@@ -9,7 +13,10 @@ use cadget_core::triangulate::{plane_basis, point_in_polygon};
 use cadget_core::{Body, Command, DVec3, Document, EntityId, Face, Scene};
 use cadget_render::{Icon, TOOLS, Tool};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
+
+use crate::lang::Lang;
 
 /// How far a point named in a tour may lie off the Face it is meant to be on.
 const ON_FACE: f64 = 1e-3;
@@ -96,6 +103,8 @@ pub struct Shown {
 #[derive(Debug)]
 pub struct Done {
     pub what: Move,
+    /// What to tell the reader to do.
+    pub say: String,
     /// The toolbar's entry for `what.tool`.
     pub tool: Option<Tool>,
     pub command: Option<Command>,
@@ -128,7 +137,7 @@ pub struct Tour {
 
 /// Reads a tour and builds its model step by step.
 pub fn load(source: &str) -> Result<Tour, String> {
-    let raw = parse(source)?;
+    let raw = parse::<Plan>(source, "cadget")?;
     let mut doc = Document::new();
     let mut steps = Vec::with_capacity(raw.steps.len());
     let mut section = None;
@@ -165,17 +174,91 @@ pub fn load(source: &str) -> Result<Tour, String> {
     })
 }
 
-struct Raw {
-    title: String,
-    intro: String,
-    steps: Vec<(String, String, Plan)>,
+/// Puts the texts of `source` into `tour`: the same tour in the language
+/// `lang`. It has a title, an introduction and as many steps as `tour`. What
+/// the reader does is not repeated; a step only has a code block marked `say`,
+/// a JSON object that translates each `say` of its moves.
+pub fn translate(tour: &mut Tour, source: &str, lang: &Lang) -> Result<(), String> {
+    let raw = parse::<BTreeMap<String, String>>(source, "say")?;
+    if raw.steps.len() != tour.steps.len() {
+        let (n, all) = (raw.steps.len(), tour.steps.len());
+        return Err(format!("has {n} steps, but the English tour has {all}"));
+    }
+    let put = |old: &mut String, new: String| {
+        if old.trim().is_empty() != new.trim().is_empty() {
+            return Err("only one language has a text".to_string());
+        }
+        *old = new;
+        Ok(())
+    };
+    put(&mut tour.title, raw.title)?;
+    put(&mut tour.intro, raw.intro).map_err(|e| format!("introduction: {e}"))?;
+    for (step, (title, text, says)) in tour.steps.iter_mut().zip(raw.steps) {
+        let fail = |e: String| format!("step '{title}': {e}");
+        put(&mut step.text, text).map_err(fail)?;
+        for m in &mut step.moves {
+            if let Some(typed) = &mut m.what.typed {
+                *typed = lang.number(typed);
+            }
+            if let Some(snap) = &mut m.what.snap {
+                *snap = lang.name(snap).map_err(fail)?;
+            }
+            m.say = match &m.what.say {
+                Some(english) => (says.get(english).cloned())
+                    .ok_or_else(|| fail(format!("no text for \"{english}\"")))?,
+                None => say(&m.what, m.tool, lang).map_err(fail)?,
+            };
+        }
+        let used = |text: &&String| {
+            step.moves
+                .iter()
+                .any(|m| m.what.say.as_ref() == Some(*text))
+        };
+        if let Some(unknown) = says.keys().find(|text| !used(text)) {
+            return Err(fail(format!("no move of it says \"{unknown}\"")));
+        }
+        put(&mut step.title, title)?;
+    }
+    Ok(())
 }
 
-fn parse(source: &str) -> Result<Raw, String> {
+/// What to tell the reader to do.
+fn say(m: &Move, tool: Option<Tool>, lang: &Lang) -> Result<String, String> {
+    Ok(match (&m.say, &m.button, tool, &m.typed) {
+        (Some(text), ..) => text.clone(),
+        (_, Some(button), ..) => {
+            format!(
+                "{} {}",
+                lang.pick("Click", "Klicke auf"),
+                lang.name(button)?
+            )
+        }
+        (_, _, Some(t), _) => {
+            let (key, name) = (t.key, lang.name(t.name)?);
+            lang.pick(
+                format!("Press {key} for {name}"),
+                format!("Drücke {key} für {name}"),
+            )
+        }
+        (.., Some(v)) => lang.pick(format!("Type {v}"), format!("Tippe {v} ein")),
+        _ => String::new(),
+    })
+}
+
+/// A tour as written: `T` is what the code block of a step has.
+struct Raw<T> {
+    title: String,
+    intro: String,
+    steps: Vec<(String, String, T)>,
+}
+
+/// `mark` is what the code blocks to read are marked with.
+fn parse<T: DeserializeOwned + Default>(source: &str, mark: &str) -> Result<Raw<T>, String> {
     let mut title = None;
     let mut intro = String::new();
-    let mut steps: Vec<(String, String, Plan)> = Vec::new();
-    // The content of the open `cadget` block.
+    let mut steps: Vec<(String, String, T)> = Vec::new();
+    let fence = format!("```{mark}");
+    // The content of the open block.
     let mut block: Option<String> = None;
     let mut has_block = false;
     for line in source.lines() {
@@ -189,14 +272,16 @@ fn parse(source: &str) -> Result<Raw, String> {
             step.2 = serde_json::from_str(json).map_err(|e| format!("step '{}': {e}", step.0))?;
             block = None;
         } else if let Some(t) = line.strip_prefix("## ") {
-            steps.push((t.trim().into(), String::new(), Plan::default()));
+            steps.push((t.trim().into(), String::new(), T::default()));
             has_block = false;
         } else if let (None, Some(t)) = (&title, line.strip_prefix("# ")) {
             title = Some(t.trim().to_string());
-        } else if line.trim_end() == "```cadget" {
-            let step = steps.last().ok_or("a cadget block before the first step")?;
+        } else if line.trim_end() == fence {
+            let step = steps
+                .last()
+                .ok_or_else(|| format!("a {mark} block before the first step"))?;
             if std::mem::replace(&mut has_block, true) {
-                return Err(format!("step '{}' has two cadget blocks", step.0));
+                return Err(format!("step '{}' has two {mark} blocks", step.0));
             }
             block = Some(String::new());
         } else {
@@ -206,7 +291,7 @@ fn parse(source: &str) -> Result<Raw, String> {
         }
     }
     if block.is_some() {
-        return Err("a cadget block is not closed".into());
+        return Err(format!("a {mark} block is not closed"));
     }
     if steps.is_empty() {
         return Err("no steps (## headings)".into());
@@ -340,6 +425,7 @@ fn perform(
     }
     let after = hand.shown.clone();
     Ok(Done {
+        say: say(&m, tool, &Lang::english())?,
         what: m,
         tool,
         command,
@@ -697,6 +783,59 @@ More text.
             let e = result.unwrap_err();
             assert!(e.contains(reason), "{e}");
         }
+    }
+
+    #[test]
+    fn a_translation_has_every_text_and_the_same_moves() {
+        let names = [("Rectangle", "Rechteck"), ("Push/Pull", "Drücken/Ziehen")];
+        let names = names.map(|(en, de)| (en.to_string(), de.to_string()));
+        let german = Lang::with(names.into());
+        let plate = r#"# Platte
+Einleitung.
+## Zeichnen
+Der *Text*.
+```say
+{ "Start at the origin": "Beginne im Ursprung" }
+```
+## Ziehen
+Mehr Text.
+"#;
+        let mut t = load(&PLATE.replace("20;10", "20.0;10")).unwrap();
+        translate(&mut t, plate, &german).unwrap();
+        assert_eq!(
+            (t.title.as_str(), t.intro.trim()),
+            ("Platte", "Einleitung.")
+        );
+        let titles: Vec<_> = t.steps.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(titles, ["Zeichnen", "Ziehen"]);
+        assert_eq!(t.steps[1].text.trim(), "Mehr Text.");
+        let says: Vec<_> = t.steps[0].moves.iter().map(|m| m.say.as_str()).collect();
+        let expected = [
+            "Drücke R für Rechteck",
+            "Beginne im Ursprung",
+            "Tippe 20,0;10 ein",
+        ];
+        assert_eq!(says, expected);
+        assert!(t.steps[1].moves[1].command.is_some());
+
+        for (old, new, reason) in [
+            ("## Ziehen\nMehr Text.\n", "", "has 1 steps"),
+            ("Mehr Text.\n", "", "only one language has a text"),
+            ("Einleitung.\n", "", "introduction"),
+            ("Start at", "Go to", "no text for \"Start at the origin\""),
+            (
+                "{ ",
+                "{ \"Click\": \"Klicke\", ",
+                "no move of it says \"Click\"",
+            ),
+        ] {
+            assert!(plate.contains(old), "{old}");
+            let e = translate(&mut load(PLATE).unwrap(), &plate.replace(old, new), &german);
+            let e = e.unwrap_err();
+            assert!(e.contains(reason), "{e}");
+        }
+        let e = translate(&mut load(PLATE).unwrap(), plate, &Lang::with([].into()));
+        assert!(e.unwrap_err().contains("no German for \"Rectangle\""));
     }
 
     #[test]
