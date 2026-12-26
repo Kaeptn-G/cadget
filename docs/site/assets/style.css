@@ -110,6 +110,8 @@ kbd {
 .page th { width: 14rem; font-weight: 600; }
 .page .compare { table-layout: fixed; }
 .page .compare th:not(:first-child) { width: auto; }
+.releases section h3 { margin: 1.5rem 0 .5rem; }
+.releases section > h2 { margin: 3rem 0 .25rem; }
 .reference details { border-top: 1px solid var(--line); }
 .reference summary { padding: .6rem 0; cursor: pointer; }
 .reference dt { color: var(--muted); }

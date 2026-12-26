@@ -17,6 +17,9 @@ use pulldown_cmark::{Options, Parser, html};
 use serde_json::{Value, json};
 use tour::Tour;
 
+/// The version of Cadget the site describes.
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// The app's icon, for the browser's tab.
 const APP_ICON: &str = include_str!("../../cadget-app/assets/cadget.svg");
 
@@ -27,7 +30,10 @@ const APP_ICON: &str = include_str!("../../cadget-app/assets/cadget.svg");
 /// becomes the list of tours, `<!-- tools -->` that of the tools (texts from
 /// `tools.json`), `<!-- stage NAME -->` a tour playing by itself,
 /// `<!-- agent example -->` what an agent does with a request
-/// (`agent-example.json`) and `<!-- agent tools -->` all tools agents have.
+/// (`agent-example.json`), `<!-- agent tools -->` all tools agents have and
+/// `<!-- releases -->` what is new in each version, from `CHANGELOG.md` in the
+/// top folder of the repository. Without an entry there for the version being
+/// built the site does not build.
 pub fn build(src: &Path, out: &Path) -> Result<usize, String> {
     let mut tours = Vec::new();
     for path in files(&src.join("tours"), "md")? {
@@ -40,13 +46,17 @@ pub fn build(src: &Path, out: &Path) -> Result<usize, String> {
     let tools = tool_list(&src.join("tools.json"))?;
     let example = agent_example(&src.join("agent-example.json"))?;
     let agent_tools = agent_tools();
+    let changelog = src.join("../../CHANGELOG.md");
+    let releases = release_list(&read(&changelog)?, VERSION)
+        .map_err(|e| format!("{}: {e}", changelog.display()))?;
     let mut pages = 0;
     for path in files(src, "html")? {
         let mut body = read(&path)?
             .replace("<!-- tours -->", &list)
             .replace("<!-- tools -->", &tools)
             .replace("<!-- agent example -->", &example)
-            .replace("<!-- agent tools -->", &agent_tools);
+            .replace("<!-- agent tools -->", &agent_tools)
+            .replace("<!-- releases -->", &releases);
         let mut scripts = String::new();
         for (name, _) in &tours {
             let mark = format!("<!-- stage {name} -->");
@@ -88,6 +98,49 @@ pub fn build(src: &Path, out: &Path) -> Result<usize, String> {
 
 fn between<'a>(s: &'a str, start: &str, end: &str) -> Option<&'a str> {
     Some(s.split_once(start)?.1.split_once(end)?.0)
+}
+
+/// The versions in `changelog`, the newest first. A version starts with
+/// `## 1.2.3 - 2030-12-31`; what is under `## Unreleased` is left out. The
+/// newest must be `current`.
+fn release_list(changelog: &str, current: &str) -> Result<String, String> {
+    let mut out = String::new();
+    let mut newest = None;
+    let changelog = format!("\n{changelog}");
+    for section in changelog.split("\n## ").skip(1) {
+        let (heading, text) = section.split_once('\n').unwrap_or((section, ""));
+        let heading = heading.trim();
+        if heading == "Unreleased" {
+            match newest {
+                None => continue,
+                Some(_) => return Err("Unreleased must come first".into()),
+            }
+        }
+        let is_date = |d: &str| {
+            let parts: Vec<&str> = d.split('-').collect();
+            parts.iter().map(|p| p.len()).eq([4, 2, 2])
+                && parts.concat().bytes().all(|b| b.is_ascii_digit())
+        };
+        let (version, date) = (heading.split_once(" - "))
+            .filter(|(_, date)| is_date(date))
+            .ok_or_else(|| format!("\"## {heading}\" is not like \"## 1.2.3 - 2030-12-31\""))?;
+        if text.trim().is_empty() {
+            return Err(format!("nothing is said about {version}"));
+        }
+        newest.get_or_insert(version);
+        let version = escape(version);
+        out += &format!(
+            "<section id=\"v{version}\">\n<h2>{version}</h2>\n<p class=\"note\"><time datetime=\"{date}\">{date}</time> · <a href=\"https://github.com/Kaeptn-G/cadget/releases/tag/v{version}\">Downloads</a></p>\n{}</section>\n",
+            markdown(text)
+        );
+    }
+    if newest != Some(current) {
+        return Err(format!(
+            "the newest version is {}, but this is {current}: say what is new in it under \"## {current} - DATE\"",
+            newest.unwrap_or("missing")
+        ));
+    }
+    Ok(out)
 }
 
 fn tour_list(tours: &[(String, Tour)]) -> String {
@@ -321,8 +374,8 @@ fn page(title: &str, root: &str, body: &str, scripts: &str) -> String {
 <link rel="stylesheet" href="{root}assets/style.css">
 </head>
 <body>
-<header class="top"><a class="brand" href="{root}index.html">{logo}Cadget</a><nav><a href="{root}get-started.html">Get started</a><a href="{root}index.html#tours">Tours</a><a href="{root}tools.html">Tools</a><a href="{root}concepts.html">How it works</a><a href="{root}agents.html">AI agents</a><a href="https://github.com/Kaeptn-G/cadget">GitHub</a></nav></header>
-{body}<footer class="foot"><p>Cadget runs on Linux and Windows, version 0.1.5 also on macOS*. It is open source: <a href="https://github.com/Kaeptn-G/cadget">code and downloads on GitHub</a>.</p><p>* Not tested on a Mac yet.</p></footer>
+<header class="top"><a class="brand" href="{root}index.html">{logo}Cadget</a><nav><a href="{root}get-started.html">Get started</a><a href="{root}index.html#tours">Tours</a><a href="{root}tools.html">Tools</a><a href="{root}concepts.html">How it works</a><a href="{root}agents.html">AI agents</a><a href="{root}releases.html">What’s new</a><a href="https://github.com/Kaeptn-G/cadget">GitHub</a></nav></header>
+{body}<footer class="foot"><p><a href="{root}releases.html">Cadget {VERSION}</a> runs on Linux and Windows. It is open source: <a href="https://github.com/Kaeptn-G/cadget">code and downloads on GitHub</a>.</p><p>For Macs there is only an <a href="{root}get-started.html#mac">older version</a>, which nobody has tested yet.</p></footer>
 {scripts}</body>
 </html>
 "#
@@ -401,6 +454,26 @@ fn glyph(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_version_says_what_is_new() {
+        let list = |log: &str| release_list(log, "0.2.0");
+        let old = "## 0.1.9 - 2027-01-01\n\n- Old\n";
+        let new = "# What's new\n\n## Unreleased\n\n- Later\n\n## 0.2.0 - 2027-02-03\n\n- New\n\n";
+        let html = list(&format!("{new}{old}")).unwrap();
+        assert!(html.find("New").unwrap() < html.find("Old").unwrap());
+        assert!(html.contains("id=\"v0.2.0\"") && !html.contains("Later"));
+
+        let fails = |log: &str, why: &str| {
+            let e = list(log).unwrap_err();
+            assert!(e.contains(why), "{e}");
+        };
+        fails(old, "the newest version is 0.1.9, but this is 0.2.0");
+        fails("## Unreleased\n\n- Later\n", "missing");
+        fails("## 0.2.0 - soon\n\n- New\n", "is not like");
+        fails("## 0.2.0 - 2027-02-03\n\n", "nothing is said");
+        fails(&format!("{old}## Unreleased\n"), "must come first");
+    }
 
     /// Builds the real site: every tour must work with the core as it is.
     #[test]

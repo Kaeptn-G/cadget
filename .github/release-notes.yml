@@ -1,0 +1,11 @@
+# Steps that release.yml runs before it builds a package (github-build-setup in
+# dist-workspace.toml): no release without an entry for its version in CHANGELOG.md.
+- name: CHANGELOG.md says what is new
+  shell: bash
+  run: |
+    version=$(tr -d '\r' < Cargo.toml | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)
+    test -n "$version"
+    if ! grep -qE "^## ${version//./\\.} - [0-9]{4}-[0-9]{2}-[0-9]{2}" CHANGELOG.md; then
+      echo "::error file=CHANGELOG.md::Nothing about $version: add \"## $version - DATE\""
+      exit 1
+    fi

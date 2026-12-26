@@ -46,6 +46,20 @@ bring it back, add its targets there and `macos-latest` in `ci.yml`. The MSI is 
 `crates/cadget-app/wix/main.wxs`; the Debian packages are made from the Linux archives by
 `packaging/linux/build-deb.sh`.
 
+### Making a release
+
+What is new for users is in [CHANGELOG.md](../CHANGELOG.md), in short words for people who print, not
+for programmers. It is the page "What's new" of the site and the text of the release on GitHub.
+
+1. With every change a user notices, add a line under `## Unreleased` (add the heading at the top if it
+   is not there). The site does not show it yet.
+2. For the release, rename that heading to `## 0.2.0 - 2030-12-31` and raise the version in
+   `Cargo.toml`; `cargo update --workspace` takes it over into `Cargo.lock`.
+3. Push to `main`, wait for CI, then push the tag `v0.2.0`.
+
+If the entry for the version is missing, the tests fail, and the release stops before anything is
+published (`.github/release-notes.yml`).
+
 ## Crates
 
 `cadget-core` (geometry, commands, undo — no UI/GPU/network), `cadget-io`

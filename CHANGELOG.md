@@ -1,0 +1,42 @@
+# What's new
+
+## Unreleased
+
+### Fixed
+
+- Push/pull no longer fails on a face where three lines nearly meet in one point. Exported files had a
+  gap without width at such places.
+
+## 0.1.6 - 2026-12-25
+
+The first update after 0.1.5.
+
+### New
+
+- **Export for your slicer as 3MF.** `Ctrl+E` now offers 3MF and STL. A 3MF file keeps the names and the
+  size, and a group arrives as one object with a part for each body.
+- **Your own hotkeys.** Edit → Hotkeys… lists everything that can have a key, and lets you change it.
+- **Copy and paste.** `Ctrl+C` and `Ctrl+V` hang a copy on the cursor; click where it goes, or type how
+  far.
+- **Separate into parts.** If an STL file holds several parts, Cadget asks whether to make a body of
+  each. Later you find it in the Edit menu and in the outliner.
+- **For AI agents:** the tools `export_3mf` and `separate`, and `boolean` takes several bodies at once.
+
+### Better
+
+- **Tools start on what is selected.** Select first, then press the key of Move, Rotate, Scale or
+  Push/Pull, and move the mouse or type a size. Boolean works with more than two bodies.
+- **Repair does much more.** It handles parts that touch, stray and missing sides, and holes of any size.
+  What it cannot mend without guessing it marks red and shows you.
+- **Snapping keeps to what you see.** The cursor no longer jumps to edges hidden behind a body. Press `V`
+  to see through all bodies and reach them again.
+- **Nothing is lost by accident.** Cadget asks before it closes or opens another project while changes are
+  not saved, and a full disk no longer destroys the file you had.
+
+### Fixed
+
+- A broken project file is refused with a reason instead of crashing Cadget later.
+- Previews follow when an agent changes the model below them.
+- Hollow parts stay hollow when you import them.
+
+There is no version for Macs any more until someone can test it there; the last one is 0.1.5.

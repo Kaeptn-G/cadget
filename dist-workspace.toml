@@ -22,6 +22,8 @@ install-path = "CARGO_HOME"
 hosting = "github"
 # Whether to install an updater program
 install-updater = false
+# Stops a release that CHANGELOG.md says nothing about
+github-build-setup = "../release-notes.yml"
 # Pull requests only plan the release; set "upload" to build every package on them too
 pr-run-mode = "plan"
 
