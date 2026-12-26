@@ -28,6 +28,9 @@
 
 - Push/pull no longer fails on a face where three lines nearly meet in one point. Exported files had a
   gap without width at such places.
+- An STL file that is still being imported no longer ends up in another project you open meanwhile.
+- Opening a project closes what was still open for the old one, such as an export warning.
+- A sphere drawn while a group is open goes into that group.
 
 ## 0.1.6 - 2026-12-25
 

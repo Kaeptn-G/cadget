@@ -455,6 +455,18 @@ fn a_detached_call_does_not_reach_a_file_opened_meanwhile() {
 }
 
 #[test]
+fn work_started_in_another_project_does_not_run() {
+    let session = std::sync::Mutex::new(Session::default());
+    let id = session.lock().unwrap().id();
+    let count = |s: &mut Session| s.doc.scene().sketch.len();
+    assert_eq!(cadget_agent::run_detached_in(&session, id, count), Ok(0));
+    *session.lock().unwrap() = Session::default();
+    let out = cadget_agent::run_detached_in(&session, id, |_| panic!("runs"));
+    let why: Result<(), String> = out;
+    assert!(why.unwrap_err().contains("another project"));
+}
+
+#[test]
 fn detached_calls_take_turns() {
     // A client sends a change and then a read without waiting in between:
     // the read must see the change, as it did when calls held the lock.

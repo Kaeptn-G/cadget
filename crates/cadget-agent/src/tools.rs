@@ -50,6 +50,11 @@ impl Session {
         }
     }
 
+    /// Tells this session from those of other projects, for [`run_detached_in`].
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
     /// True if the scene differs from the last saved or opened one.
     pub fn is_dirty(&self) -> bool {
         self.doc.revision() != self.saved
@@ -316,12 +321,36 @@ fn path_arg(args: &Value, key: &str) -> Option<PathBuf> {
 /// the window, go on meanwhile. `f` must not call `run_detached` itself.
 pub fn run_detached<T>(
     session: &Mutex<Session>,
+    f: impl FnMut(&mut Session) -> T,
+) -> Result<T, String> {
+    detached(session, None, f)
+}
+
+/// [`run_detached`] for work that was started in the session with the given
+/// [`Session::id`], perhaps a while ago: `f` does not run at all if another
+/// project has been opened or started since.
+pub fn run_detached_in<T>(
+    session: &Mutex<Session>,
+    id: u64,
+    f: impl FnMut(&mut Session) -> T,
+) -> Result<T, String> {
+    detached(session, Some(id), f)
+}
+
+fn detached<T>(
+    session: &Mutex<Session>,
+    id: Option<u64>,
     mut f: impl FnMut(&mut Session) -> T,
 ) -> Result<T, String> {
+    const ANOTHER: &str =
+        "another project was opened or started meanwhile, so nothing was changed in it";
     static TURN: Mutex<()> = Mutex::new(());
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let state = |s: &Session| (s.doc.revision(), s.saved, s.path.clone());
     let mut copy = lock_session(session).clone();
+    if id.is_some_and(|id| id != copy.id) {
+        return Err(ANOTHER.into());
+    }
     let base = state(&copy);
     let before = copy.doc.scene().clone();
     let out = f(&mut copy);
@@ -330,9 +359,7 @@ pub fn run_detached<T>(
     }
     let mut s = lock_session(session);
     if s.id != copy.id {
-        return Err(
-            "another project was opened or started meanwhile, so nothing was changed in it".into(),
-        );
+        return Err(ANOTHER.into());
     }
     if state(&s) == base {
         *s = copy;
