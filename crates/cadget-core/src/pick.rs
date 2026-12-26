@@ -166,7 +166,7 @@ impl Scene {
             dir: ray.dir,
         };
         self.visible_bodies()
-            .filter(|b| !exclude.contains(&b.id) && b.cached().report().is_manifold())
+            .filter(|b| !exclude.contains(&b.id) && b.cached().is_closed())
             .filter(|b| {
                 pick_from_plane(b, &from).is_some_and(|(_, tri)| normal(b, &tri).dot(ray.dir) > 0.0)
             })

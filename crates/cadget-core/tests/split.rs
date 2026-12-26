@@ -454,6 +454,8 @@ proptest::proptest! {
             d.execute(&Command::PushPull(PushPull { face: f.id, distance: 1.0 })).unwrap();
             let pulled = &d.scene().body(body).unwrap().mesh;
             proptest::prop_assert!(pulled.check_manifold().is_ok(), "after pull: {:?}", pulled.check_manifold());
+            let report = d.scene().body(body).unwrap().cached().report();
+            proptest::prop_assert_eq!(report.crossings, 0, "after pull");
         }
     }
 }

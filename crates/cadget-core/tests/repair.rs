@@ -494,12 +494,381 @@ fn what_would_be_a_guess_stays_and_is_counted() {
 fn a_manifold_body_stays_as_it_is() {
     let two = Soup::join([
         Soup::ball(DVec3::ZERO, 10.0, 12),
-        Soup::ball(v(5.0, 0.0, 0.0), 10.0, 12), // overlapping, which is fine
+        Soup::ball(v(25.0, 0.0, 0.0), 10.0, 12),
     ]);
     let (mut doc, id) = import(&two);
     let before = body(&doc, id).mesh.clone();
     doc.execute(&Command::Repair(Repair { id })).unwrap();
     assert!(std::sync::Arc::ptr_eq(&before, &body(&doc, id).mesh));
+}
+
+/// What is wrong with a fresh import of `soup`.
+fn issue(soup: &Soup) -> Option<String> {
+    let (doc, id) = import(soup);
+    body(&doc, id).cached().report().describe()
+}
+
+const ONCE: &str = "1 place where the surface passes through itself";
+
+/// Repairs `soup`, whose only fault is that parts pass through each other,
+/// and checks that it is one Manifold part with `volume` then.
+#[track_caller]
+fn united(soup: &Soup, volume: f64) -> (Document, EntityId) {
+    let (mut doc, id) = import(soup);
+    let b = body(&doc, id);
+    assert!(b.cached().is_closed() && !b.cached().report().is_manifold());
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    let b = body(&doc, id);
+    assert_eq!(b.cached().report().describe(), None);
+    assert!(b.mesh.check_manifold().is_ok());
+    close(b.mesh.volume(), volume);
+    let cmd = Command::Separate(Separate { ids: vec![id] });
+    assert!(doc.clone().execute(&cmd).is_err(), "it is one part");
+    (doc, id)
+}
+
+/// Repairs `soup`, which must change nothing, and returns the places left.
+#[track_caller]
+fn kept(soup: &Soup) -> usize {
+    let (mut doc, id) = import(soup);
+    let before = body(&doc, id).mesh.clone();
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    let b = body(&doc, id);
+    assert!(std::sync::Arc::ptr_eq(&before, &b.mesh));
+    b.cached().problem_places().len()
+}
+
+#[test]
+fn overlapping_parts_are_found_and_united() {
+    let one = Soup::cuboid(DVec3::ZERO, DVec3::splat(10.0), 1);
+    // Across a corner; on the grid lines; flush at two sides, so that no two
+    // triangles cross in their middle; and right through.
+    for (at, size, common) in [
+        (v(6.0, 7.0, 8.0), v(10.0, 10.0, 10.0), 24.0),
+        (v(5.0, 5.0, 5.0), v(10.0, 10.0, 10.0), 125.0),
+        (v(5.0, 0.0, 0.0), v(10.0, 10.0, 10.0), 500.0),
+        (v(-5.0, 4.0, 4.0), v(20.0, 2.0, 2.0), 40.0),
+        (v(4.0, 4.0, 5.0), v(2.0, 2.0, 5.0), 20.0),
+    ] {
+        let two = Soup::cuboid(at, size, 1);
+        let soup = Soup::join([one.clone(), two]);
+        let volume = 1000.0 + size.element_product() - common;
+        let (doc, id) = united(&soup, volume);
+        assert_eq!(body(&doc, id).kind, BodyKind::Editable, "{at}");
+    }
+    let balls = [0.0, 5.0].map(|x| Soup::ball(v(x, 0.2 * x, 0.1 * x), 10.0, 24));
+    assert_eq!(issue(&Soup::join(balls.clone())).as_deref(), Some(ONCE));
+    let (mut doc, id) = import(&Soup::join(balls));
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    assert_eq!(body(&doc, id).cached().report().describe(), None);
+}
+
+#[test]
+fn crossings_along_edges_are_found() {
+    // Every line in which these cross is an Edge of both.
+    let one = Soup::cuboid(DVec3::ZERO, DVec3::splat(10.0), 2);
+    let two = Soup::cuboid(v(5.0, 5.0, 5.0), v(10.0, 10.0, 10.0), 2);
+    // The same with other points, and only one of them has an Edge there.
+    let finer = Soup::cuboid(v(5.0, 5.0, 5.0), v(10.0, 10.0, 10.0), 6);
+    let coarse = Soup::cuboid(v(5.0, 5.0, 5.0), v(10.0, 10.0, 10.0), 1);
+    for other in [finer, coarse] {
+        let soup = Soup::join([one.clone(), other]);
+        let found = issue(&soup).unwrap();
+        assert!(found.contains("passes through itself"), "{found}");
+        mended_or_united(&soup, 1875.0);
+    }
+    // Sharing the points, too, they are sorted out by the Edges.
+    let (mut doc, id) = import(&Soup::join([one, two]));
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    assert_eq!(body(&doc, id).cached().report().describe(), None);
+}
+
+/// Repairs `soup` and checks that one Manifold Body with `volume` is left.
+#[track_caller]
+fn mended_or_united(soup: &Soup, volume: f64) {
+    let (mut doc, id) = import(soup);
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    let b = body(&doc, id);
+    assert_eq!(b.cached().report().describe(), None);
+    close(b.mesh.volume(), volume);
+}
+
+#[test]
+fn several_overlapping_parts_become_one_and_others_stay() {
+    // A star of bars through a block, a chain, and a box that touches nothing.
+    let mut all = vec![Soup::cuboid(DVec3::splat(-5.0), DVec3::splat(10.0), 1)];
+    for k in 0..3 {
+        let mut size = DVec3::splat(2.0);
+        size[k] = 30.0;
+        all.push(Soup::cuboid(size * -0.5 + DVec3::splat(0.1), size, 1));
+    }
+    let star = 1000.0 + 3.0 * 4.0 * 20.0;
+    all.push(Soup::cuboid(v(50.0, 0.0, 0.0), DVec3::splat(3.0), 1));
+    let (mut doc, id) = import(&Soup::join(all));
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    let b = body(&doc, id);
+    assert_eq!(b.cached().report().describe(), None);
+    let made = separate(&mut doc, id);
+    let mut found = volumes(&doc, &made[1..]);
+    found.sort_by(f64::total_cmp);
+    assert_eq!(found, [27.0, star]);
+}
+
+#[test]
+fn a_part_that_reaches_into_a_cavity_keeps_the_cavity() {
+    let box_with_hollow = Soup::join([
+        Soup::cuboid(DVec3::ZERO, DVec3::splat(20.0), 1),
+        Soup::cuboid(DVec3::splat(5.0), DVec3::splat(10.0), 1).turned(),
+    ]);
+    // From outside through the wall, 3 mm into the hollow.
+    let rod = Soup::cuboid(v(-10.0, 9.0, 9.0), v(18.0, 2.0, 2.0), 1);
+    let soup = Soup::join([box_with_hollow, rod]);
+    united(&soup, 7000.0 + 4.0 * (10.0 + 3.0));
+}
+
+#[test]
+fn what_only_touches_does_not_cross() {
+    let (inlay, ..) = with_inlay(60, false);
+    let (mut doc, id) = import(&inlay);
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    assert_eq!(body(&doc, id).cached().report().describe(), None);
+
+    let one = Soup::cuboid(DVec3::ZERO, DVec3::splat(10.0), 3);
+    let turned = |s: Soup, angle: f64, by: DVec3| {
+        let q = cadget_core::glam::DQuat::from_axis_angle(v(1.0, 2.0, 3.0).normalize(), angle);
+        Soup(s.0.iter().map(|t| t.map(|p| q * p + by)).collect())
+    };
+    // On a side, half beside it, with other points, and at an Edge only.
+    for at in [
+        v(10.0, 1.3, 2.7),
+        v(10.0, -4.0, 0.0),
+        v(2.0, 3.0, 10.0),
+        v(10.0, 10.0, 1.0),
+    ] {
+        let two = Soup::cuboid(at, v(7.0, 8.0, 9.0), 2);
+        let both = Soup::join([one.clone(), two]);
+        assert_eq!(issue(&both), None, "{at}");
+        // Rounded coordinates off the axes, far out.
+        for k in 1..20 {
+            let k = k as f64;
+            let both = turned(both.clone(), k * 0.37, v(k * 13.7, -k * 7.1, k));
+            assert_eq!(issue(&both), None, "{at}, {k}");
+        }
+        // As 32-bit numbers, like STL.
+        let single = |p: DVec3| p.as_vec3().as_dvec3();
+        let both = turned(both, 0.7, v(150.0, 90.0, 40.0));
+        let both = Soup(both.0.iter().map(|t| t.map(single)).collect());
+        assert_eq!(issue(&both), None, "{at}, 32 bits");
+    }
+    // A core in a hollow of its size, with other points.
+    let core = Soup::cuboid(DVec3::splat(5.0), DVec3::splat(10.0), 2);
+    let hollow = Soup::cuboid(DVec3::splat(5.0), DVec3::splat(10.0), 3).turned();
+    let outer = Soup::cuboid(DVec3::ZERO, DVec3::splat(20.0), 1);
+    let (mut doc, id) = import(&Soup::join([outer, hollow, core]));
+    assert_eq!(body(&doc, id).cached().report().crossings, 0);
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    assert_eq!(body(&doc, id).cached().report().crossings, 0);
+}
+
+#[test]
+fn parts_that_overlap_by_a_hair_are_not_united() {
+    // A pin in a hole of its size, with another number of corners.
+    let plate = Soup::join([
+        Soup::walls(DVec3::ZERO, 5.0, 4.0, 48).turned(),
+        Soup::walls(DVec3::ZERO, 10.0, 4.0, 48),
+        Soup::annulus(DVec3::Z * 4.0, 5.0, 10.0, 48),
+        Soup::annulus(DVec3::ZERO, 5.0, 10.0, 48).turned(),
+    ]);
+    let o = DVec3::Z * -1.0;
+    let pin = Soup::join([
+        Soup::walls(o, 5.0, 6.0, 37),
+        Soup::disc(o + DVec3::Z * 6.0, 5.0, 37, true),
+        Soup::disc(o, 5.0, 37, true).turned(),
+    ]);
+    assert!(kept(&Soup::join([plate, pin])) > 0);
+    let one = Soup::cuboid(DVec3::ZERO, DVec3::splat(10.0), 1);
+    let two = Soup::cuboid(v(9.99, 1.0, 1.0), DVec3::splat(5.0), 1);
+    assert!(kept(&Soup::join([one, two])) > 0);
+}
+
+#[test]
+fn a_surface_that_passes_through_itself_is_left_and_shown() {
+    // A bar that bends round through its own side: a closed row of quads
+    // around a path that crosses itself.
+    let path = [
+        v(0.0, 0.0, 0.0),
+        v(30.0, 0.0, 0.0),
+        v(30.0, 20.0, 0.0),
+        v(10.0, 20.0, 1.0),
+        v(10.0, -20.0, 1.0),
+    ];
+    // Corners of the bar at each point of the path, along the diagonals.
+    let out = [
+        v(0.0, 1.0, 0.0),
+        v(-1.0, 1.0, 0.0),
+        v(-1.0, -1.0, 0.0),
+        v(1.0, -1.0, 0.0),
+        v(1.0, 0.0, 0.0),
+    ];
+    let rings: Vec<[DVec3; 4]> = (path.iter().zip(out))
+        .map(|(p, o)| {
+            let (o, up) = (o * 2.0, DVec3::Z * 2.0);
+            [*p - o - up, *p + o - up, *p + o + up, *p - o + up]
+        })
+        .collect();
+    let mut soup = Soup::default();
+    let mut quad = |q: [DVec3; 4]| soup.0.extend([[q[0], q[1], q[2]], [q[0], q[2], q[3]]]);
+    for w in rings.windows(2) {
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            quad([w[0][i], w[0][j], w[1][j], w[1][i]]);
+        }
+    }
+    let (first, last) = (rings[0], rings[4]);
+    quad([first[3], first[2], first[1], first[0]]);
+    quad(last);
+    let (doc, id) = import(&soup);
+    let b = body(&doc, id);
+    assert_eq!(issue(&soup).as_deref(), Some(ONCE));
+    let [lo, hi] = b.cached().problem_places()[0];
+    assert!((lo - v(8.0, -2.0, -1.0)).length() < 1e-6, "{lo}");
+    assert!((hi - v(12.0, 2.0, 2.0)).length() < 1e-6, "{hi}");
+    let summary = &doc.scene().summary()["bodies"][0];
+    assert_eq!(summary["manifold"], false);
+    assert_eq!(summary["manifold_issue"], ONCE);
+    assert_eq!(summary["problem_places"]["count"], 1);
+    assert_eq!(kept(&soup), 1);
+
+    // Beside it, parts that can be united are.
+    let two = [v(100.0, 0.0, 0.0), v(105.0, 1.0, 1.0)];
+    let boxes = two.map(|at| Soup::cuboid(at, DVec3::splat(10.0), 1));
+    let all = Soup::join(boxes.into_iter().chain([soup]));
+    let (mut doc, id) = import(&all);
+    assert_eq!(body(&doc, id).cached().report().crossings, 2);
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    assert_eq!(body(&doc, id).cached().report().crossings, 1);
+}
+
+#[test]
+fn a_hole_that_sticks_out_is_not_taken_for_a_part() {
+    let block = Soup::cuboid(DVec3::ZERO, DVec3::splat(10.0), 1);
+    let hole = Soup::cuboid(v(4.0, 4.0, 5.0), v(2.0, 2.0, 8.0), 1).turned();
+    for soup in [
+        Soup::join([block.clone(), hole.clone()]),
+        Soup::join([hole.clone(), block.clone()]),
+        Soup::join([block.clone(), hole.clone()]).turned(),
+    ] {
+        let (doc, id) = import(&soup);
+        assert_eq!(volumes(&doc, &[id]), [1000.0 - 32.0]);
+        assert_eq!(kept(&soup), 1);
+    }
+    // Both inside out: two parts.
+    let soup = Soup::join([block, hole.turned()]).turned();
+    united(&soup, 1000.0 + 4.0 * 3.0);
+}
+
+#[test]
+fn a_hole_is_not_closed_across_a_part_that_sticks_out_of_it() {
+    // A thin cup without its top, of one surface, and a rod standing in it.
+    let mut cup = Soup::sides(DVec3::ZERO, DVec3::splat(10.0), 1).to_vec();
+    cup.remove(1);
+    let rod = Soup::cuboid(v(4.0, 4.0, 2.0), v(2.0, 2.0, 20.0), 1);
+    cup.push(rod);
+    let (mut doc, id) = import(&Soup::join(cup));
+    doc.execute(&Command::Repair(Repair { id })).unwrap();
+    let b = body(&doc, id);
+    let report = b.cached().report();
+    assert_eq!((report.open_edges, report.crossings), (4, 0));
+    assert_eq!(b.cached().problem_places().len(), 1);
+}
+
+/// Round shapes put together by booleans, off the axes: no slivers or touching
+/// Faces there may be taken for a surface that passes through itself.
+#[test]
+fn what_booleans_make_does_not_cross_itself() {
+    let mut doc = Document::new();
+    let block = Soup::cuboid(v(-20.0, -20.0, -5.0), v(40.0, 40.0, 10.0), 1);
+    let target = doc.execute(&block.command(false)).unwrap().created[0];
+    for k in 0..12 {
+        let x = f64::from(k);
+        let at = v(
+            (x * 2.3).cos() * 14.0,
+            (x * 2.3).sin() * 14.0,
+            x * 0.77 - 4.0,
+        );
+        let ball = Soup::ball(at, 3.0 + x * 0.31, 20);
+        let tool = doc.execute(&ball.command(false)).unwrap().created[0];
+        let op = match k % 2 {
+            0 => BooleanOp::Union,
+            _ => BooleanOp::Subtract,
+        };
+        let cmd = Command::Boolean(Boolean {
+            op,
+            target,
+            tool,
+            also: vec![],
+            keep_tool: false,
+        });
+        doc.execute(&cmd).unwrap();
+        let report = body(&doc, target).cached().report();
+        assert_eq!(report.describe(), None, "after {k}");
+    }
+}
+
+/// Boxes at random, on a grid so that sides often lie in one plane: they are
+/// found to overlap when they do, and united to what they cover together.
+#[test]
+fn random_overlapping_boxes_become_one_surface() {
+    let mut seed = 11u64;
+    let mut random = |n: u64| {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((seed >> 33) % n) as i32
+    };
+    for round in 0..150 {
+        let boxes: Vec<[[i32; 3]; 2]> = (0..2)
+            .map(|_| {
+                let lo = [random(6), random(6), random(6)];
+                [lo, lo.map(|x| x + 1 + random(6))]
+            })
+            .collect();
+        let at = |p: [i32; 3]| DVec3::from_array(p.map(f64::from));
+        let soup = Soup::join((boxes.iter().enumerate()).map(|(i, [lo, hi])| {
+            // Other points on each, so that nothing is welded along a line.
+            let (lo, hi) = (at(*lo), at(*hi));
+            Soup::cuboid(lo, hi - lo, 1 + 6 * i)
+        }));
+        let common: f64 = (0..3)
+            .map(|k| {
+                let (lo, hi) = (
+                    boxes[0][0][k].max(boxes[1][0][k]),
+                    boxes[0][1][k].min(boxes[1][1][k]),
+                );
+                f64::from((hi - lo).max(0))
+            })
+            .product();
+        let size = |[lo, hi]: &[[i32; 3]; 2]| (at(*hi) - at(*lo)).element_product();
+        let sum = size(&boxes[0]) + size(&boxes[1]);
+        let within = |a: usize, b: usize| {
+            (0..3).all(|k| boxes[a][0][k] < boxes[b][0][k] && boxes[a][1][k] > boxes[b][1][k])
+        };
+        if within(0, 1) || within(1, 0) {
+            continue; // nothing passes through anything
+        }
+        let (mut doc, id) = import(&soup);
+        let closed = body(&doc, id).cached().is_closed();
+        let crossings = body(&doc, id).cached().report().crossings;
+        if closed {
+            assert_eq!(crossings > 0, common > 0.0, "round {round}: {boxes:?}");
+        }
+        doc.execute(&Command::Repair(Repair { id })).unwrap();
+        let b = body(&doc, id);
+        assert_eq!(b.cached().report().describe(), None, "round {round}");
+        if closed {
+            close(b.mesh.volume(), sum - common);
+        }
+    }
 }
 
 #[test]

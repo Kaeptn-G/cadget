@@ -4,8 +4,9 @@
 //! other, faces that are left over are dropped (walls inside the solid, fins,
 //! sheets of no thickness), shells that touch get vertices of
 //! their own (see `shells`), vertices on the open Edge of a neighbour divide
-//! it, and holes are filled. Whatever cannot be decided without guessing
-//! stays as it is and shows up as a problem Edge.
+//! it, and holes are filled. Parts that pass through each other are united at
+//! the end (see `unite`). Whatever cannot be decided without guessing
+//! stays as it is and shows up as a problem.
 
 use std::collections::{HashMap, HashSet};
 
@@ -29,8 +30,15 @@ const FLAT: f64 = 1e-3;
 const MAX_SEARCH: usize = 256;
 
 impl TriMesh {
-    /// Mends a mesh as far as that is possible without guessing.
+    /// Mends a mesh as far as that is possible without guessing. Parts that
+    /// pass through each other stay so.
     pub fn repaired(&self) -> TriMesh {
+        self.mended().0
+    }
+
+    /// [`Self::repaired`], and whether it is known already that nothing passes
+    /// through anything in it.
+    pub(crate) fn mended(&self) -> (TriMesh, bool) {
         let mut m = self.weld();
         m.drop_bad_triangles();
         m.orient();
@@ -45,7 +53,8 @@ impl TriMesh {
             m.orient();
         }
         m.stitch();
-        if m.fill_holes() > 0 {
+        let (filled, clear) = m.fill_holes();
+        if filled > 0 {
             m.orient();
             // A fill can meet an Edge that was there already.
             if m.separate() {
@@ -53,7 +62,7 @@ impl TriMesh {
             }
         }
         m.drop_inner_scraps();
-        m
+        (m, clear)
     }
 
     /// Looks at Edges with a triangle too many or too few. Adds what one of
@@ -365,14 +374,16 @@ impl TriMesh {
 
     /// Fills holes with triangles where that is possible without overlaps.
     /// A flat loop within another in the same plane is an island: only what
-    /// is between them is filled. Returns how many triangles were added.
-    pub fn fill_holes(&mut self) -> usize {
+    /// is between them is filled. A hole stays open if its fill would pass
+    /// through something. Returns how many triangles were added, and whether
+    /// it turned out that nothing passes through anything.
+    fn fill_holes(&mut self) -> (usize, bool) {
         let uses = self.edge_uses();
         // The fill runs every open Edge the other way.
         let mut rings = self.boundary(&uses);
         rings.retain(|r| r.len() >= 3);
         if rings.is_empty() {
-            return 0;
+            return (0, false);
         }
         rings.iter_mut().for_each(|r| r.reverse());
         let points =
@@ -431,7 +442,39 @@ impl TriMesh {
             self.triangles.extend(fill.into_iter().flatten());
         }
         self.drop_flat_fills(first);
-        self.triangles.len() - first
+        let clear = self.drop_crossing_fills(first);
+        (self.triangles.len() - first, clear)
+    }
+
+    /// Takes back every fill that passes through another surface or itself,
+    /// such as a lid across a part that sticks out of the hole. Returns
+    /// whether nothing at all passes through anything.
+    fn drop_crossing_fills(&mut self, first: usize) -> bool {
+        if self.triangles.len() == first {
+            return false;
+        }
+        let is_fill = |t: usize| t >= first;
+        let crossings = self.crossings();
+        let mut bad: Vec<usize> = (crossings.iter().flat_map(|c| c.tris))
+            .map(|t| t as usize)
+            .filter(|&t| is_fill(t))
+            .collect();
+        if bad.is_empty() {
+            return crossings.is_empty();
+        }
+        // The triangles of one fill hang together.
+        let uses = self.edge_uses();
+        let mut drop = vec![false; self.triangles.len()];
+        while let Some(t) = bad.pop() {
+            if std::mem::replace(&mut drop[t], true) {
+                continue;
+            }
+            for (_, users) in uses.of(t) {
+                bad.extend(users.iter().filter(|&o| is_fill(o)));
+            }
+        }
+        self.drop_triangles(&drop);
+        false
     }
 
     /// Takes back fills that only cover an open sheet from behind. `first`
@@ -572,11 +615,13 @@ fn in_plane(pts: &[DVec3], normal: DVec3) -> Vec<DVec2> {
 }
 
 /// Whether no two Edges of the loops cross, seen along `normal`.
-fn simple(outer: &[DVec3], holes: &[Vec<DVec3>], normal: DVec3) -> bool {
+pub(crate) fn simple(outer: &[DVec3], holes: &[Vec<DVec3>], normal: DVec3) -> bool {
     if normal == DVec3::ZERO {
         return false;
     }
     let (u, v) = plane_basis(normal);
+    // Askew, so that the points along a side do not all have the same x.
+    let (u, v) = (u * 0.8 + v * 0.6, v * 0.8 - u * 0.6);
     let flat = |p: &DVec3| DVec2::new((*p - outer[0]).dot(u), (*p - outer[0]).dot(v));
     let mut edges: Vec<[DVec2; 2]> = Vec::new();
     for ring in std::iter::once(outer).chain(holes.iter().map(Vec::as_slice)) {

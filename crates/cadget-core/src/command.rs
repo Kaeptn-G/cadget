@@ -299,7 +299,8 @@ pub struct ConvertBody {
 
 /// Repair a Body's mesh: weld vertices, drop degenerate and repeated triangles, walls inside
 /// the solid and fins, keep parts that touch apart, turn triangles to face outward
-/// consistently and fill holes. A Manifold Body stays as it is. What cannot be repaired
+/// consistently, fill holes and unite parts that overlap (to keep those apart use separate
+/// instead). A Manifold Body stays as it is. What cannot be repaired
 /// without guessing stays, too: get_scene shows it (`manifold`, `manifold_issue`,
 /// `problem_places`). An Editable Body stays editable if it can.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

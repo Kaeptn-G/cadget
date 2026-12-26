@@ -368,6 +368,7 @@ proptest! {
             res.unwrap();
             let m = body_mesh(&doc, ia);
             prop_assert!(m.check_manifold().is_ok());
+            prop_assert_eq!(doc.scene().body(ia).unwrap().cached().report().describe(), None);
             prop_assert!((m.volume() - expected).abs() <= 1e-9 * expected.max(1.0), "{} vs {}", m.volume(), expected);
         }
     }
@@ -394,6 +395,7 @@ proptest! {
             if ok { height += step; done += 1; }
             let m = &doc.scene().body(body).unwrap().mesh;
             prop_assert!(m.check_manifold().is_ok());
+            prop_assert_eq!(doc.scene().body(body).unwrap().cached().report().describe(), None);
             prop_assert!((m.volume() - w * d * height).abs() <= 1e-9 * (w * d * height).max(1.0));
         }
         for _ in 0..done { prop_assert!(doc.undo()); }
