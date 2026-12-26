@@ -57,6 +57,10 @@ for programmers. It is the page "What's new" of the site and the text of the rel
    `Cargo.toml`; `cargo update --workspace` takes it over into `Cargo.lock`.
 3. Push to `main`, wait for CI, then push the tag `v0.2.0`.
 
+The app finds new versions through the release on GitHub (`crates/cadget-app/src/updates.rs`): the tag
+`vX.Y.Z` and the names of the `.msi` and `.deb` files must stay as they are, or older versions no longer
+update. `cargo test -p cadget-app github_answers -- --ignored` tries it with the real release.
+
 If the entry for the version is missing, the tests fail, and the release stops before anything is
 published (`.github/release-notes.yml`).
 
@@ -116,7 +120,7 @@ claude mcp add cadget -- "$PWD/target/release/cadget" mcp --file "$PWD/part.cadg
 
 Tools: one per command (`draw_rectangle`, `draw_circle`, `push_pull`, `boolean`, `delete`)
 generated from the command schemas, plus `get_scene`, `run_commands` (one undo step; `"$N"` refers to ids created by
-command N), `render_view` (PNG), `undo`, `redo`, `save`, `export_stl`, `export_3mf`.
+command N), `render_view` (PNG), `undo`, `redo`, `save`, `export_stl`, `export_3mf`, `list_templates`.
 
 ## Licenses of the libraries
 

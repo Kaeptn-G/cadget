@@ -32,6 +32,11 @@ pub fn config_dir() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("cadget"))
 }
 
+/// Where the user's templates are, for all projects.
+pub fn template_folder() -> Option<cadget_io::TemplateFolder> {
+    config_dir().map(|d| cadget_io::TemplateFolder::new(d.join("templates")))
+}
+
 /// The MCP bearer token, kept in the config directory so agent setups survive
 /// restarts. Created on first use or when `renew` is set. Readable only by
 /// the user on Unix.

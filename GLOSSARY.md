@@ -39,6 +39,10 @@ _Avoid_: Drawing, 2D geometry
 A construction aid that is never printed or exported: an infinite guide line, or a guide point, used to measure off and to snap to.
 _Avoid_: Construction line, helper line, reference geometry
 
+**Template**:
+Something ready to be put into any model: a flat outline that comes with Cadget, drawn in any size, or Bodies, Groups and Sketch Faces the user has saved.
+_Avoid_: Component, library part, preset, stencil
+
 **Section**:
 A plane that hides one side of the scene and shows the material it passes through; it changes no Body.
 _Avoid_: Clipping plane, cross-section

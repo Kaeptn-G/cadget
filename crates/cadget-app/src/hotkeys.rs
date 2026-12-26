@@ -18,10 +18,17 @@ pub enum Group {
     View,
     File,
     Edit,
+    Help,
 }
 
 impl Group {
-    pub const ALL: [Group; 4] = [Group::Tools, Group::View, Group::File, Group::Edit];
+    pub const ALL: [Group; 5] = [
+        Group::Tools,
+        Group::View,
+        Group::File,
+        Group::Edit,
+        Group::Help,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -29,6 +36,7 @@ impl Group {
             Group::View => "View",
             Group::File => "File",
             Group::Edit => "Edit",
+            Group::Help => "Help",
         }
     }
 
@@ -88,6 +96,7 @@ actions! {
         Section "section", of(Icon::Section).name, [of(Icon::Section).key];
         SectionFlip "section_flip", "Section: show the other side", [];
         SectionCut "section_cut", "Section: cut", [];
+        Templates "templates", of(Icon::Templates).name, [of(Icon::Templates).key];
         Origin "origin", "Next point at the origin", ["O"];
     }
     View {
@@ -105,6 +114,7 @@ actions! {
         Theme "theme", "Next theme", [];
     }
     File {
+        New "new", "New", ["Ctrl+N"];
         Open "open", "Open…", ["Ctrl+O"];
         Save "save", "Save", ["Ctrl+S"];
         SaveAs "save_as", "Save as…", ["Ctrl+Shift+S"];
@@ -119,8 +129,14 @@ actions! {
         Group "group", "Group", ["Ctrl+G"];
         Ungroup "ungroup", "Ungroup", ["Ctrl+Shift+G"];
         Separate "separate", "Separate into parts", [];
+        SaveTemplate "save_template", "Save as template…", [];
+        TemplateFolder "template_folder", "Open the template folder", [];
         DeleteGuides "delete_guides", "Delete all guides", [];
         Hotkeys "hotkeys", "Hotkeys…", [];
+    }
+    Help {
+        CheckUpdates "check_updates", "Check for updates…", [];
+        LookForUpdates "look_for_updates", "Look for updates daily", [];
     }
 }
 

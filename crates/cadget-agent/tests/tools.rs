@@ -13,6 +13,7 @@ fn every_tool_has_an_object_schema_and_description() {
     for name in [
         "draw_rectangle",
         "draw_circle",
+        "draw_outline",
         "draw_sphere",
         "thread",
         "draw_line",
@@ -33,6 +34,8 @@ fn every_tool_has_an_object_schema_and_description() {
         "convert_body",
         "repair",
         "separate",
+        "place_template",
+        "list_templates",
         "import_stl",
         "get_scene",
         "measure",
@@ -446,7 +449,7 @@ fn a_detached_call_does_not_reach_a_file_opened_meanwhile() {
         *session.lock().unwrap() = Session::default();
         rectangle(s, 0.0)
     });
-    assert!(out.unwrap_err().contains("another file"));
+    assert!(out.unwrap_err().contains("another project"));
     assert_eq!(calls, 1);
     assert!(session.lock().unwrap().doc.scene().sketch.is_empty());
 }
@@ -528,5 +531,64 @@ fn an_stl_file_with_two_parts_is_separated_on_request() {
         assert_eq!(b["volume_mm3"], 500.0);
         assert_eq!(b["manifold"], true);
         assert!(made.contains(&b["id"]));
+    }
+}
+
+#[test]
+fn templates_can_be_listed_and_placed_but_not_saved() {
+    use cadget_io::TemplateFolder;
+    let dir = tempfile::tempdir().unwrap();
+    let folder = TemplateFolder::new(dir.path().join("templates"));
+    // The only test here with templates: the folder is that of the process.
+    cadget_agent::set_template_folder(folder.clone());
+    let mut s = Session::default();
+    let ids = call(
+        &mut s,
+        "run_commands",
+        json!({ "commands": [
+            { "command": "draw_outline", "outline": { "shape": "hexagon", "across_flats": 10 }, "center": [40, 0, 0] },
+            { "command": "push_pull", "face": "$0", "distance": 5 },
+        ] }),
+    );
+    let body: cadget_core::EntityId =
+        serde_json::from_value(ids["outcomes"][1]["created"][0].clone()).unwrap();
+    let nut = cadget_core::template_of(s.doc.scene(), &[body]).unwrap();
+    folder.save("Nut", &nut).unwrap();
+    std::fs::write(folder.path().join("bad.cadget"), "").unwrap();
+
+    let list = call(&mut s, "list_templates", json!({}));
+    assert_eq!(list["come_with_cadget"].as_array().unwrap().len(), 6);
+    assert_eq!(list["come_with_cadget"][0]["outline"]["shape"], "hexagon");
+    let saved = &list["saved_by_user"];
+    assert!(saved[0]["name"] == "bad" && saved[0]["error"].is_string());
+    assert_eq!(saved[1]["name"], "Nut");
+    assert!((saved[1]["size"][2].as_f64().unwrap() - 5.0).abs() < 1e-9);
+
+    let made = call(
+        &mut s,
+        "place_template",
+        json!({ "name": "nut", "point": [0, 0, 5] }),
+    );
+    assert_eq!(made["created"].as_array().unwrap().len(), 1);
+    call(
+        &mut s,
+        "run_commands",
+        json!({ "commands": [
+            { "command": "place_template", "name": "Nut", "point": [0, 30, 0] },
+            { "command": "move", "ids": ["$0"], "offset": [0, 0, 7] },
+        ] }),
+    );
+    let scene = call(&mut s, "get_scene", json!({}));
+    assert_eq!(scene["bodies"].as_array().unwrap().len(), 3);
+    assert_eq!(scene["bodies"][2]["bounds"]["min"][2], 7.0);
+    for (name, why) in [("bad", "invalid file"), ("../Nut", "no template")] {
+        let e = call_tool(&mut s, "place_template", json!({ "name": name })).unwrap_err();
+        assert!(e.contains(why), "{e}");
+    }
+    let defs = tool_defs();
+    let place = defs.iter().find(|t| t.name == "place_template").unwrap();
+    assert!(place.input_schema["properties"].get("content").is_none());
+    for name in ["save_template", "delete_template", "rename_template"] {
+        assert!(defs.iter().all(|t| t.name != name));
     }
 }

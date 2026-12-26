@@ -2,7 +2,7 @@
 <!--
   The Windows installer, built by dist with WiX 3. Written by hand
   (`allow-dirty` in dist-workspace.toml keeps dist from replacing it).
-  dist sets Version and CargoTargetBinDir. The two fixed GUIDs must never change.
+  dist sets Version and CargoTargetBinDir. The three fixed GUIDs must never change.
 -->
 <?define Here = "$(sys.SOURCEFILEDIR)" ?>
 <Wix xmlns='http://schemas.microsoft.com/wix/2006/wi'>
@@ -35,11 +35,25 @@
         <Property Id='ARPHELPLINK' Value='https://github.com/Kaeptn-G/cadget'/>
         <SetProperty Id='ARPINSTALLLOCATION' Value='[APPLICATIONFOLDER]' After='CostFinalize'/>
 
+        <!--
+          An update goes where Cadget is: Windows knows the folder of the component
+          License, which every version since 0.1.5 has there. It goes into a property
+          of its own, because a search overwrites its property, and APPLICATIONFOLDER
+          may come from the command line: the app passes it. 'first' keeps the second
+          pass, after the dialogs, from undoing what the user picked there. Secure
+          takes that choice along when Windows asks for an administrator.
+        -->
+        <Property Id='APPLICATIONFOLDER' Secure='yes'/>
+        <Property Id='INSTALLEDFOLDER' Secure='yes'>
+            <ComponentSearch Id='InstalledFolder' Guid='810D7724-03D9-5B4E-AEF3-CA1B2C1A4B59' Type='file'/>
+        </Property>
+        <SetProperty Id='APPLICATIONFOLDER' Value='[INSTALLEDFOLDER]' After='AppSearch' Sequence='first'>INSTALLEDFOLDER AND NOT APPLICATIONFOLDER</SetProperty>
+
         <Directory Id='TARGETDIR' Name='SourceDir'>
             <Directory Id='ProgramMenuFolder'/>
             <Directory Id='ProgramFiles64Folder'>
                 <Directory Id='APPLICATIONFOLDER' Name='Cadget'>
-                    <Component Id='License' Guid='*' Win64='yes'>
+                    <Component Id='License' Guid='810D7724-03D9-5B4E-AEF3-CA1B2C1A4B59' Win64='yes'>
                         <File Id='LicenseFile' Name='LICENSE.txt' Source='$(var.Here)..\..\..\LICENSE' KeyPath='yes'/>
                     </Component>
                     <Component Id='Notice' Guid='*' Win64='yes'>

@@ -7,9 +7,11 @@ mod groups;
 mod import;
 mod place;
 mod solid;
+mod template;
 mod thread;
 mod transform;
 
+pub use template::template_of;
 pub use thread::preview as preview_thread;
 pub use transform::Transform;
 
@@ -20,12 +22,13 @@ use crate::draw::drawing_axes;
 use crate::scene::{EntityId, Scene};
 
 use cut::cut;
-use draw::{add_guide, draw_circle, draw_line, draw_rectangle, draw_sphere};
+use draw::{add_guide, draw_circle, draw_line, draw_outline, draw_rectangle, draw_sphere};
 use groups::{make_group, rename, set_group, set_visible, ungroup};
 pub(crate) use import::cleaned;
 use import::{convert_body, import_mesh, repair, separate};
 use place::place_on_plane;
 use solid::{boolean, delete, push_pull, scale_face};
+use template::place_template;
 use thread::thread;
 use transform::{move_entities, rotate_entities, scale_entities};
 
@@ -181,6 +184,7 @@ fn apply_command(scene: &mut Scene, cmd: &Command) -> Result<Outcome, CommandErr
     match cmd {
         Command::DrawRectangle(c) => draw_rectangle(scene, c),
         Command::DrawCircle(c) => draw_circle(scene, c),
+        Command::DrawOutline(c) => draw_outline(scene, c),
         Command::DrawSphere(c) => draw_sphere(scene, c),
         Command::Thread(c) => thread(scene, c),
         Command::DrawLine(c) => draw_line(scene, c),
@@ -203,6 +207,7 @@ fn apply_command(scene: &mut Scene, cmd: &Command) -> Result<Outcome, CommandErr
         Command::ConvertBody(c) => convert_body(scene, c),
         Command::Repair(c) => repair(scene, c),
         Command::Separate(c) => separate(scene, c),
+        Command::PlaceTemplate(c) => place_template(scene, c),
     }
 }
 

@@ -14,6 +14,7 @@ pub mod import;
 pub mod inference;
 pub mod measure;
 pub mod mesh;
+pub mod outline;
 pub mod pick;
 pub mod pins;
 mod repair;
@@ -30,7 +31,7 @@ pub mod triangulate;
 mod validate;
 
 pub use command::{Command, CommandError, CommandSpec, Outcome};
-pub use document::{Document, Transform};
+pub use document::{Document, Transform, template_of};
 pub use glam;
 pub use glam::DVec3;
 pub use mesh::{Face, FaceMesh, Ring, Triangle};

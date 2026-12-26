@@ -5,12 +5,13 @@
 
 use cadget_core::boolean::BooleanOp;
 use cadget_core::command::{
-    AddGuide, Boolean, DrawCircle, DrawLine, DrawRectangle, DrawSphere, Move, PushPull, Rotate,
-    Scale, ScaleFace, Thread,
+    AddGuide, Boolean, DrawCircle, DrawLine, DrawOutline, DrawRectangle, DrawSphere, Move,
+    PlaceTemplate, PushPull, Rotate, Scale, ScaleFace, Thread,
 };
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{Axis, Constraint, Inference, InferenceKind};
 use cadget_core::measure::{Along, ScaleValue, bounds, face_middle, scale_factors, tape_segment};
+use cadget_core::outline::Outline;
 use cadget_core::section::Section;
 use cadget_core::thread::ThreadSize;
 use cadget_core::{BodyKind, Command, DVec3, EntityId, Hit, Ray, Scene};
@@ -19,6 +20,7 @@ use glam::DVec2;
 
 use crate::input::{Typed, fmt_mm, parse_typed, round_angle, round_to_zoom, signed_angle};
 use crate::lang::tr;
+use crate::templates::{Template, outline_error, outline_name, outline_sizes};
 
 /// Capture radius of Inference in screen points.
 pub const SNAP_RADIUS: f64 = 10.0;
@@ -26,6 +28,10 @@ pub const SNAP_RADIUS: f64 = 10.0;
 /// The least distance from the middle, in screen points, that counts as
 /// factor 1 when scaling the selection.
 const MIN_GRIP: f64 = 40.0;
+
+/// How far the mouse goes, in screen points, before a template that was just
+/// put down hangs on it again.
+const MOVED_ON: f64 = 4.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ToolKind {
@@ -44,6 +50,7 @@ pub enum ToolKind {
     Drop,
     LayFlat,
     Section,
+    Templates,
 }
 
 /// What the mouse does with the Section tool.
@@ -89,6 +96,16 @@ pub enum Pending {
         /// A sphere of the circle's radius around `center` instead.
         sphere: bool,
     },
+    /// An outline that comes with Cadget, around `center`.
+    Outline {
+        /// Its shape, in the sizes whose proportions the mouse keeps.
+        outline: Outline,
+        center: DVec3,
+        plane: DrawPlane,
+    },
+    /// One of the user's templates ([`Tools::template`]) hangs on the cursor;
+    /// a click puts it down, and it hangs there again.
+    Template,
     Boolean {
         target: EntityId,
     },
@@ -227,6 +244,13 @@ pub struct Tools {
     /// Pins for the next cut. The plane may have moved since they were set:
     /// they go where they meet it ([`Self::pins`]).
     pub section_pins: Vec<DVec3>,
+    /// Templates tool: what was picked in the card.
+    pub template: Option<Template>,
+    /// Where the mouse is, if it is what points.
+    pointer: Option<DVec2>,
+    /// Where it was when the template on the cursor was put down. Until it
+    /// moves on a click does nothing: a double click must not leave two.
+    put_down: Option<Option<DVec2>>,
 }
 
 impl Default for Tools {
@@ -252,6 +276,9 @@ impl Default for Tools {
             section: None,
             section_mode: SectionMode::Move,
             section_pins: Vec::new(),
+            template: None,
+            pointer: None,
+            put_down: None,
         }
     }
 }
@@ -407,6 +434,11 @@ impl Tools {
         if std::mem::take(&mut self.pasting) {
             self.copy = false;
         }
+        if let Some(Pending::Template) = self.pending {
+            self.template = None;
+        }
+        self.pointer = None;
+        self.put_down = None;
         self.pending = None;
         self.preview = None;
         self.tape = None;
@@ -420,6 +452,7 @@ impl Tools {
     pub fn set_tool(&mut self, tool: ToolKind) -> String {
         self.cancel();
         self.tool = tool;
+        self.template = None;
         self.copy = false;
         self.place_back = false;
         self.hint()
@@ -490,6 +523,8 @@ impl Tools {
                     | Pending::ScaleFace { .. }
                     | Pending::PushPull { .. }
                     | Pending::Thread { .. }
+                    | Pending::Outline { .. }
+                    | Pending::Template
             )
         )
     }
@@ -519,6 +554,18 @@ impl Tools {
         self.copy = true;
         self.pasting = true;
         "paste: click where the copy goes, or type its distance or x;y;z from the original + Enter · arrows lock an axis · Esc: no copy"
+    }
+
+    /// Picks `template` for the Templates tool. An outline waits for a click
+    /// on its middle; one of the user's own hangs on the cursor at once.
+    /// Returns what to tell the user.
+    pub fn take_template(&mut self, template: Template) -> String {
+        self.set_tool(ToolKind::Templates);
+        if let Template::Saved { .. } = template {
+            self.pending = Some(Pending::Template);
+        }
+        self.template = Some(template);
+        self.hint()
     }
 
     /// Boolean on the selected `bodies`: asks which one is the base.
@@ -571,6 +618,18 @@ impl Tools {
             ToolKind::Rotate => {
                 "Rotate: click the center on a body or sketch face (arrows pick the axis, else the face's) · Ctrl toggles copy".into()
             }
+            ToolKind::Templates => match &self.template {
+                None => tr!("Templates: click one in the card").into(),
+                Some(Template::Outline(o)) => tr!(
+                    "{name}: click where its middle goes, on a face or the ground, then pull or type {sizes}",
+                    name = outline_name(o),
+                    sizes = outline_sizes(o)
+                ),
+                Some(Template::Saved { name, .. }) => tr!(
+                    "{name}: click where it goes, on a face or the ground · type degrees to turn it · Esc: put it away",
+                    name = name
+                ),
+            },
             ToolKind::Tape => self.tape_hint(),
             ToolKind::Section => self.section_hint(),
             ToolKind::Drop => {
@@ -772,7 +831,9 @@ impl Tools {
                 },
                 None,
             ),
-            Some(Pending::Circle { center, plane, .. }) => {
+            Some(
+                Pending::Circle { center, plane, .. } | Pending::Outline { center, plane, .. },
+            ) => {
                 let c = match lock {
                     Some(dir) if dir.dot(plane.normal).abs() < 1e-9 => {
                         Constraint::Line { point: center, dir }
@@ -857,6 +918,7 @@ impl Tools {
             Some(
                 Pending::Boolean { .. }
                 | Pending::BooleanBase
+                | Pending::Template
                 | Pending::ScaleBy { .. }
                 | Pending::Placed { .. }
                 | Pending::Section { .. },
@@ -868,6 +930,7 @@ impl Tools {
     /// Whether the tool takes a point next, such as the origin.
     pub fn takes_point(&self) -> bool {
         match self.pending {
+            None if self.tool == ToolKind::Templates => self.template.is_some(),
             None => matches!(
                 self.tool,
                 ToolKind::Line
@@ -887,6 +950,8 @@ impl Tools {
                     | Pending::Rectangle { .. }
                     | Pending::Circle { .. }
                     | Pending::Thread { .. }
+                    | Pending::Outline { .. }
+                    | Pending::Template
                     | Pending::PushPull { .. }
                     | Pending::Move { .. }
                     | Pending::Rotate { .. }
@@ -1039,6 +1104,24 @@ impl Tools {
                     Pending::Rectangle { first, plane },
                     "second corner, or type width;depth + Enter",
                 )
+            }
+            ToolKind::Templates => {
+                let Some(Template::Outline(outline)) = self.template else {
+                    return Step::Say(self.hint());
+                };
+                let Some(i) = at.inference else {
+                    return Step::Wait;
+                };
+                let (center, plane) = at.drawing_start(&i);
+                self.pending = Some(Pending::Outline {
+                    outline,
+                    center,
+                    plane,
+                });
+                return Step::Say(tr!(
+                    "pull it to its size and direction and click, or type {sizes} + Enter",
+                    sizes = outline_sizes(&outline)
+                ));
             }
             ToolKind::Circle | ToolKind::Sphere => {
                 let Some(i) = at.inference else {
@@ -1281,6 +1364,8 @@ impl Tools {
             }
             Pending::Rectangle { .. }
             | Pending::Circle { .. }
+            | Pending::Outline { .. }
+            | Pending::Template
             | Pending::Boolean { .. }
             | Pending::PushPull { .. }
             | Pending::Thread { .. }
@@ -1297,6 +1382,12 @@ impl Tools {
 
     /// Ends the operation with `cmd`.
     fn run(&mut self, cmd: Command) -> Step {
+        if let Some(Pending::Template) = self.pending {
+            // It hangs on the cursor again, turned as it was.
+            self.preview = None;
+            self.put_down = Some(self.pointer);
+            return Step::Run(cmd);
+        }
         self.cancel();
         Step::Run(cmd)
     }
@@ -1356,6 +1447,12 @@ impl Tools {
 
     /// Enter: ends the pending operation with the typed values.
     pub fn enter(&mut self, scene: &Scene) -> Step {
+        if let (Some(Pending::Template), "") = (self.pending, self.measurement.as_str()) {
+            return match self.preview.take() {
+                Some(cmd) => self.run(cmd),
+                None => Step::Wait,
+            };
+        }
         let Some(typed) = parse_typed(&self.measurement) else {
             return Step::Say(format!("cannot read '{}'", self.measurement));
         };
@@ -1365,7 +1462,7 @@ impl Tools {
         let values: Vec<f64> = typed.iter().map(|t| t.mm()).collect();
         let degrees = matches!(
             pending,
-            Pending::Rotate { .. } | Pending::Section { tilt: true, .. }
+            Pending::Rotate { .. } | Pending::Section { tilt: true, .. } | Pending::Template
         );
         if degrees && typed.iter().any(|t| matches!(t, Typed::Length(_))) {
             return say("type the angle in degrees, without a unit");
@@ -1414,6 +1511,46 @@ impl Tools {
                 },
                 [r],
             ) => circle_or_sphere(center, plane, *r, sphere),
+            (
+                Pending::Outline {
+                    outline,
+                    center,
+                    plane,
+                },
+                sizes,
+            ) => {
+                let Some(outline) = outline.with_sizes(sizes) else {
+                    let sizes = outline_sizes(&outline);
+                    return Step::Say(tr!("type {sizes} + Enter", sizes = sizes));
+                };
+                if let Err(e) = outline.points() {
+                    return Step::Say(outline_error(e));
+                }
+                // In the direction the mouse has given it.
+                let x_axis = match &self.preview {
+                    Some(Command::DrawOutline(o)) => o.x_axis,
+                    _ => Some(plane.u.to_array()),
+                };
+                Command::DrawOutline(DrawOutline {
+                    outline,
+                    center: center.to_array(),
+                    normal: Some(plane.normal.to_array()),
+                    x_axis,
+                })
+            }
+            (Pending::Template, &[degrees]) => match self.preview.take() {
+                Some(Command::PlaceTemplate(c)) => {
+                    let n = DVec3::from_array(c.normal.unwrap_or([0.0, 0.0, 1.0]));
+                    let (x, y) = drawing_axes(n, None).expect("face normals are non-zero");
+                    let (sin, cos) = sin_cos(degrees);
+                    Command::PlaceTemplate(PlaceTemplate {
+                        x_axis: Some((x * cos + y * sin).to_array()),
+                        ..c
+                    })
+                }
+                _ => return say(tr!("point at where it goes first")),
+            },
+            (Pending::Template, _) => return say(tr!("type one angle in degrees")),
             (Pending::PushPull { face, .. }, [d]) => {
                 Command::PushPull(PushPull { face, distance: *d })
             }
@@ -1516,6 +1653,12 @@ impl Tools {
             && let Step::Run(cmd) = self.clone().enter(&at.scene)
         {
             self.preview = Some(cmd);
+        }
+        self.pointer = at.pointer;
+        match (self.put_down, at.pointer) {
+            (Some(Some(then)), Some(now)) if then.distance(now) > MOVED_ON => self.put_down = None,
+            (Some(then), now) if then.is_some() == now.is_some() => self.preview = None,
+            _ => {}
         }
     }
 
@@ -1741,6 +1884,39 @@ impl Tools {
                     self.preview = Some(scale_face_command(face, to / grip));
                 }
             }
+            Some(Pending::Outline {
+                outline,
+                center,
+                plane,
+            }) => {
+                // Near the middle the mouse gives no direction yet.
+                let near = at
+                    .pointer
+                    .is_some_and(|p| p.distance(view.to_screen(center)) < SNAP_RADIUS);
+                if let Some(i) = inf.filter(|_| !near) {
+                    let guided = i.kind.is_exact() || i.direction.or(self.locked()).is_some();
+                    self.preview = pulled_outline(
+                        &outline,
+                        center,
+                        plane,
+                        i.point,
+                        |v| round(v, i.point, i.kind.is_exact()),
+                        guided,
+                    );
+                }
+            }
+            Some(Pending::Template) => {
+                if let (Some(i), Some(Template::Saved { name, content })) = (inf, &self.template) {
+                    let (point, plane) = at.drawing_start(&i);
+                    self.preview = Some(Command::PlaceTemplate(PlaceTemplate {
+                        name: name.clone(),
+                        point: point.to_array(),
+                        normal: Some(plane.normal.to_array()),
+                        x_axis: Some(plane.u.to_array()),
+                        content: Some(content.clone()),
+                    }));
+                }
+            }
             Some(Pending::Placed { .. }) => {}
             None => {}
         }
@@ -1796,6 +1972,7 @@ impl Tools {
             }
             Command::DrawCircle(c) => format!("r {}", fmt_mm(c.radius)),
             Command::DrawSphere(c) => format!("r {}", fmt_mm(c.radius)),
+            Command::DrawOutline(o) => fmt_sizes(&o.outline),
             Command::PushPull(pp) => fmt_mm(pp.distance),
             Command::Thread(t) => fmt_mm(t.length),
             Command::Move(m) => copied(fmt_mm(DVec3::from_array(m.offset).length()), m.copy),
@@ -1811,6 +1988,10 @@ impl Tools {
     pub fn readout(&self) -> (&'static str, String) {
         let name = match (&self.preview, self.tool) {
             (Some(Command::DrawRectangle(_)), _) | (None, ToolKind::Rectangle) => "Size",
+            (_, ToolKind::Templates) => match self.pending {
+                Some(Pending::Template) => tr!("Angle"),
+                _ => tr!("Size"),
+            },
             (Some(Command::DrawCircle(_) | Command::DrawSphere(_)), _)
             | (None, ToolKind::Circle | ToolKind::Sphere) => "Radius",
             (Some(Command::Rotate(_)), _) | (None, ToolKind::Rotate) => "Angle",
@@ -1845,6 +2026,7 @@ impl Tools {
             Some(Command::ScaleFace(s)) => fmt_factors([s.factor; 3]),
             Some(Command::DrawCircle(c)) => format!("{:.2}", c.radius),
             Some(Command::DrawSphere(c)) => format!("{:.2}", c.radius),
+            Some(Command::DrawOutline(o)) => fmt_sizes(&o.outline),
             _ => match self.tape {
                 Some((a, b)) => format!("{:.2}", a.distance(b)),
                 None => String::new(),
@@ -1964,6 +2146,68 @@ fn circle(center: DVec3, plane: DrawPlane, radius: f64) -> Command {
         normal: Some(plane.normal.to_array()),
         segments: None,
     })
+}
+
+/// `outline` around `center` as the mouse at `to` pulls it: turned there, in
+/// its proportions, its main size rounded by `round`. Unless something
+/// `guided` the mouse, it turns in steps of 15°. `None` if it is too small.
+fn pulled_outline(
+    outline: &Outline,
+    center: DVec3,
+    plane: DrawPlane,
+    to: DVec3,
+    round: impl Fn(f64) -> f64,
+    guided: bool,
+) -> Option<Command> {
+    let pull = DVec2::new((to - center).dot(plane.u), (to - center).dot(plane.v));
+    let sizes: Vec<f64> = outline.sizes().iter().map(|(_, s)| *s).collect();
+    // Of a slot and a rectangle it is the length that the mouse pulls.
+    let main = match outline {
+        Outline::Slot { .. } | Outline::RoundedRectangle { .. } => sizes[1],
+        _ => sizes[0],
+    };
+    let pulled = round(main * pull.length() / outline.reach());
+    let sizes: Vec<f64> = (sizes.iter())
+        .map(|s| match *s == main {
+            true => pulled,
+            false => (s * pulled / main * 100.0).round() / 100.0,
+        })
+        .collect();
+    let outline = outline.with_sizes(&sizes)?;
+    outline.points().ok()?;
+    let mut degrees = pull.y.atan2(pull.x).to_degrees();
+    if !guided {
+        degrees = (degrees / 15.0).round() * 15.0;
+    }
+    // The mouse gives the y axis; x is a quarter turn before it.
+    let (sin, cos) = sin_cos(degrees - 90.0);
+    Some(Command::DrawOutline(DrawOutline {
+        outline,
+        center: center.to_array(),
+        normal: Some(plane.normal.to_array()),
+        x_axis: Some((plane.u * cos + plane.v * sin).to_array()),
+    }))
+}
+
+/// Sine and cosine of an angle in degrees, exact for quarter turns.
+fn sin_cos(degrees: f64) -> (f64, f64) {
+    let quarters = degrees / 90.0;
+    match quarters == quarters.round() {
+        true => match quarters.rem_euclid(4.0) as u8 {
+            0 => (0.0, 1.0),
+            1 => (1.0, 0.0),
+            2 => (0.0, -1.0),
+            _ => (-1.0, 0.0),
+        },
+        false => degrees.to_radians().sin_cos(),
+    }
+}
+
+/// "4.50; 15.00", in the order the sizes are typed.
+fn fmt_sizes(outline: &Outline) -> String {
+    let sizes = outline.sizes();
+    let sizes: Vec<String> = sizes.iter().map(|(_, s)| format!("{s:.2}")).collect();
+    sizes.join("; ")
 }
 
 pub fn op_label(op: BooleanOp) -> &'static str {

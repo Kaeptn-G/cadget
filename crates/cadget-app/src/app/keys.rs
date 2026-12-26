@@ -219,6 +219,7 @@ impl CadgetApp {
             Action::Transparent => self.toggle_transparent(),
             Action::Snap => self.toggle_snap(),
             Action::Theme => self.set_theme(ctx, self.settings.theme.next()),
+            Action::New => self.new_project(ctx),
             Action::Open => self.open_dialog(),
             Action::Save => self.save(ctx, false),
             Action::SaveAs => self.save(ctx, true),
@@ -238,8 +239,12 @@ impl CadgetApp {
             Action::Group => self.group_selection(),
             Action::Ungroup => self.ungroup_selection(),
             Action::Separate => self.separate_selection(),
+            Action::SaveTemplate => self.ask_to_save_template(),
+            Action::TemplateFolder => self.open_template_folder(),
             Action::DeleteGuides => self.delete_guides(),
             Action::Hotkeys => self.open_hotkeys(),
+            Action::CheckUpdates => self.check_for_updates(ctx),
+            Action::LookForUpdates => self.allow_updates(!self.updates.automatic()),
             Action::Select
             | Action::Line
             | Action::Rectangle
@@ -252,7 +257,8 @@ impl CadgetApp {
             | Action::Scale
             | Action::LayFlat
             | Action::Tape
-            | Action::Boolean => {}
+            | Action::Boolean
+            | Action::Templates => {}
         }
     }
 
@@ -486,6 +492,7 @@ fn tool_of(action: Action) -> Option<ToolKind> {
         Action::LayFlat => ToolKind::LayFlat,
         Action::Tape => ToolKind::Tape,
         Action::Boolean => ToolKind::Boolean,
+        Action::Templates => ToolKind::Templates,
         _ => return None,
     })
 }

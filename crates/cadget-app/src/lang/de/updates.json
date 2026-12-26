@@ -1,0 +1,38 @@
+{
+  "Check for updates…": "Nach Updates suchen…",
+  "Look for updates daily": "Täglich nach Updates suchen",
+  "Cadget looks for new versions once a day": "Cadget sucht einmal am Tag nach neuen Versionen",
+  "Cadget does not look for new versions by itself": "Cadget sucht nicht von selbst nach neuen Versionen",
+  "the setting was not saved: {error}": "die Einstellung wurde nicht gespeichert: {error}",
+
+  "Look for new versions?": "Nach neuen Versionen suchen?",
+  "May Cadget ask GitHub once a day whether there is a new version? It sends nothing about you or your models. As with every website, GitHub sees your internet address.": "Darf Cadget einmal am Tag bei GitHub nachfragen, ob es eine neue Version gibt? Es sendet nichts über dich oder deine Modelle. Wie jede Website sieht GitHub deine Internetadresse.",
+  "You can change this in the menu under Help.": "Du kannst das im Menü unter Hilfe ändern.",
+  "Yes, once a day": "Ja, einmal am Tag",
+  "No": "Nein",
+
+  "Updates": "Updates",
+  "Looking for a new version…": "Suche nach einer neuen Version…",
+  "Cadget {version} is the newest version.": "Cadget {version} ist die neueste Version.",
+  "Cadget {version} is there. You have {current}.": "Cadget {version} ist da. Du hast {current}.",
+  "What is new, and all files": "Was neu ist, und alle Dateien",
+  "Download ({size} MB)": "Herunterladen ({size} MB)",
+  "Downloading Cadget {version}…": "Cadget {version} wird heruntergeladen…",
+  "Cadget {version} is downloaded and checked.": "Cadget {version} ist heruntergeladen und geprüft.",
+  "Cadget closes and your software center opens. Choose to install or update there.": "Cadget schließt sich und deine Softwareverwaltung öffnet sich. Wähle dort Installieren oder Aktualisieren.",
+  "Cadget closes and the installer opens.": "Cadget schließt sich und das Installationsprogramm öffnet sich.",
+  "Close and install": "Schließen und installieren",
+  "Opening the installer…": "Das Installationsprogramm wird geöffnet…",
+  "Later": "Später",
+  "Hide": "Ausblenden",
+  "Close": "Schließen",
+
+  "Cadget could not look for a new version: {error}": "Cadget konnte nicht nach einer neuen Version suchen: {error}",
+  "Cadget does not understand the answer from GitHub.": "Cadget versteht die Antwort von GitHub nicht.",
+  "It has no installer for this computer. See its page for other files.": "Für diesen Computer gibt es darin kein Installationsprogramm. Andere Dateien stehen auf der Seite der Version.",
+  "GitHub lists no valid checksum for the installer, so Cadget does not download it. See its page.": "GitHub nennt keine gültige Prüfsumme für das Installationsprogramm, darum lädt Cadget es nicht herunter. Du findest es auf der Seite der Version.",
+  "The download failed: {error}": "Das Herunterladen ist fehlgeschlagen: {error}",
+  "The downloaded file is incomplete or not the one GitHub lists. It was deleted and not opened.": "Die heruntergeladene Datei ist unvollständig oder nicht die, die GitHub nennt. Sie wurde gelöscht und nicht geöffnet.",
+  "The installer did not open: {error}": "Das Installationsprogramm ließ sich nicht öffnen: {error}",
+  "The download was cancelled.": "Das Herunterladen wurde abgebrochen."
+}

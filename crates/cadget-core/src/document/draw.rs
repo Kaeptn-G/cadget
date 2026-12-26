@@ -2,7 +2,7 @@
 
 use super::{finite, plane};
 use crate::command::{
-    AddGuide, CommandError, DrawCircle, DrawLine, DrawRectangle, DrawSphere, Outcome,
+    AddGuide, CommandError, DrawCircle, DrawLine, DrawOutline, DrawRectangle, DrawSphere, Outcome,
 };
 use crate::draw::{default_circle_segments, place_outline};
 use crate::mesh::FaceMesh;
@@ -52,6 +52,15 @@ pub(super) fn draw_circle(scene: &mut Scene, c: &DrawCircle) -> Result<Outcome, 
             o + (u * a.cos() + v * a.sin()) * c.radius
         })
         .collect();
+    Ok(place_outline(scene, outline, n))
+}
+
+pub(super) fn draw_outline(scene: &mut Scene, c: &DrawOutline) -> Result<Outcome, CommandError> {
+    finite(&c.center)?;
+    let (u, v, n) = plane(c.normal, c.x_axis)?;
+    let o = DVec3::from_array(c.center);
+    let points = (c.outline.points()).map_err(|e| CommandError::Invalid(e.to_string()))?;
+    let outline = points.iter().map(|p| o + u * p.x + v * p.y).collect();
     Ok(place_outline(scene, outline, n))
 }
 
