@@ -119,8 +119,8 @@ fn crowded_anywhere(size: Vec2) -> Vec<String> {
     };
     use ToolKind::*;
     for tool in [
-        Select, Line, Rectangle, Circle, Sphere, Thread, PushPull, Move, Rotate, Scale, Tape,
-        Boolean, Drop, LayFlat, Templates,
+        Select, Line, Rectangle, Circle, Sphere, Thread, PushPull, Edges, Move, Rotate, Scale,
+        Tape, Boolean, Drop, LayFlat, Templates,
     ] {
         h.app.selection.clear();
         h.app.set_tool(tool);

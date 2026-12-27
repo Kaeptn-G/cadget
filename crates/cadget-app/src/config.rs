@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use cadget_core::pins::PinSize;
+use cadget_core::rounding::EdgeShape;
 use cadget_core::thread::ThreadSize;
 
 use crate::dialog::ExportFormat;
@@ -92,6 +93,9 @@ pub struct Settings {
     pub pins: PinSize,
     /// Size of the last thread.
     pub thread: ThreadSize,
+    /// What the Edges tool made last, and its size in mm.
+    pub edge_shape: EdgeShape,
+    pub edge_size: f64,
     /// The format of the last export.
     pub export_format: ExportFormat,
 }
@@ -105,6 +109,8 @@ impl Default for Settings {
             mcp: true,
             pins: PinSize::default(),
             thread: ThreadSize::default(),
+            edge_shape: EdgeShape::Chamfer,
+            edge_size: 1.0,
             export_format: ExportFormat::default(),
         }
     }
@@ -148,6 +154,14 @@ impl Settings {
                     Err(_) => d.thread,
                 }
             },
+            edge_shape: match v["edges"]["shape"].as_str() {
+                Some("chamfer") => EdgeShape::Chamfer,
+                Some("rounding") => EdgeShape::Rounding,
+                _ => d.edge_shape,
+            },
+            edge_size: (v["edges"]["size"].as_f64())
+                .filter(|s| (0.01..=1000.0).contains(s))
+                .unwrap_or(d.edge_size),
             export_format: v["export_format"]
                 .as_str()
                 .and_then(ExportFormat::parse)
@@ -197,6 +211,13 @@ impl Settings {
             "pitch": self.thread.pitch,
             "clearance": self.thread.clearance,
         });
+        v["edges"] = serde_json::json!({
+            "shape": match self.edge_shape {
+                EdgeShape::Chamfer => "chamfer",
+                EdgeShape::Rounding => "rounding",
+            },
+            "size": self.edge_size,
+        });
         v["export_format"] = self.export_format.extension().into();
     }
 }
@@ -212,6 +233,8 @@ mod tests {
             theme: ThemeChoice::Dark,
             language: LanguageChoice::German,
             mcp: false,
+            edge_shape: EdgeShape::Rounding,
+            edge_size: 2.5,
             export_format: ExportFormat::Stl,
             ..Settings::default()
         };
@@ -245,6 +268,9 @@ mod tests {
         assert_eq!((m8.diameter, m8.pitch, m8.clearance), (8.0, 1.25, 0.4));
         let steep = thread(serde_json::json!({ "pitch": 9 }));
         assert_eq!(steep, ThreadSize::default());
+        let edges = |v| Settings::from_json(&serde_json::json!({ "edges": v })).edge_size;
+        assert_eq!(edges(serde_json::json!({ "size": 3 })), 3.0);
+        assert_eq!(edges(serde_json::json!({ "size": -3 })), 1.0);
         let format =
             |v| Settings::from_json(&serde_json::json!({ "export_format": v })).export_format;
         assert_eq!(format("stl"), ExportFormat::Stl);
