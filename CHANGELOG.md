@@ -1,6 +1,6 @@
 # What's new
 
-## Unreleased
+## 0.1.8 - 2026-12-27
 
 ### New
 
