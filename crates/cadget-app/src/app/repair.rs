@@ -562,12 +562,16 @@ mod tests {
         let two = stl(dir.path(), "two.stl", &two);
         let mut h = Harness::new();
         let ctx = h.ctx.clone();
-        // While the files are being read.
-        for path in [&one, &two] {
+        // While the files are being read, and when they were just read but the
+        // window does not know yet.
+        for (path, pause) in [(&one, 0), (&two, 0), (&one, 300), (&two, 300)] {
             h.app.import_paths(vec![path.clone()]);
-            h.app.new_project(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(pause));
+            // Without the question about changes: the import may be one.
+            h.app.start_new();
             wait(&mut h);
             assert!(h.app.parts_question.is_none());
+            assert!(h.app.selection.is_empty());
             assert_eq!(h.scene(), Scene::default());
         }
         // After they were read.

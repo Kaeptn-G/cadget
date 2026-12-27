@@ -27,7 +27,7 @@ impl CadgetApp {
         }
     }
 
-    fn start_new(&mut self) {
+    pub(super) fn start_new(&mut self) {
         self.switch_to(Session::default());
         self.status = tr!("new project").into();
     }
@@ -343,13 +343,19 @@ impl CadgetApp {
         let Some(done) = self.import.as_ref().and_then(|job| job.poll(ctx)) else {
             return;
         };
-        self.import = None;
+        let job = self.import.take();
+        // It may have been done just before another project was opened.
+        let gone = job.is_some_and(|job| job.project != self.session().id());
         let done = match done {
+            // Nothing to ask: this only tells why the files are not added.
+            ImportStep::Ask(files) if gone => return self.finish_import(files, false),
             ImportStep::Ask(files) => {
                 self.status = tr!("waiting for your answer").into();
                 self.parts_question = Some(files);
                 return;
             }
+            // What was added went away with the project.
+            ImportStep::Done(done) if gone && !done.created.is_empty() => return,
             ImportStep::Done(done) => done,
         };
         let status = done.describe(self.session().doc.scene());

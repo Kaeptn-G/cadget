@@ -10,6 +10,8 @@
   one to change it.
 - **Another tool ends the section view**, without cutting anything. To work inside a body, click Keep open first.
 - **The window no longer gets too narrow for the tools.** Long file names are shortened, too.
+- **An import no longer reaches into a project you open meanwhile.** In rare cases Cadget still asked there about its
+  parts.
 
 ## 0.1.8 - 2026-12-27
 

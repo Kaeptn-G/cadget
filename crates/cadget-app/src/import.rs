@@ -25,6 +25,8 @@ pub fn is_stl(path: &Path) -> bool {
 pub struct ImportJob {
     /// What it imports, for messages.
     pub what: String,
+    /// The [`Session::id`] of the project it is for.
+    pub project: u64,
     result: Receiver<Step>,
 }
 
@@ -65,7 +67,7 @@ impl ImportJob {
         let names: Vec<String> = paths.iter().map(|p| body_name(p)).collect();
         // Now, as another project may be open once the files are read.
         let project = cadget_agent::lock_session(&session).id();
-        Self::spawn(&names, move || {
+        Self::spawn(&names, project, move || {
             let list = paths.iter().map(|p| (body_name(p), read(p))).collect();
             let files = Files::new(project, list);
             // For a project that is gone there is nothing to ask; `import` says why.
@@ -90,10 +92,13 @@ impl ImportJob {
                 m.separate = separate;
             }
         }
-        Self::spawn(&names, move || Step::Done(files.import(&session, open)))
+        let project = files.project;
+        Self::spawn(&names, project, move || {
+            Step::Done(files.import(&session, open))
+        })
     }
 
-    fn spawn(names: &[String], work: impl FnOnce() -> Step + Send + 'static) -> Self {
+    fn spawn(names: &[String], project: u64, work: impl FnOnce() -> Step + Send + 'static) -> Self {
         let what = match names {
             [name] => name.clone(),
             _ => tr!("{n} files", n = names.len()),
@@ -103,7 +108,11 @@ impl ImportJob {
             .name("cadget import".into())
             .spawn(move || tx.send(work()))
             .expect("spawn a thread");
-        ImportJob { what, result }
+        ImportJob {
+            what,
+            project,
+            result,
+        }
     }
 
     /// Once per frame: the result, when it is there.
