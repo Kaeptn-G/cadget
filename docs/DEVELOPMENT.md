@@ -76,8 +76,8 @@ bring it back, add its targets there and `macos-latest` in `ci.yml`. The MSI is 
 
 What is new for users is in [CHANGELOG.md](../CHANGELOG.md), in short words for people who print, not
 for programmers. It is the page "What's new" of the site and the text of the release on GitHub.
-[CHANGELOG.de.md](../CHANGELOG.de.md) says the same in German, for the German page; the release on GitHub is in
-English only.
+[CHANGELOG.de.md](CHANGELOG.de.md) says the same in German, for the German page; the release on GitHub is in
+English only. The German file must not lie beside the English one: dist may then take it for the release.
 
 1. With every change a user notices, add a line to both files, under `## Unreleased` and
    `## Unveröffentlicht` (add the heading at the top if it is not there). The site does not show it yet. The

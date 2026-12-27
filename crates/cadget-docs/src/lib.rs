@@ -46,7 +46,7 @@ const APP_ICON: &str = include_str!("../../cadget-app/assets/cadget.svg");
 /// top folder of the repository. Without an entry there for the version being
 /// built the site does not build.
 ///
-/// The German site has the same files in `src/de` and `CHANGELOG.de.md`. If
+/// The German site has the same files in `src/de` and `docs/CHANGELOG.de.md`. If
 /// one of them, or a part of it, is missing, the site does not build. In its
 /// pages, tours and tools `{{Push/Pull}}` becomes what the app calls that in
 /// German.
@@ -65,7 +65,7 @@ pub fn build(src: &Path, out: &Path) -> Result<usize, String> {
     same_files(&src.join("tours"), &german.join("tours"), "md")?;
     let changelog = [
         repository.join("CHANGELOG.md"),
-        repository.join("CHANGELOG.de.md"),
+        repository.join("docs/CHANGELOG.de.md"),
     ];
     let logs = [read(&changelog[0])?, read(&changelog[1])?];
     let in_log = |i: usize| {

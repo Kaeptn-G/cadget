@@ -8,7 +8,7 @@ on:
     paths:
       - "docs/site/**"
       - "CHANGELOG.md"
-      - "CHANGELOG.de.md"
+      - "docs/CHANGELOG.de.md"
       - "Cargo.toml"
       - "crates/cadget-docs/**"
       - "crates/cadget-core/**"
