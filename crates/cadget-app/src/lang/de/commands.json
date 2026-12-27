@@ -13,6 +13,8 @@
   "rotate": "Drehen",
   "scale": "Skalieren",
   "scale_face": "Fläche skalieren",
+  "chamfer_edges": "Kanten fasen",
+  "round_edges": "Kanten runden",
   "place_on_plane": "Absetzen",
   "add_guide": "Hilfslinie",
   "group": "Gruppieren",

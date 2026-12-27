@@ -11,7 +11,7 @@
 <tr><th><kbd>→</kbd> <kbd>←</kbd> <kbd>↑</kbd></th><td>Lock the red, green or blue axis. The same key again unlocks it.</td></tr>
 <tr><th><kbd>Shift</kbd> held</th><td>Stay on the line the cursor has just snapped to.</td></tr>
 <tr><th><kbd>O</kbd></th><td>Use the origin as the next point.</td></tr>
-<tr><th><kbd>Ctrl</kbd> tapped</th><td>Move, Rotate and Scale: make a copy. Thread: switch between rod and hole. Tape measure: only measure. Section: tilt the plane. Drop and Lay flat: use the other side.</td></tr>
+<tr><th><kbd>Ctrl</kbd> tapped</th><td>Move, Rotate and Scale: make a copy. Thread: switch between rod and hole. Edges: switch between chamfer and rounding. Tape measure: only measure. Section: tilt the plane. Drop and Lay flat: use the other side.</td></tr>
 <tr><th><kbd>S</kbd> again</th><td>Scale, with nothing selected: switch between whole bodies and one face. Make the top of a
 cylinder smaller for a cone, or the floor of a round pocket for a countersink; <b>0</b> makes a tip.</td></tr>
 <tr><th><kbd>B</kbd> again</th><td>Boolean: go on from union to subtract to intersect.</td></tr>
@@ -59,6 +59,20 @@ about one turn more than the screw needs.</td></tr>
 nut, pull a Hexagon up and cut a hole into it.</td></tr>
 <tr><th>Small sizes</th><td>Below M6 a printed thread hardly holds. A heat-set insert, a small metal nut that you melt into the plastic, usually
 holds better.</td></tr>
+</table>
+
+<h2 id="edges">Chamfers and rounded edges</h2>
+<p>Press <kbd>U</kbd> and click an edge. You see the result at once; type the size and press <kbd>Enter</kbd>. <b>Chamfer</b> cuts the
+edge off flat, <b>Rounding</b> makes it round.</p>
+<table>
+<tr><th>Several edges</th><td>Click one after the other; a second click leaves an edge out again. A click on a face takes all edges around it,
+<kbd>Ctrl</kbd>+<kbd>A</kbd> all edges of the body. The rim of a cylinder or a hole is one click. All must be on the same body.</td></tr>
+<tr><th>Size</th><td>For a chamfer, how far from the edge it begins, on both faces. For a rounding, the radius. All picked edges get the
+same; for another size do the other edges after them.</td></tr>
+<tr><th>Inner edges</th><td>Between a wall and a floor, material is added. That makes a part stronger there.</td></tr>
+<tr><th>Corners</th><td>Pick all edges of a corner together: it then becomes round like a ball, or gets a flat triangle.</td></tr>
+<tr><th>Red edges</th><td>The size does not fit there. The line at the bottom says why; type a smaller one.</td></tr>
+<tr><th>Later</th><td>The size cannot be changed afterwards, only undone. So round the edges last.</td></tr>
 </table>
 
 <h2 id="view">View</h2>

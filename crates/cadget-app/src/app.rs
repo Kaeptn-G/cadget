@@ -17,14 +17,15 @@ use cadget_core::command::ConvertBody;
 use cadget_core::command::{
     Cut, Delete, MakeGroup, Pins, PlaceOnPlane, Rename, SetGroup, SetVisible, Ungroup,
 };
-use cadget_core::document::preview_thread;
+use cadget_core::document::{preview_edges, preview_thread};
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{
     Axis, Inference, InferenceKind, Query, hovered_circle_centers, infer,
 };
 use cadget_core::pins::CutMaterial;
+use cadget_core::rounding::Refusal;
 use cadget_core::section::Section;
-use cadget_core::select::{RectMode, edge_near, guide_near, select_in_rect};
+use cadget_core::select::{RectMode, edge_near, guide_near, select_in_rect, sharp_edge_near};
 use cadget_core::sight::{Eye, Sight};
 use cadget_core::{BodyKind, Command, DVec3, Document, EntityId, Hit, Ray, Scene};
 
@@ -48,6 +49,7 @@ use crate::tools::{
 };
 
 mod chrome;
+mod edges;
 mod files;
 mod keys;
 mod paint;
@@ -96,6 +98,8 @@ struct PreviewCache {
     revision: u64,
     scene: Scene,
     placed: Option<Placed>,
+    /// Why the picked Edges cannot be chamfered or rounded.
+    refusal: Option<Refusal>,
 }
 
 /// Bodies a Move, Rotate or Scale preview draws at `matrix` (as copies,
@@ -132,7 +136,13 @@ fn preview_of(cmd: &Command, doc: &Document) -> PreviewCache {
         }
         _ => (Some(cmd.clone()), None),
     };
+    let mut refusal = None;
     let scene = match run {
+        Some(c @ (Command::ChamferEdges(_) | Command::RoundEdges(_))) => {
+            let mut scene = current.clone();
+            refusal = preview_edges(&mut scene, &c).and_then(Result::err);
+            scene
+        }
         // A plain cylinder until the length is set: a thread has thousands of Faces.
         Some(Command::Thread(t)) => {
             let mut scene = current.clone();
@@ -155,6 +165,7 @@ fn preview_of(cmd: &Command, doc: &Document) -> PreviewCache {
         revision: doc.revision(),
         scene,
         placed,
+        refusal,
     }
 }
 
@@ -316,6 +327,8 @@ pub struct CadgetApp {
     hover_cut: Option<EntityId>,
     /// The loose Edge or guide under the cursor, which wins over the Face behind it.
     hover_edge: Option<EntityId>,
+    /// The sharp Edge under the cursor, for the Edges tool: its Body and number.
+    hover_sharp: Option<(EntityId, usize)>,
     /// Where the cursor snaps to right now.
     inference: Option<Inference>,
     /// Centers of the circles under the cursor, shown as markers.
@@ -403,6 +416,7 @@ impl CadgetApp {
             hover: None,
             hover_cut: None,
             hover_edge: None,
+            hover_sharp: None,
             inference: None,
             circle_centers: Vec::new(),
             settings,
@@ -439,6 +453,8 @@ impl CadgetApp {
             viewport_rect: Rect::NOTHING,
         };
         app.tools.thread = app.settings.thread;
+        app.tools.edge_shape = app.settings.edge_shape;
+        app.tools.edge_size = app.settings.edge_size;
         let theme = crate::devshot::theme_override().unwrap_or(app.settings.theme);
         theme::install(&cc.egui_ctx, theme);
         if let Some(path) = file {
@@ -625,6 +641,7 @@ impl CadgetApp {
             inference: self.inference,
             hover: self.hover,
             body: self.hovered_body(),
+            edge: self.hover_sharp,
             entity: self.hovered_entity(),
             selection: self.selection.clone(),
         }
@@ -667,6 +684,7 @@ impl CadgetApp {
                     self.selection = out.created;
                 }
             }
+            Step::Edges(cmd) => self.shape_edges(cmd),
             Step::Line { edge, end } => {
                 let Some(out) = self.execute(edge) else {
                     return;
@@ -1169,12 +1187,14 @@ impl CadgetApp {
             edge_near(scene, &ray, &project, cursor, radius, section, &sees)
                 .or_else(|| guide_near(scene, &ray, &project, cursor, radius, &sees))
         });
+        self.hover_sharp = pointer.and_then(|p| self.sharp_edge_at(rect, p));
         let snap = self.settings.auto_snap && !alt;
         self.update_cut_material();
         // The section plane only snaps while it moves, and scaling by the
         // distance of the mouse never does.
         let scales_by = matches!(self.tools.pending, Some(Pending::ScaleBy { .. }));
         let snaps = !scales_by
+            && self.tools.tool != ToolKind::Edges
             && (self.tools.tool != ToolKind::Section
                 || self.tools.section_mode == SectionMode::Pins
                 || matches!(
@@ -1474,6 +1494,7 @@ mod tests {
         let sources = [
             include_str!("app.rs"),
             include_str!("app/chrome.rs"),
+            include_str!("app/edges.rs"),
             include_str!("app/files.rs"),
             include_str!("app/keys.rs"),
             include_str!("app/paint.rs"),

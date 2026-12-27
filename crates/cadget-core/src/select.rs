@@ -6,7 +6,7 @@
 use glam::{DVec2, DVec3};
 
 use crate::pick::Ray;
-use crate::scene::{EntityId, Scene};
+use crate::scene::{BodyKind, EntityId, Scene};
 use crate::section::Section;
 use crate::triangulate::point_in_polygon;
 
@@ -116,6 +116,61 @@ fn segments_cross(a: DVec2, b: DVec2, c: DVec2, d: DVec2) -> bool {
     d1 * d2 <= 0.0 && d3 * d4 <= 0.0 && (d1 != d2 || d3 != d4)
 }
 
+/// The sharp Edge of a visible Body nearest to `cursor` on screen: the Body and
+/// the number of the Edge among its
+/// [`feature_edges`](crate::cache::Cached::feature_edges). Like [`edge_near`]
+/// otherwise. Mesh Bodies, whose Edges cannot be worked on, are left out.
+pub fn sharp_edge_near(
+    scene: &Scene,
+    ray: &Ray,
+    to_screen: &dyn Fn(DVec3) -> Option<DVec2>,
+    cursor: DVec2,
+    radius_px: f64,
+    section: Option<&Section>,
+    sees: &dyn Fn(DVec3) -> bool,
+) -> Option<(EntityId, usize)> {
+    let mut near = Vec::new();
+    for body in scene
+        .visible_bodies()
+        .filter(|b| b.kind == BodyKind::Editable)
+    {
+        let cached = body.cached();
+        for (i, e) in cached.feature_edges().0.iter().enumerate() {
+            let ends = e.map(|v| body.mesh.vertices[v as usize]);
+            if let Some((d, p)) = distance_on_screen(ends, ray, to_screen, cursor, section)
+                && d <= radius_px
+            {
+                near.push((d, p, (body.id, i)));
+            }
+        }
+    }
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.iter().find(|n| sees(n.1)).map(|n| n.2)
+}
+
+/// How far `cursor` is on screen from the Edge between `ends`, and the point
+/// of the Edge there; `None` where a `section` or the camera hides it.
+fn distance_on_screen(
+    ends: [DVec3; 2],
+    ray: &Ray,
+    to_screen: &dyn Fn(DVec3) -> Option<DVec2>,
+    cursor: DVec2,
+    section: Option<&Section>,
+) -> Option<(f64, DVec3)> {
+    let (a, b) = match section {
+        Some(s) => {
+            let shown = s.clip_ring(&ends);
+            (*shown.first()?, *shown.get(1)?)
+        }
+        None => (ends[0], ends[1]),
+    };
+    let (sa, sb) = (to_screen(a)?, to_screen(b)?);
+    let d = crate::triangulate::point_segment_distance(cursor, sa, sb);
+    // Of an Edge seen end-on any point will do.
+    let s = crate::inference::ray_line(ray, a, b - a).map_or(0.0, |(_, s)| s);
+    Some((d, a + (b - a) * s.clamp(0.0, 1.0)))
+}
+
 /// The loose Edge nearest to `cursor` on screen, if one is within `radius_px`;
 /// with a `section` only where that shows it. `sees` tells whether a point
 /// is seen: where the Edge is not, it cannot be picked.
@@ -132,18 +187,7 @@ pub fn edge_near(
         .edges
         .iter()
         .filter_map(|e| {
-            let (a, b) = match section {
-                Some(s) => {
-                    let shown = s.clip_ring(&[e.a, e.b]);
-                    (*shown.first()?, *shown.get(1)?)
-                }
-                None => (e.a, e.b),
-            };
-            let (sa, sb) = (to_screen(a)?, to_screen(b)?);
-            let d = crate::triangulate::point_segment_distance(cursor, sa, sb);
-            // Of an Edge seen end-on any point will do.
-            let s = crate::inference::ray_line(ray, a, b - a).map_or(0.0, |(_, s)| s);
-            let p = a + (b - a) * s.clamp(0.0, 1.0);
+            let (d, p) = distance_on_screen([e.a, e.b], ray, to_screen, cursor, section)?;
             (d <= radius_px && sees(p)).then_some((d, e.id))
         })
         .min_by(|x, y| x.0.total_cmp(&y.0))

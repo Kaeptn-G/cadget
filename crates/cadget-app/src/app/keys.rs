@@ -244,6 +244,7 @@ impl CadgetApp {
                 }
                 .into();
             }
+            Action::SelectAll if self.tools.tool == ToolKind::Edges => self.pick_all_edges(),
             Action::SelectAll => self.select_all(),
             Action::Delete => self.delete_selected(),
             Action::Group => self.group_selection(),
@@ -262,6 +263,7 @@ impl CadgetApp {
             | Action::Sphere
             | Action::Thread
             | Action::PushPull
+            | Action::Edges
             | Action::Move
             | Action::Rotate
             | Action::Scale
@@ -509,6 +511,7 @@ fn tool_of(action: Action) -> Option<ToolKind> {
         Action::Sphere => ToolKind::Sphere,
         Action::Thread => ToolKind::Thread,
         Action::PushPull => ToolKind::PushPull,
+        Action::Edges => ToolKind::Edges,
         Action::Move => ToolKind::Move,
         Action::Rotate => ToolKind::Rotate,
         Action::Scale => ToolKind::Scale,

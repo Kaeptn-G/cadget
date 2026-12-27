@@ -797,3 +797,142 @@ fn the_server_stays_off_if_the_settings_or_the_command_line_say_so() {
     assert!(h.shows("--no-mcp") && !h.shows("Let agents connect"));
     assert!(h.app.settings.mcp);
 }
+
+/// The Edges of the box in front and on the left, at the top.
+const FRONT: DVec3 = DVec3::new(10.0, 0.0, 10.0);
+const LEFT: DVec3 = DVec3::new(0.0, 10.0, 10.0);
+
+/// With the camera where it shows both.
+fn with_box_for_edges() -> (Harness, EntityId) {
+    let (mut h, id) = with_box(ToolKind::Select);
+    h.app.camera.yaw = (-120f64).to_radians();
+    h.app.camera.pitch = 0.6;
+    h.key(Key::U);
+    h.run(Vec::new());
+    (h, id)
+}
+
+fn volume(h: &Harness, id: EntityId) -> f64 {
+    let scene = h.scene();
+    let body = scene.body(id).unwrap();
+    assert!(body.cached().report().is_manifold());
+    body.mesh.volume()
+}
+
+fn runs(h: &Harness) -> usize {
+    h.app.tools.picked.as_ref().map_or(0, |p| p.runs.len())
+}
+
+#[test]
+fn edges_are_picked_shown_and_chamfered_by_a_typed_size() {
+    let (mut h, id) = with_box_for_edges();
+    assert!(h.shows("Chamfer") && h.shows("Rounding") && h.shows("Apply"));
+    let steps = undo_steps(&h);
+    h.click(FRONT);
+    h.run(Vec::new());
+    assert_eq!((runs(&h), undo_steps(&h)), (1, steps));
+    // The preview is there at once, with 1 mm.
+    let shown = |h: &Harness| {
+        let cache = h.app.preview_cache.as_ref().unwrap();
+        cache.scene.body(id).unwrap().mesh.volume()
+    };
+    assert!((shown(&h) - (4000.0 - 0.5 * 20.0)).abs() < 1e-9);
+    // Again leaves it out; then two.
+    h.click(FRONT);
+    assert!(runs(&h) == 0 && h.app.tools.pending.is_none());
+    h.click(FRONT);
+    h.click(LEFT);
+    assert_eq!(runs(&h), 2);
+    h.run(vec![egui::Event::Text("2".into())]);
+    h.run(Vec::new());
+    let two = 4000.0 - 2.0 * 40.0 + 8.0 / 3.0;
+    assert!((shown(&h) - two).abs() < 1e-9);
+    h.key(Key::Enter);
+    assert!((volume(&h, id) - two).abs() < 1e-9);
+    assert_eq!((runs(&h), undo_steps(&h)), (0, steps + 1));
+    // The tool stays, and so does the size.
+    assert_eq!(h.app.tools.tool, ToolKind::Edges);
+    assert_eq!(
+        (h.app.tools.edge_size, h.app.settings.edge_size),
+        (2.0, 2.0)
+    );
+}
+
+#[test]
+fn a_face_or_ctrl_a_takes_many_edges_and_ctrl_rounds_them() {
+    let (mut h, id) = with_box_for_edges();
+    h.click(v(10.0, 10.0, 10.0));
+    assert_eq!(runs(&h), 4);
+    h.ctrl_tap();
+    h.run(Vec::new());
+    assert!(matches!(h.app.tools.preview, Some(Command::RoundEdges(_))));
+    assert!(h.shows("Radius"));
+    // Ctrl+A goes on with the same Body.
+    h.modifiers = Modifiers::COMMAND;
+    h.key(Key::A);
+    h.modifiers = Modifiers::NONE;
+    h.run(Vec::new());
+    assert_eq!(runs(&h), 12);
+    assert!(matches!(h.app.tools.preview, Some(Command::RoundEdges(_))));
+    h.run(Vec::new());
+    h.press("Apply");
+    let rounded = volume(&h, id);
+    assert!(rounded < 4000.0 && rounded > 3900.0, "{rounded}");
+    // Now the Face has no sharp Edge left.
+    h.click(v(10.0, 10.0, 10.0));
+    assert!(h.app.status.contains("no sharp edge") && runs(&h) == 0);
+    // Esc drops what is picked and changes nothing.
+    assert!(h.app.session().doc.undo());
+    let steps = undo_steps(&h);
+    h.click(v(10.0, 10.0, 10.0));
+    h.key(Key::Escape);
+    assert!(h.app.tools.picked.is_none() && h.app.tools.tool == ToolKind::Edges);
+    assert_eq!(undo_steps(&h), steps);
+}
+
+#[test]
+fn a_size_that_does_not_fit_says_so_and_keeps_the_edges() {
+    let (mut h, id) = with_box_for_edges();
+    h.click(FRONT);
+    for c in ["3", "0"] {
+        h.run(vec![egui::Event::Text(c.into())]);
+    }
+    h.run(Vec::new());
+    assert!(h.app.status.contains("too large"), "{}", h.app.status);
+    h.key(Key::Enter);
+    assert!(h.app.status.contains("too large"), "{}", h.app.status);
+    assert_eq!((runs(&h), h.bounds(id)[1]), (1, [20.0, 20.0, 10.0]));
+    assert_eq!(h.scene().body(id).unwrap().mesh.faces.len(), 6);
+    // One digit less fits.
+    h.key(Key::Backspace);
+    h.run(Vec::new());
+    assert!(h.app.status.starts_with("1 edge"), "{}", h.app.status);
+    // U takes it, as in the other tools.
+    h.key(Key::U);
+    assert!((volume(&h, id) - (4000.0 - 4.5 * 20.0)).abs() < 1e-9);
+}
+
+#[test]
+fn edges_of_one_body_only_and_none_that_have_changed() {
+    let (mut h, id) = with_box_for_edges();
+    let other = h.boxed(v(-30.0, 0.0, 0.0), v(20.0, 20.0, 10.0));
+    h.click(FRONT);
+    h.click(v(-20.0, 10.0, 10.0));
+    assert!(h.app.status.contains("another body") && runs(&h) == 1);
+    // An agent changes the body meanwhile.
+    let hollow = Command::Move(cadget_core::command::Move {
+        ids: vec![id],
+        offset: [0.0, 0.0, 5.0],
+        copy: false,
+    });
+    h.app.session().doc.execute(&hollow).unwrap();
+    h.run(Vec::new());
+    assert!(h.app.tools.picked.is_none() && h.app.tools.preview.is_none());
+    // A Mesh Body has none to pick.
+    h.app.execute(Command::ConvertBody(ConvertBody {
+        id: other,
+        to: BodyKind::Mesh,
+    }));
+    h.click(v(-20.0, 10.0, 10.0));
+    assert!(h.app.status.contains("mesh body") && runs(&h) == 0);
+}

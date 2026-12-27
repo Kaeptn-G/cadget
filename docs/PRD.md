@@ -38,6 +38,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - **Templates**: flat outlines that come with Cadget (hexagon, slot, rounded rectangle, teardrop,
   keyhole, D shape), drawn in any size, and Bodies, Groups and Sketch Faces the user has saved, placed in
   the size they were saved in.
+- Chamfers and Roundings along the Edges of a Body, inner ones too, by one size for all picked at once.
 - Manifold check (and repair where possible); export always warns about non-manifold Bodies.
 - Move/copy, rotate, scale, place on a plane (drop onto the ground or a Face, or lay a chosen
   Face flat), measure (tape), select, delete, undo/redo.
@@ -111,7 +112,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   faint, so cavities and Bodies inside others show. What Bodies hide then attracts the cursor
   too, and hidden loose Edges and guides can be clicked; of Faces picking still takes the
   frontmost. Agents pass `transparent` to `render_view`.
-- Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `H` thread, `P` push/pull, `M` move (Ctrl = copy),
+- Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `H` thread, `P` push/pull, `U` edges, `M` move (Ctrl = copy),
   `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `G` drop, `D` lay flat,
   `E` templates, `Space` select,
   `Esc` cancel.
@@ -127,6 +128,15 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   that diameter; a hole is cut into the clicked Body in one undo step and is wider by the Clearance
   (0.3 mm in diameter at first). Size and Clearance are remembered. A hole as deep as the
   Body or deeper is open at both ends. Below M6 the card says that a heat-set insert usually holds better.
+- Edges `U`: chamfers or rounds Edges of an Editable Body; a card switches between the two (a `Ctrl` tap does too).
+  A click takes an Edge, or leaves it out again; Edges that run on with a bend of less than 30° come along, so a
+  round rim is one click. A click on a Face takes all its Edges, `Ctrl+A` all of the Body. Only Edges where the
+  surface bends by more than 30° can be picked, and only of one Body at a time. The result is previewed at once with
+  the size used last (1 mm at first); a typed value or the field in the card changes it, Enter, Apply or `U` takes it
+  as one undo step, `Esc` drops it. The tool stays. A size that does not fit is refused, never made smaller: the
+  Edges turn red, the status bar says why. The size is the distance from the Edge on both Faces, or the radius. Where
+  all Edges of a corner are picked, a Chamfer gets a flat triangle and a Rounding a piece of a sphere; two meet in a
+  mitre; one runs through to the Face at its end. The new Faces are ordinary ones; only undo takes them back.
 - Copy and paste: `Ctrl+C` copies the selection; `Ctrl+V` hangs a copy on the cursor, held at the
   middle of its underside, with Move. A click puts it down, typed values count from the original,
   `Esc` gives it up. The copy becomes the selection; every paste is one undo step. What is pasted
@@ -237,8 +247,8 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   That is the slicer's job (placing on a plane is a modeling aid, not print preparation).
 - Inch units.
 - Agent editing and recompiling the app's own source code.
-- Fillets/chamfers, text, textures, sweeps along a path (the Thread tool makes the one shape of this kind), components (all post-MVP at the earliest;
-  sweeps and chamfers are the first candidates).
+- Text, textures, sweeps along a path (the Thread tool makes the one shape of this kind), components (all post-MVP at the earliest;
+  sweeps are the first candidate).
 
 ## MVP
 Navigation, drawing tools with snapping and typed dimensions, push/pull, move/rotate/scale,
@@ -374,6 +384,23 @@ Known limits of threads: a thread is at least two pitches long, its pitch at mos
 most 60,000 steps along the helix. The far side of a through hole gets no countersink. A hole is only opened there if it is
 open all around at that depth, so a slanted far side needs a greater depth. The size of a finished thread cannot be
 changed; scaling one also scales its pitch.
+
+Chamfers and Roundings (`cadget-core::rounding`, Commands `chamfer_edges` and `round_edges`): the Faces beside each
+Edge are cut back and strips of flat Faces go between; the ends are calculated corner by corner, so vertices are exact
+and Faces keep their ids. Where outer and inner Edges meet in a corner of three, the odd one is done first and the
+others then run around it. If strips swallow each other at a corner, such as the short last piece of arc beside the
+flat side of a shaft, cutters are taken off with booleans instead (`rounding/cutters.rs`), but only if every other
+Face and corner survives. Every result is checked for being Manifold. A Rounding is within 0.01 mm of the true shape
+like a circle, the piece of a sphere at a corner within about 0.02 mm. Agents name Edges by points on them or by Faces.
+
+Measured in a release build: all Edges of a box with 4 mm 1 ms, the rim of a cylinder of 100 mm 12 ms; with cutters
+60 ms for a shaft of 10 mm and 1 s for one of 100 mm.
+
+Known limits of Chamfers and Roundings: refused are an outer and an inner Edge that meet without the third Edge
+there, corners of more than three Faces where only some Edges are picked (unless it bulges everywhere), corners of five
+and more Faces that no ball touches at once, a run that ends at a wall with a piece of arc shorter than the size
+needs, and any size at which a Face vanishes, such as a radius of half the thickness. The mitre that a Rounding leaves
+sharp at an upright Edge takes only small sizes later, because the strips beside it are narrow.
 
 Updates: `cadget-app/src/updates.rs` asks, downloads and checks, with the network and the system behind
 a trait so that tests need neither; `src/app/updates.rs` shows it. HTTPS comes from `ureq` and `rustls`, the

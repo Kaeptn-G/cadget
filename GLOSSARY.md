@@ -64,6 +64,14 @@ The helical ridge of a screw, right-handed: outside on a rod, which is a Body of
 In the code the word also stands for threads of the operating system; there it is `std::thread` or "another thread", while the screw kind is in `thread.rs`.
 _Avoid_: Screw (which also has a head), helix, tap
 
+**Chamfer**:
+A flat strip in place of an Edge, equally far from it on both Faces; at an inner Edge it adds material.
+_Avoid_: Bevel
+
+**Rounding**:
+A round strip in place of an Edge, with a radius; at an inner Edge it adds material.
+_Avoid_: Fillet, blend
+
 **Clearance**:
 How much wider in diameter a hole is than the Thread or Pin that goes into it.
 _Avoid_: Tolerance (which is about precision), gap, play

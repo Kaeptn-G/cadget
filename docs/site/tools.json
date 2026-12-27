@@ -6,6 +6,7 @@
   "Sphere": "A ball from its center and radius.",
   "Thread": "A screw thread: a rod, or a hole in a body. M3 to M20 or any size.",
   "Push/Pull": "Pull a face out into a solid, or push it in for a hole.",
+  "Edges": "Cut edges off flat or make them round, all around a face or a hole too.",
   "Move": "Pick up a point and put it down on another. Ctrl makes a copy.",
   "Rotate": "Turn about a point, by eye or by typed degrees.",
   "Scale": "By a factor, or to a size like 25mm. Set to Face, it makes cones and countersinks.",

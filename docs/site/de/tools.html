@@ -12,7 +12,7 @@ Tastaturen heißt Ctrl „Strg“, Shift „Umschalt“ und Delete „Entf“; S
 <tr><th><kbd>→</kbd> <kbd>←</kbd> <kbd>↑</kbd></th><td>Auf die rote, grüne oder blaue Achse sperren. Dieselbe Taste noch einmal löst die Sperre.</td></tr>
 <tr><th><kbd>Shift</kbd> halten</th><td>Auf der Linie bleiben, an der der Cursor gerade eingerastet ist.</td></tr>
 <tr><th><kbd>O</kbd></th><td>Den Ursprung als nächsten Punkt nehmen.</td></tr>
-<tr><th><kbd>Ctrl</kbd> antippen</th><td>{{Move}}, {{Rotate}} und {{Scale}}: eine Kopie machen. {{Thread}}: zwischen Stange und Loch wechseln. {{Tape measure}}: nur messen. {{Section}}: die Ebene kippen. {{Drop}} und {{Lay flat}}: die andere Seite nehmen.</td></tr>
+<tr><th><kbd>Ctrl</kbd> antippen</th><td>{{Move}}, {{Rotate}} und {{Scale}}: eine Kopie machen. {{Thread}}: zwischen Stange und Loch wechseln. {{Edges}}: zwischen Fase und Rundung wechseln. {{Tape measure}}: nur messen. {{Section}}: die Ebene kippen. {{Drop}} und {{Lay flat}}: die andere Seite nehmen.</td></tr>
 <tr><th><kbd>S</kbd> noch einmal</th><td>{{Scale}}, wenn nichts ausgewählt ist: zwischen ganzen Körpern und einer Fläche wechseln. Mach die Oberseite eines
 Zylinders kleiner für einen Kegel, oder den Boden einer runden Tasche für eine Senkung; <b>0</b> macht eine Spitze.</td></tr>
 <tr><th><kbd>B</kbd> noch einmal</th><td>{{Boolean}}: von {{Union}} weiter zu {{Subtract}} und {{Intersect}}.</td></tr>
@@ -60,6 +60,20 @@ etwa eine Windung mehr ein, als die Schraube braucht.</td></tr>
 Mutter zieh ein {{Hexagon}} hoch und schneide ein Loch hinein.</td></tr>
 <tr><th>Kleine Größen</th><td>Unter M6 hält ein gedrucktes Gewinde kaum. Ein Einschmelzgewinde, eine kleine Metallmutter, die du in den Kunststoff schmilzt,
 hält meist besser.</td></tr>
+</table>
+
+<h2 id="edges">Fasen und runde Kanten</h2>
+<p>Drücke <kbd>U</kbd> und klicke eine Kante an. Du siehst das Ergebnis sofort; tippe das Maß ein und drücke <kbd>Enter</kbd>. <b>{{Chamfer}}</b> schrägt
+die Kante flach ab, <b>{{Rounding}}</b> macht sie rund.</p>
+<table>
+<tr><th>Mehrere Kanten</th><td>Klicke eine nach der anderen an; ein zweiter Klick lässt eine Kante wieder weg. Ein Klick auf eine Fläche nimmt alle Kanten ringsum,
+<kbd>Ctrl</kbd>+<kbd>A</kbd> alle Kanten des Körpers. Der Rand eines Zylinders oder eines Lochs ist ein Klick. Alle müssen zum selben Körper gehören.</td></tr>
+<tr><th>Maß</th><td>Bei einer Fase, wie weit von der Kante sie beginnt, auf beiden Flächen. Bei einer Rundung der Radius. Alle gewählten Kanten bekommen
+dasselbe; für ein anderes Maß mach die anderen Kanten danach.</td></tr>
+<tr><th>Innenkanten</th><td>Zwischen einer Wand und einem Boden kommt Material dazu. Das macht ein Teil dort fester.</td></tr>
+<tr><th>Ecken</th><td>Wähle alle Kanten einer Ecke zusammen: Dann wird sie rund wie eine Kugel, oder sie bekommt ein flaches Dreieck.</td></tr>
+<tr><th>Rote Kanten</th><td>Das Maß passt dort nicht. Unten in der Zeile steht, warum; tippe ein kleineres ein.</td></tr>
+<tr><th>Später</th><td>Das Maß lässt sich danach nicht mehr ändern, nur rückgängig machen. Runde die Kanten darum zuletzt.</td></tr>
 </table>
 
 <h2 id="view">Ansicht</h2>

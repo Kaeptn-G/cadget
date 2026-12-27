@@ -34,6 +34,7 @@ fn tool_of(icon: Icon) -> ToolKind {
         Icon::Sphere => ToolKind::Sphere,
         Icon::Thread => ToolKind::Thread,
         Icon::PushPull => ToolKind::PushPull,
+        Icon::Edges => ToolKind::Edges,
         Icon::Move => ToolKind::Move,
         Icon::Rotate => ToolKind::Rotate,
         Icon::Scale => ToolKind::Scale,
@@ -520,6 +521,7 @@ impl CadgetApp {
         match self.tools.tool {
             ToolKind::Boolean => self.boolean_card(ctx, c, below),
             ToolKind::Thread => self.thread_card(ctx, c, below),
+            ToolKind::Edges => self.edges_card(ctx, c, below),
             ToolKind::Scale => self.scale_card(ctx, c, below),
             ToolKind::Section if self.tools.section.is_some() => self.section_card(ctx, c, below),
             ToolKind::Templates => self.templates_card(ctx, c, below),

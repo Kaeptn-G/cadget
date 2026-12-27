@@ -10,6 +10,7 @@ pub enum Icon {
     Sphere,
     Thread,
     PushPull,
+    Edges,
     Move,
     Rotate,
     Scale,
@@ -35,7 +36,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 29] = [
+    pub const ALL: [Icon; 30] = [
         Icon::Select,
         Icon::Line,
         Icon::Rectangle,
@@ -43,6 +44,7 @@ impl Icon {
         Icon::Sphere,
         Icon::Thread,
         Icon::PushPull,
+        Icon::Edges,
         Icon::Move,
         Icon::Rotate,
         Icon::Scale,
@@ -86,6 +88,10 @@ impl Icon {
                  L9 15.5 L7 13 L9 10.5 L7 8 L9 5.5 Z M7 8 L17 5 M7 13 L17 10 M7 18 L17 15"
             }
             Icon::PushPull => "M4 15 L12 19 L20 15 L12 11 Z M12 15 V3 M8.5 6.5 L12 3 L15.5 6.5",
+            // A square with a round corner, and where the corner was.
+            Icon::Edges => {
+                "M4 4 H11 A9 9 0 0 1 20 13 V20 H4 Z M15 4 h1.2 M18.8 4 H20 V5.2 M20 8 v1.2"
+            }
             Icon::Move => {
                 "M12 3 V21 M3 12 H21 M9 6 L12 3 L15 6 M9 18 L12 21 L15 18 \
                  M6 9 L3 12 L6 15 M18 9 L21 12 L18 15"
@@ -166,7 +172,7 @@ const fn tool(icon: Icon, name: &'static str, key: &'static str, divide: bool) -
 }
 
 /// The tools in toolbar order.
-pub const TOOLS: [Tool; 16] = [
+pub const TOOLS: [Tool; 17] = [
     tool(Icon::Select, "Select", "Space", false),
     tool(Icon::Line, "Line", "L", true),
     tool(Icon::Rectangle, "Rectangle", "R", false),
@@ -174,6 +180,7 @@ pub const TOOLS: [Tool; 16] = [
     tool(Icon::Sphere, "Sphere", "K", false),
     tool(Icon::Thread, "Thread", "H", false),
     tool(Icon::PushPull, "Push/Pull", "P", true),
+    tool(Icon::Edges, "Edges", "U", false),
     tool(Icon::Move, "Move", "M", false),
     tool(Icon::Rotate, "Rotate", "Q", false),
     tool(Icon::Scale, "Scale", "S", false),

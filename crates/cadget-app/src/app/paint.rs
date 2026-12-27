@@ -8,13 +8,14 @@ impl CadgetApp {
         let (shown_scene, placed) = match &self.tools.preview {
             Some(cmd) => {
                 let session = lock_session(&self.session);
-                let cached = self
-                    .preview_cache
-                    .take()
-                    .filter(|c| c.command == *cmd && c.revision == session.doc.revision());
-                let c = self
-                    .preview_cache
-                    .insert(cached.unwrap_or_else(|| preview_of(cmd, &session.doc)));
+                let before = self.preview_cache.take();
+                let refused = before.as_ref().and_then(|c| c.refusal.clone());
+                let cached =
+                    before.filter(|c| c.command == *cmd && c.revision == session.doc.revision());
+                let c = cached.unwrap_or_else(|| preview_of(cmd, &session.doc));
+                drop(session);
+                self.tell_refusal(refused.as_ref(), c.refusal.as_ref());
+                let c = self.preview_cache.insert(c);
                 (c.scene.clone(), c.placed.clone())
             }
             None => (self.session().doc.scene().clone(), None),
@@ -23,6 +24,9 @@ impl CadgetApp {
             hovered: match self.tools.tool {
                 ToolKind::PushPull => self.hover.map(|h| h.face),
                 ToolKind::Scale if self.tools.scale_faces => self.hover.map(|h| h.face),
+                ToolKind::Edges if self.hover_sharp.is_none() => {
+                    self.hover.filter(|h| h.body.is_some()).map(|h| h.face)
+                }
                 ToolKind::LayFlat => self.hover.filter(|h| h.body.is_some()).map(|h| h.face),
                 ToolKind::Drop if self.tools.pending.is_some() => {
                     self.hover.filter(|h| h.body.is_some()).map(|h| h.face)
@@ -195,6 +199,7 @@ impl CadgetApp {
         }
         self.paint_scale_handles(ui, rect);
         self.paint_pins(ui, rect);
+        self.paint_edges(ui, rect);
         self.paint_tape(ui, rect);
         self.paint_inference(ui, rect);
 

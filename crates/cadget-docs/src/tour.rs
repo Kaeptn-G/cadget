@@ -78,7 +78,7 @@ pub struct SectionAt {
 
 /// The card the app shows below the toolbar while a tool is in hand: its
 /// buttons, and which of them is on at first, if any.
-pub const CARDS: [(Icon, &[&str], &str); 5] = [
+pub const CARDS: [(Icon, &[&str], &str); 6] = [
     (
         Icon::Boolean,
         &["Union", "Subtract", "Intersect"],
@@ -103,6 +103,7 @@ pub const CARDS: [(Icon, &[&str], &str); 5] = [
         "",
     ),
     (Icon::Thread, &["Rod", "Hole"], "Rod"),
+    (Icon::Edges, &["Chamfer", "Rounding", "Apply"], "Chamfer"),
 ];
 
 /// A model as shown: `section` is the plane it was cut at, if any.
@@ -506,6 +507,15 @@ fn check_card(cmd: &Command, hand: &Hand) -> Result<(), String> {
                 return Err(format!("the button {on} is not on"));
             }
         }
+        Command::ChamferEdges(_) | Command::RoundEdges(_) => {
+            let on = match cmd {
+                Command::ChamferEdges(_) => "Chamfer",
+                _ => "Rounding",
+            };
+            if button.unwrap_or(CARDS[5].2) != on {
+                return Err(format!("the button {on} is not on"));
+            }
+        }
         _ => {}
     }
     Ok(())
@@ -522,6 +532,10 @@ fn makes(icon: Icon, cmd: &Command) -> bool {
             | (Icon::Thread, Command::Thread(_))
             | (Icon::Templates, Command::DrawOutline(_))
             | (Icon::PushPull, Command::PushPull(_))
+            | (
+                Icon::Edges,
+                Command::ChamferEdges(_) | Command::RoundEdges(_)
+            )
             | (Icon::Move, Command::Move(_))
             | (Icon::Rotate, Command::Rotate(_))
             | (Icon::Scale, Command::Scale(_) | Command::ScaleFace(_))

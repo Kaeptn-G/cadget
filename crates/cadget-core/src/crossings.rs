@@ -17,7 +17,7 @@ use crate::boolean::trace_loops;
 use crate::cache::{Bvh, NO_PATCH};
 use crate::edges::TriEdges;
 use crate::import::TriMesh;
-use crate::mesh::Triangle;
+use crate::mesh::{FaceMesh, Triangle};
 use crate::repair::simple;
 use crate::scene::EntityId;
 use crate::triangulate::{plane_basis, signed_area2};
@@ -115,6 +115,15 @@ impl TriMesh {
             })
             .collect();
         crossings(&self.vertices, &tris, &Bvh::build(&self.vertices, &tris))
+    }
+}
+
+impl FaceMesh {
+    /// Whether the surface passes through itself.
+    pub(crate) fn passes_through_itself(&self) -> bool {
+        let tris = self.triangles();
+        let bvh = Bvh::build(&self.vertices, &tris);
+        !crossings(&self.vertices, &tris, &bvh).is_empty()
     }
 }
 

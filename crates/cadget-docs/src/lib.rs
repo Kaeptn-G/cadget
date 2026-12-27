@@ -472,7 +472,7 @@ fn stage(class: &str, name: &str, controls: &str, lang: &Lang) -> Result<String,
 fn value_of(icon: Icon) -> &'static str {
     match icon {
         Icon::Circle | Icon::Sphere => "Radius",
-        Icon::Rectangle | Icon::Templates => "Size",
+        Icon::Rectangle | Icon::Templates | Icon::Edges => "Size",
         Icon::Line | Icon::Thread => "Length",
         Icon::Rotate => "Angle",
         Icon::Scale => "Scale",

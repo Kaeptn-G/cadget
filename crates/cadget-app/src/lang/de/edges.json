@@ -1,0 +1,21 @@
+{
+  "Edges": "Kanten",
+  "Chamfer": "Fase",
+  "Rounding": "Rundung",
+  "Apply": "Anwenden",
+  "Cut the edges off flat (Ctrl switches)": "Schrägt die Kanten flach ab (Ctrl wechselt)",
+  "Make the edges round (Ctrl switches)": "Rundet die Kanten ab (Ctrl wechselt)",
+  "How far from the edge the chamfer begins, on both faces": "So weit von der Kante beginnt die Fase, auf beiden Flächen",
+  "Radius of the rounding": "Radius der Rundung",
+  "the size for edges was not saved: {error}": "das Maß für Kanten wurde nicht gespeichert: {error}",
+  "Edges: click the edges to chamfer, or a face for all around it[ · {select_all}: all of a body] · Ctrl: round them": "Kanten: Kanten für eine Fase anklicken, oder eine Fläche für alle ringsum[ · {select_all}: alle eines Körpers] · Ctrl: abrunden",
+  "Edges: click the edges to round, or a face for all around it[ · {select_all}: all of a body] · Ctrl: chamfer them": "Kanten: Kanten zum Abrunden anklicken, oder eine Fläche für alle ringsum[ · {select_all}: alle eines Körpers] · Ctrl: Fase",
+  "1 edge · type the size · a click adds an edge or leaves it out · Enter: done · Esc: drop it": "1 Kante · Maß eintippen · ein Klick nimmt eine Kante dazu oder weg · Enter: fertig · Esc: verwerfen",
+  "{n} edges · type the size · a click adds an edge or leaves it out · Enter: done · Esc: drop them": "{n} Kanten · Maß eintippen · ein Klick nimmt eine Kante dazu oder weg · Enter: fertig · Esc: verwerfen",
+  "click an edge or a face of a body": "klicke eine Kante oder eine Fläche eines Körpers an",
+  "this is a mesh body: right-click it in the list and convert it to an editable body first": "das ist ein Netzkörper: klicke ihn in der Liste mit der rechten Maustaste an und wandle ihn zuerst in einen bearbeitbaren Körper um",
+  "that edge is on another body: Enter for the picked ones first, or Esc": "das gehört zu einem anderen Körper: zuerst Enter für die gewählten Kanten, oder Esc",
+  "this face has no sharp edge": "diese Fläche hat keine scharfe Kante",
+  "point at a body to pick all its edges": "zeige auf einen Körper, um alle seine Kanten zu wählen",
+  "type one value: the size at the edges": "gib einen Wert ein: das Maß an den Kanten"
+}

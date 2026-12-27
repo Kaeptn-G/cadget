@@ -3,18 +3,21 @@
 //! come out. Nothing here changes the scene (ADR 0003). Hints name the keys
 //! by their action, as in `[ · {scale} again]`; see `Hotkeys::fill`.
 
+use std::sync::Arc;
+
 use cadget_core::boolean::BooleanOp;
 use cadget_core::command::{
-    AddGuide, Boolean, DrawCircle, DrawLine, DrawOutline, DrawRectangle, DrawSphere, Move,
-    PlaceTemplate, PushPull, Rotate, Scale, ScaleFace, Thread,
+    AddGuide, Boolean, ChamferEdges, DrawCircle, DrawLine, DrawOutline, DrawRectangle, DrawSphere,
+    Move, PlaceTemplate, PushPull, Rotate, RoundEdges, Scale, ScaleFace, Thread,
 };
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{Axis, Constraint, Inference, InferenceKind};
 use cadget_core::measure::{Along, ScaleValue, bounds, face_middle, scale_factors, tape_segment};
 use cadget_core::outline::Outline;
+use cadget_core::rounding::{EdgeShape, SharpEdges};
 use cadget_core::section::Section;
 use cadget_core::thread::ThreadSize;
-use cadget_core::{BodyKind, Command, DVec3, EntityId, Hit, Ray, Scene};
+use cadget_core::{Body, BodyKind, Command, DVec3, EntityId, FaceMesh, Hit, Ray, Scene};
 use cadget_render::Camera;
 use glam::DVec2;
 
@@ -42,6 +45,7 @@ pub enum ToolKind {
     Sphere,
     Thread,
     PushPull,
+    Edges,
     Move,
     Rotate,
     Scale,
@@ -119,6 +123,8 @@ pub enum Pending {
         /// Where on screen it was gripped.
         start: DVec2,
     },
+    /// Edges of the Body in [`Tools::picked`] are picked for a chamfer or a rounding.
+    Edges,
     /// A threaded rod or hole, by [`Tools::thread_hole`]: its length follows the mouse.
     Thread {
         center: DVec3,
@@ -203,6 +209,68 @@ pub enum Pending {
     },
 }
 
+/// The Edges picked for a chamfer or a rounding, all of one Body.
+#[derive(Clone, Debug)]
+pub struct Picked {
+    pub body: EntityId,
+    /// The Body when they were picked: the numbers below are only good for it.
+    pub mesh: Arc<FaceMesh>,
+    /// Numbers of its sharp Edges. Each run is what one click takes; the Edge
+    /// clicked comes first.
+    pub runs: Vec<Vec<usize>>,
+}
+
+impl Picked {
+    fn new(body: &Body) -> Self {
+        Picked {
+            body: body.id,
+            mesh: body.mesh.clone(),
+            runs: Vec::new(),
+        }
+    }
+
+    /// Takes `runs`, or leaves them out if all of them were picked.
+    fn toggle(&mut self, runs: Vec<Vec<usize>>) {
+        let holds = |all: &[Vec<usize>], edge: usize| all.iter().any(|r| r.contains(&edge));
+        if runs.iter().all(|r| holds(&self.runs, r[0])) {
+            self.runs
+                .retain(|r| !holds(&runs, r[0]) && !runs.iter().any(|n| r.contains(&n[0])));
+            return;
+        }
+        for run in runs {
+            if !holds(&self.runs, run[0]) {
+                self.runs.retain(|r| !run.contains(&r[0]));
+                self.runs.push(run);
+            }
+        }
+    }
+
+    /// The ends of every Edge, run by run.
+    pub fn lines(&self) -> Vec<Vec<[DVec3; 2]>> {
+        let body = Body {
+            id: self.body,
+            name: String::new(),
+            kind: BodyKind::Editable,
+            mesh: self.mesh.clone(),
+            hidden: false,
+        };
+        let cached = body.cached();
+        let sharp = cached.feature_edges().0;
+        let ends = |&i: &usize| sharp[i].map(|v| self.mesh.vertices[v as usize]);
+        self.runs
+            .iter()
+            .map(|r| r.iter().map(ends).collect())
+            .collect()
+    }
+
+    /// A point on each run, by which a Command names it.
+    fn points(&self) -> Vec<[f64; 3]> {
+        let lines = self.lines();
+        let middle = |run: &Vec<[DVec3; 2]>| ((run[0][0] + run[0][1]) / 2.0).to_array();
+        lines.iter().map(middle).collect()
+    }
+}
+
 /// The tool in use, its options and the operation in progress.
 #[derive(Clone, Debug)]
 pub struct Tools {
@@ -223,6 +291,11 @@ pub struct Tools {
     /// Direction locked by holding Shift.
     pub shift_lock: Option<DVec3>,
     pub boolean_op: BooleanOp,
+    /// Edges: what is made of them, and its size in mm.
+    pub edge_shape: EdgeShape,
+    pub edge_size: f64,
+    /// Edges: what was picked.
+    pub picked: Option<Picked>,
     /// Size of the next thread.
     pub thread: ThreadSize,
     /// Thread: cut a hole instead of making a rod (toggled with Ctrl).
@@ -266,6 +339,9 @@ impl Default for Tools {
             axis_lock: None,
             shift_lock: None,
             boolean_op: BooleanOp::Subtract,
+            edge_shape: EdgeShape::Chamfer,
+            edge_size: 1.0,
+            picked: None,
             thread: ThreadSize::default(),
             thread_hole: false,
             scale_faces: false,
@@ -304,6 +380,9 @@ pub enum Step {
         face: Option<EntityId>,
         onto: Option<EntityId>,
     },
+    /// Execute this chamfer or rounding. Then report to [`Tools::edges_done`];
+    /// if it fails, the Edges stay picked.
+    Edges(Command),
     /// Select what is under the cursor.
     Select,
     /// Set or take away the pin under the cursor.
@@ -361,6 +440,8 @@ pub struct Cursor {
     pub hover: Option<Hit>,
     /// The Body under it.
     pub body: Option<EntityId>,
+    /// The sharp Edge under it: its Body and its number there.
+    pub edge: Option<(EntityId, usize)>,
     /// What a click there selects.
     pub entity: Option<EntityId>,
     pub selection: Vec<EntityId>,
@@ -440,6 +521,7 @@ impl Tools {
         self.pointer = None;
         self.put_down = None;
         self.pending = None;
+        self.picked = None;
         self.preview = None;
         self.tape = None;
         self.mouse_direction = None;
@@ -540,6 +622,9 @@ impl Tools {
     /// The tool's key again: ends the operation with the value it has now.
     /// `None` when it has none yet.
     pub fn confirm(&mut self, scene: &Scene) -> Option<Step> {
+        if let Some(Pending::Edges) = self.pending {
+            return Some(self.enter(scene));
+        }
         if !self.adjusts() {
             return None;
         }
@@ -621,6 +706,7 @@ impl Tools {
             ToolKind::PushPull => {
                 tr!("Push/Pull: click a face, move the mouse, click or type a distance + Enter").into()
             }
+            ToolKind::Edges => self.edges_hint(),
             ToolKind::Move => {
                 tr!("Move: click a point on a body or sketch face to pick it up · Ctrl toggles copy").into()
             }
@@ -715,6 +801,132 @@ impl Tools {
             hole_in,
             clearance: hole_in.map(|_| self.thread.clearance),
         }))
+    }
+
+    fn edges_hint(&self) -> String {
+        match self.edge_shape {
+            EdgeShape::Chamfer => tr!("Edges: click the edges to chamfer, or a face for all around it[ · {select_all}: all of a body] · Ctrl: round them"),
+            EdgeShape::Rounding => tr!("Edges: click the edges to round, or a face for all around it[ · {select_all}: all of a body] · Ctrl: chamfer them"),
+        }
+        .into()
+    }
+
+    /// What to do with the picked Edges, how many there are and how to go on.
+    pub fn picked_hint(&self) -> String {
+        let n = self.picked.as_ref().map_or(0, |p| p.runs.len());
+        match n {
+            0 => self.edges_hint(),
+            1 => tr!("1 edge · type the size · a click adds an edge or leaves it out · Enter: done · Esc: drop it").into(),
+            _ => tr!("{n} edges · type the size · a click adds an edge or leaves it out · Enter: done · Esc: drop them", n = n),
+        }
+    }
+
+    /// Whether Edges are chamfered or rounded from now on.
+    pub fn set_edge_shape(&mut self, shape: EdgeShape) -> Step {
+        self.edge_shape = shape;
+        Step::Say(self.picked_hint())
+    }
+
+    /// The size that counts now: the typed one, else the last.
+    pub fn edge_size_now(&self) -> f64 {
+        match parse_typed(&self.measurement).as_deref() {
+            Some([one]) => one.mm(),
+            _ => self.edge_size,
+        }
+    }
+
+    /// The Command for the picked Edges.
+    fn edges_command(&self) -> Option<Command> {
+        let picked = self.picked.as_ref()?;
+        let (body, size) = (picked.body, self.edge_size_now());
+        let (points, faces) = (picked.points(), Vec::new());
+        Some(match self.edge_shape {
+            EdgeShape::Chamfer => Command::ChamferEdges(ChamferEdges {
+                body,
+                size,
+                points,
+                faces,
+            }),
+            EdgeShape::Rounding => Command::RoundEdges(RoundEdges {
+                body,
+                size,
+                points,
+                faces,
+            }),
+        })
+    }
+
+    /// The picked Edges were chamfered or rounded; the next ones start with
+    /// the same size.
+    pub fn edges_done(&mut self) {
+        self.edge_size = self.edge_size_now();
+        self.cancel();
+    }
+
+    /// A click with the Edges tool: takes the Edge there or all Edges of the
+    /// Face, or leaves them out if they were picked.
+    fn pick_edges(&mut self, at: &Cursor) -> Step {
+        let face = at.hover.and_then(|h| Some((h.body?, h.face)));
+        let Some(id) = at.edge.map(|e| e.0).or(face.map(|f| f.0)) else {
+            return say(tr!("click an edge or a face of a body"));
+        };
+        let body = at.scene.body(id).expect("it is under the cursor");
+        if body.kind == BodyKind::Mesh {
+            return say(tr!(
+                "this is a mesh body: right-click it in the list and convert it to an editable body first"
+            ));
+        }
+        if self.picked.as_ref().is_some_and(|p| p.body != id) {
+            return say(tr!(
+                "that edge is on another body: Enter for the picked ones first, or Esc"
+            ));
+        }
+        let cached = body.cached();
+        let sharp = SharpEdges::new(&body.mesh, cached.feature_edges().0);
+        let runs = match (at.edge, face) {
+            (Some((_, edge)), _) => vec![sharp.run(edge)],
+            (None, Some((_, face))) => {
+                let face = body.mesh.face_index(face).expect("it is under the cursor");
+                sharp.runs_of_face(&body.mesh.faces[face])
+            }
+            _ => Vec::new(),
+        };
+        if runs.is_empty() {
+            return say(tr!("this face has no sharp edge"));
+        }
+        let picked = self.picked.get_or_insert_with(|| Picked::new(body));
+        picked.toggle(runs);
+        self.after_picking()
+    }
+
+    /// Picks all sharp Edges of the Body whose Edges are being picked, else
+    /// of the one under the cursor.
+    pub fn pick_all_edges(&mut self, at: &Cursor) -> Step {
+        let id = self.picked.as_ref().map(|p| p.body).or(at.body);
+        let Some(body) = id.and_then(|id| at.scene.body(id)) else {
+            return say(tr!("point at a body to pick all its edges"));
+        };
+        if body.kind == BodyKind::Mesh {
+            return say(tr!(
+                "this is a mesh body: right-click it in the list and convert it to an editable body first"
+            ));
+        }
+        let cached = body.cached();
+        let sharp = SharpEdges::new(&body.mesh, cached.feature_edges().0);
+        let mut picked = Picked::new(body);
+        picked.runs = sharp.runs();
+        self.picked = Some(picked);
+        self.after_picking()
+    }
+
+    fn after_picking(&mut self) -> Step {
+        self.picked = self.picked.take().filter(|p| !p.runs.is_empty());
+        self.pending = self.picked.as_ref().map(|_| Pending::Edges);
+        if self.picked.is_none() {
+            self.preview = None;
+            self.measurement.clear();
+        }
+        Step::Say(self.picked_hint())
     }
 
     fn tape_hint(&self) -> String {
@@ -933,6 +1145,7 @@ impl Tools {
             Some(
                 Pending::Boolean { .. }
                 | Pending::BooleanBase
+                | Pending::Edges
                 | Pending::Template
                 | Pending::ScaleBy { .. }
                 | Pending::Placed { .. }
@@ -984,6 +1197,10 @@ impl Tools {
                 SectionMode::Tilt | SectionMode::Pins => SectionMode::Move,
             }),
             ToolKind::Thread => self.set_thread_hole(!self.thread_hole),
+            ToolKind::Edges => self.set_edge_shape(match self.edge_shape {
+                EdgeShape::Chamfer => EdgeShape::Rounding,
+                EdgeShape::Rounding => EdgeShape::Chamfer,
+            }),
             ToolKind::Tape => {
                 self.tape_guides = !self.tape_guides;
                 if let Some(Pending::Tape { along, .. }) = &mut self.pending {
@@ -1117,6 +1334,7 @@ impl Tools {
         let (pending, hint) = match self.tool {
             ToolKind::Select => return Step::Select,
             ToolKind::Drop | ToolKind::LayFlat => return self.place_click(at),
+            ToolKind::Edges => return self.pick_edges(at),
             ToolKind::Section if self.section_mode == SectionMode::Pins => return Step::Pin,
             ToolKind::Rectangle => {
                 let Some(i) = at.inference else {
@@ -1345,6 +1563,7 @@ impl Tools {
     fn next_click(&mut self, pending: Pending, at: &Cursor) -> Step {
         match pending {
             Pending::Placed { .. } => self.place_click(at),
+            Pending::Edges => self.pick_edges(at),
             Pending::Section { .. } => self.drop_section(),
             Pending::BooleanBase => match self.preview.take() {
                 Some(cmd) => self.run(cmd),
@@ -1491,6 +1710,9 @@ impl Tools {
                 None => Step::Wait,
             };
         }
+        if let (Some(Pending::Edges), "") = (self.pending, self.measurement.as_str()) {
+            return self.edges_command().map_or(Step::Wait, Step::Edges);
+        }
         let Some(typed) = parse_typed(&self.measurement) else {
             return Step::Say(tr!("cannot read '{text}'", text = self.measurement));
         };
@@ -1506,6 +1728,10 @@ impl Tools {
             return say(tr!("type the angle in degrees, without a unit"));
         }
         let cmd = match (pending, values.as_slice()) {
+            (Pending::Edges, [_]) => {
+                return self.edges_command().map_or(Step::Wait, Step::Edges);
+            }
+            (Pending::Edges, _) => return say(tr!("type one value: the size at the edges")),
             (Pending::Scale { center, reference }, _) => {
                 return self.enter_scale(scene, center, reference, &typed);
             }
@@ -1957,6 +2183,16 @@ impl Tools {
                     }));
                 }
             }
+            Some(Pending::Edges) => {
+                let body = self.picked.as_ref().and_then(|p| at.scene.body(p.body));
+                // An agent or undo may have changed the Body meanwhile.
+                match (body, &self.picked) {
+                    (Some(b), Some(p)) if Arc::ptr_eq(&b.mesh, &p.mesh) => {
+                        self.preview = self.edges_command();
+                    }
+                    _ => self.cancel(),
+                }
+            }
             Some(Pending::Placed { .. }) => {}
             None => {}
         }
@@ -2040,6 +2276,10 @@ impl Tools {
             }
             (Some(Command::DrawLine(_) | Command::Thread(_)), _)
             | (None, ToolKind::Line | ToolKind::Tape | ToolKind::Thread) => tr!("Length"),
+            (_, ToolKind::Edges) => match self.edge_shape {
+                EdgeShape::Chamfer => tr!("Size"),
+                EdgeShape::Rounding => tr!("Radius"),
+            },
             (None, ToolKind::Section) if self.section_mode == SectionMode::Tilt => tr!("Angle"),
             (Some(Command::PushPull(_) | Command::Move(_)), _)
             | (None, ToolKind::PushPull | ToolKind::Move | ToolKind::Section) => tr!("Distance"),
@@ -2067,6 +2307,8 @@ impl Tools {
             Some(Command::DrawCircle(c)) => format!("{:.2}", c.radius),
             Some(Command::DrawSphere(c)) => format!("{:.2}", c.radius),
             Some(Command::DrawOutline(o)) => fmt_sizes(&o.outline),
+            Some(Command::ChamferEdges(ChamferEdges { size, .. }))
+            | Some(Command::RoundEdges(RoundEdges { size, .. })) => format!("{size:.2}"),
             _ => match self.tape {
                 Some((a, b)) => format!("{:.2}", a.distance(b)),
                 None => String::new(),
@@ -2292,6 +2534,7 @@ mod tests {
             inference: Some(Inference::at(point, InferenceKind::Endpoint)),
             hover: None,
             body: None,
+            edge: None,
             entity: None,
             selection: Vec::new(),
         }
