@@ -3,25 +3,15 @@
 use super::*;
 
 impl CadgetApp {
-    /// The box around all visible Bodies.
-    pub(super) fn visible_bounds(scene: &Scene) -> Option<(DVec3, DVec3)> {
-        let ids: Vec<EntityId> = scene.visible_bodies().map(|b| b.id).collect();
-        cadget_core::measure::bounds(scene, &ids)
-    }
-
-    /// Puts the section plane across `axis` through the middle of the
-    /// selected Bodies, else of the model,
-    /// hiding the side towards the viewer. Returns whether there is a model.
-    pub(super) fn section_across(&mut self, axis: Axis) -> bool {
-        let selected = self.cut_targets();
+    /// Puts the section plane across `axis` through the middle of the Bodies
+    /// it opens, hiding the side towards the viewer.
+    pub(super) fn section_across(&mut self, axis: Axis) {
         let bounds = {
             let session = self.session();
-            let scene = session.doc.scene();
-            cadget_core::measure::bounds(scene, &selected).or_else(|| Self::visible_bounds(scene))
+            cadget_core::measure::bounds(session.doc.scene(), &self.tools.section_bodies)
         };
         let Some((lo, hi)) = bounds else {
-            self.status = tr!("no visible body to look into").into();
-            return false;
+            return;
         };
         let to_viewer = self.camera.eye() - self.camera.target;
         // Seen from the side a horizontal plane hides the top.
@@ -31,21 +21,70 @@ impl CadgetApp {
         };
         self.tools.section = Section::new((lo + hi) / 2.0, normal);
         self.tools.section_pins.clear();
-        true
     }
 
-    /// The Section tool; turns the section view on if it is off.
+    /// The Section tool. It opens the selected Bodies, or those of a section
+    /// view that was kept; without any the first click chooses one.
     pub(super) fn start_section(&mut self) {
-        self.cancel();
-        if self.tools.section.is_some() || self.section_across(Axis::Z) {
-            self.set_tool(ToolKind::Section);
+        if self.session().doc.scene().visible_bodies().next().is_none() {
+            self.status = tr!("no visible body to look into").into();
+            return;
         }
+        if self.cut_targets().is_empty() {
+            self.selection = self.tools.section_bodies.clone();
+        }
+        self.set_tool(ToolKind::Section);
+        self.sync_section();
+    }
+
+    /// While the Section tool is in use, the section opens what is selected,
+    /// however that came about. With another tool a view that was kept ends
+    /// once its Bodies are gone.
+    pub(super) fn sync_section(&mut self) {
+        if self.tools.tool != ToolKind::Section {
+            if self.tools.section.is_some() {
+                let left = {
+                    let session = self.session();
+                    session.doc.scene().bodies_in(&self.tools.section_bodies)
+                };
+                if left.is_empty() {
+                    self.tools.end_section();
+                }
+            }
+            return;
+        }
+        let chosen = self.cut_targets();
+        if chosen == self.tools.section_bodies && self.tools.section.is_some() != chosen.is_empty()
+        {
+            return;
+        }
+        let old = std::mem::replace(&mut self.tools.section_bodies, chosen);
+        let new = &self.tools.section_bodies;
+        if self.tools.section.is_some() && new.iter().any(|id| old.contains(id)) {
+            return;
+        }
+        // Something else: the plane goes through its middle, across the same axis.
+        self.cancel();
+        let axis = self.tools.section.and_then(|s| Axis::of(s.normal));
+        self.tools.section = None;
+        self.tools.section_pins.clear();
+        self.tools.section_mode = SectionMode::Move;
+        self.section_across(axis.unwrap_or(Axis::Z));
+        self.status = self.tools.section_hint();
+    }
+
+    /// Whether a click with the Section tool chooses a Body: the first one,
+    /// or more with Ctrl or Shift.
+    pub(super) fn chooses_cut_body(&self) -> bool {
+        let m = self.modifiers;
+        self.tools.tool == ToolKind::Section
+            && self.tools.pending.is_none()
+            && (self.tools.section.is_none() || m.command || m.shift)
     }
 
     pub(super) fn close_section(&mut self) {
         self.cancel();
-        self.tools.section = None;
-        self.tools.section_pins.clear();
+        self.tools.end_section();
         if self.tools.tool == ToolKind::Section {
             self.set_tool(ToolKind::Select);
         }
@@ -54,14 +93,14 @@ impl CadgetApp {
 
     /// The Section key: the section view with its tool; with the tool active, off again.
     pub(super) fn section_key(&mut self) {
-        if self.tools.tool == ToolKind::Section && self.tools.section.is_some() {
+        if self.tools.tool == ToolKind::Section {
             self.close_section();
         } else {
             self.start_section();
         }
     }
 
-    /// The selected Bodies and Groups: what a cut works on, if there are any.
+    /// The selected Bodies and Groups: what the Section tool works on.
     pub(super) fn cut_targets(&self) -> Vec<EntityId> {
         let session = self.session();
         let scene = session.doc.scene();
@@ -72,18 +111,33 @@ impl CadgetApp {
             .collect()
     }
 
+    /// Selects the Body under the cursor, or its Group, for the section.
+    pub(super) fn choose_cut_body(&mut self) {
+        let ids: Vec<EntityId> = self.cut_body_at_cursor().into_iter().collect();
+        if ids.is_empty() {
+            self.status = self.tools.section_hint();
+            return;
+        }
+        self.select(&ids, self.modifiers);
+        self.status = tr!("only the selected bodies are cut · Ctrl + click adds more, Shift + click takes one away").into();
+        self.sync_section();
+    }
+
+    /// What [`Self::choose_cut_body`] would select.
+    pub(super) fn cut_body_at_cursor(&self) -> Option<EntityId> {
+        let body = self.hovered_body()?;
+        let session = self.session();
+        session.doc.scene().child_of_context(body, self.open_group)
+    }
+
     /// Whether a pin at `at` fits beside `others`, else why not.
     pub(super) fn check_pin(&self, at: DVec3, others: &[DVec3]) -> Result<(), String> {
-        let Some((_, material)) = &self.cut_material else {
+        let Some((.., material)) = &self.cut_material else {
             return Err(tr!("nothing is cut here").into());
         };
-        let targets = self.cut_targets();
         let session = self.session();
         let scene = session.doc.scene();
-        let body = material.pin_body(scene, at, &self.settings.pins, others)?;
-        if !targets.is_empty() && !scene.bodies_in(&targets).contains(&body) {
-            return Err(tr!("this body is not selected, so it is not cut").into());
-        }
+        material.pin_body(scene, at, &self.settings.pins, others)?;
         Ok(())
     }
 
@@ -100,13 +154,16 @@ impl CadgetApp {
         };
         let session = lock_session(&self.session);
         let revision = session.doc.revision();
+        let scene = session.doc.scene();
+        let opened = scene.bodies_in(&self.tools.section_bodies);
         let fresh = self
             .cut_material
             .as_ref()
-            .is_some_and(|(r, m)| *r == revision && m.section == section);
+            .is_some_and(|(r, ids, m)| *r == revision && *ids == opened && m.section == section);
         if !fresh {
-            let material = CutMaterial::new(section, session.doc.scene().visible_bodies());
-            self.cut_material = Some((revision, material));
+            let bodies = scene.visible_bodies().filter(|b| opened.contains(&b.id));
+            let material = CutMaterial::new(section, bodies);
+            self.cut_material = Some((revision, opened, material));
         }
     }
 
@@ -173,8 +230,7 @@ impl CadgetApp {
         }
     }
 
-    /// Cuts the selected Bodies, or all visible ones, along the section
-    /// plane. The section view ends, so that both parts can be seen, and the
+    /// Cuts the Bodies the section opens along its plane. The section view ends, so that both parts can be seen, and the
     /// parts become the selection.
     pub(super) fn cut_at_section(&mut self) {
         self.cancel();
@@ -183,7 +239,7 @@ impl CadgetApp {
         let size = self.settings.pins;
         let pins = at.len();
         let cmd = Command::Cut(Cut {
-            ids: self.cut_targets(),
+            ids: self.tools.section_bodies.clone(),
             point: s.point.to_array(),
             normal: Some(s.normal.to_array()),
             pins: (pins > 0).then_some(Pins {
@@ -210,9 +266,7 @@ impl CadgetApp {
                 }
             }
         }
-        self.tools.section = None;
-        self.tools.section_pins.clear();
-        self.tools.section_mode = SectionMode::Move;
+        self.tools.end_section();
         self.set_tool(ToolKind::Select);
         self.selection = parts;
         let what = match out.modified.len() {

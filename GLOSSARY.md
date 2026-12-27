@@ -44,7 +44,7 @@ Something ready to be put into any model: a flat outline that comes with Cadget,
 _Avoid_: Component, library part, preset, stencil
 
 **Section**:
-A plane that hides one side of the scene and shows the material it passes through; it changes no Body.
+A plane that hides one side of the Bodies it opens and shows the material it passes through; it changes no Body.
 _Avoid_: Clipping plane, cross-section
 
 **Cut**:

@@ -115,13 +115,15 @@ ihren Mittelpunkt zu finden.
 
 ## Schau hinein
 
-Die Schnittansicht versteckt alles auf einer Seite einer Ebene und färbt das Material, durch das sie geht.
-Du siehst den Rand in der Wand und den Spalt dazwischen.
+Die Schnittansicht versteckt eine Seite von dem, was du auswählst, und färbt das Material, durch das die Ebene geht.
+Alles andere bleibt ganz, nimm also die Dose mit <kbd>Ctrl</kbd> + Klick dazu. Du siehst den Rand in der Wand und den Spalt dazwischen.
 
 Durchgeschnitten ist nichts: Drücke noch einmal <kbd>X</kbd>, und die Dose ist wieder ganz.
 
 ```say
 {
+  "Click the lid": "Klicke auf den Deckel",
+  "Hold Ctrl and click the box": "Halte Ctrl und klicke auf die Dose",
   "Cut across the green axis": "Schneide quer zur grünen Achse"
 }
 ```

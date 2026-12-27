@@ -50,11 +50,12 @@ Cadget makes the hole 0.3 mm wider than the screw, so that a printed or a bought
 
 ## Look inside
 
-The section view hides one side of the nut, so you see the thread from top to bottom. It starts level with
+Select the nut first. The section view hides one side of it, so you see the thread from top to bottom. It starts level with
 the ground, and an arrow key stands it up. It only shows the inside: the nut stays whole.
 
 ```cadget
 { "play": [
+  { "click": [7, 0, 30], "say": "Click the nut" },
   { "tool": "section", "section": { "point": [0, 0, 15], "normal": [0, 0, 1] } },
   { "key": "→", "say": "Stand the section up", "section": { "point": [0, 0, 15], "normal": [1, 0, 0] } }
 ] }

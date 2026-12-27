@@ -59,11 +59,16 @@ mod templates;
 mod thread;
 mod updates;
 
+/// The narrowest and lowest window: below that the cards at the top would lie
+/// on each other, in German and with a file open.
+const MIN_WINDOW: [f32; 2] = [1280.0, 640.0];
+
 pub fn run(file: Option<PathBuf>, mcp: McpOptions) -> eframe::Result {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
+            .with_min_inner_size(MIN_WINDOW)
             .with_title("Cadget")
             // The name of the .desktop file, so the desktop finds the icon.
             .with_app_id("cadget")
@@ -315,8 +320,8 @@ pub struct CadgetApp {
     orbit_pivot: Option<DVec3>,
     /// See through Bodies; for this run only, not a setting.
     transparent: bool,
-    /// What the section cuts, and the document revision it was made for.
-    cut_material: Option<(u64, CutMaterial)>,
+    /// What the section cuts, and the document revision and Bodies it was made for.
+    cut_material: Option<(u64, Vec<EntityId>, CutMaterial)>,
     pin_hover: Option<PinHover>,
     tools: Tools,
     /// The last preview Command and the scene it produces (booleans are too
@@ -461,6 +466,14 @@ impl CadgetApp {
             app.open_path(path);
         }
         if crate::devshot::section() {
+            let first = app
+                .session()
+                .doc
+                .scene()
+                .visible_bodies()
+                .next()
+                .map(|b| b.id);
+            app.selection = first.into_iter().collect();
             app.start_section();
         }
         app.report_hotkeys();
@@ -545,8 +558,9 @@ impl CadgetApp {
         if self.tools.tool == ToolKind::Section && self.tools.section_mode != SectionMode::Tilt {
             if self.tools.section_mode == SectionMode::Move
                 && self.tools.pending.is_none()
-                && self.section_across(axis)
+                && self.tools.section.is_some()
             {
+                self.section_across(axis);
                 self.status = tr!("section across the {axis} axis", axis = axis_name(axis));
             }
             return;
@@ -656,6 +670,9 @@ impl CadgetApp {
 
     /// A click at the current inference (`pointer` is the cursor, if any).
     fn click(&mut self, pointer: Option<Pos2>) {
+        if self.chooses_cut_body() {
+            return self.choose_cut_body();
+        }
         let cursor = self.cursor(self.viewport_rect, pointer);
         let step = self.tools.click(&cursor);
         self.take(step);
@@ -800,7 +817,8 @@ impl CadgetApp {
             let session = self.session();
             let scene = session.doc.scene();
             let mut ids: Vec<EntityId> = Vec::new();
-            let section = self.tools.section.as_ref();
+            let section = self.tools.section_view(scene);
+            let section = section.as_ref();
             for id in select_in_rect(scene, &to_screen, a.min(b), a.max(b), mode, section) {
                 let id = if scene.body(id).is_some() {
                     scene.child_of_context(id, self.open_group)
@@ -1075,7 +1093,8 @@ impl CadgetApp {
     fn pick(&self, ray: &Ray) -> (Option<Hit>, Option<(EntityId, DVec3)>) {
         let session = self.session();
         let scene = session.doc.scene();
-        let section = self.tools.section.as_ref();
+        let section = self.tools.section_view(scene);
+        let section = section.as_ref();
         let hit = scene.pick_visible(ray, &[], section);
         let cut = match (hit, section) {
             (None, Some(s)) => scene.section_hit(ray, &[], s),
@@ -1125,6 +1144,7 @@ impl CadgetApp {
                 self.open_group = None;
             }
         }
+        self.sync_section();
         let (alt, now, other) = ui.input(|i| {
             // keys_down, unlike events, is not emptied by handle_keys. It
             // lacks C and V, which come as Copy and Paste.
@@ -1184,7 +1204,8 @@ impl CadgetApp {
             let ray = self.ray_at(rect, p);
             let session = self.session();
             let scene = session.doc.scene();
-            let section = self.tools.section.as_ref();
+            let section = self.tools.section_view(scene);
+            let section = section.as_ref();
             let sight = Sight::new(scene, self.eye(), &project, &[], section);
             let (radius, sees) = (SNAP_RADIUS / 2.0, |p| sight.sees(p));
             edge_near(scene, &ray, &project, cursor, radius, section, &sees)
@@ -1280,6 +1301,7 @@ impl CadgetApp {
             }
             _ => Vec::new(),
         };
+        let section = self.tools.section_view(self.session().doc.scene());
         let q = Query {
             ray: self.ray_at(rect, pos),
             cursor: DVec2::new(pos.x as f64, pos.y as f64),
@@ -1289,8 +1311,8 @@ impl CadgetApp {
             constraint,
             snap,
             exclude: &exclude,
-            section: self.tools.section.as_ref(),
-            cut: self.cut_material.as_ref().map(|(_, m)| m),
+            section: section.as_ref(),
+            cut: self.cut_material.as_ref().map(|(.., m)| m),
             eye: self.eye(),
         };
         let session = self.session();

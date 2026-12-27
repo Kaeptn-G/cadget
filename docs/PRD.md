@@ -465,20 +465,23 @@ kernel, so open Bodies can be cut as well; vertices within the merge tolerance c
 plane, so planes along an existing Face leave no thin walls. Each side is one Body, even if it
 falls into separate pieces. In the window, Cut is a button of the Section tool.
 
-Section view: tool `X` starts with a plane parallel to the ground at half the height
-of the selected Bodies, else of the model. A
+Section view: tool `X` opens the selected Bodies; without any it waits for a click on one. `Ctrl` + click adds
+more, `Shift` + click takes one away, `Esc` lets go of all. Everything else stays whole, in the view and in a Cut
+(`cadget-core::section::SectionView`). The plane starts parallel to the ground at half their height. A
 click grips the plane, it follows the mouse along its normal (snapping to visible points) and a
 second click leaves it there; a typed distance works too, `Esc` puts it back. An `Alt` tap
 switches to tilting about the point gripped (arrows pick the axis, degrees can be typed). When
 moving, an arrow key sets the plane across that axis through that middle. The card
-under the toolbar has Move/Tilt/Pins, Flip (show the other side), Cut and Close. The view hides
-everything visible on the side the normal points to and fills cut material with its own colour;
-grid and guides stay whole. It changes no Body and stays on with other tools; `X` then returns to
+under the toolbar has Move/Tilt/Pins, Flip (show the other side), Cut, Keep open and Close. Above the measurement box X, Y and Z show
+which axis the plane lies across, or tilts about; a click picks another. The view hides
+those Bodies on the side the normal points to and fills cut material with its own colour;
+grid and guides stay whole. It changes no Body and ends without a cut when another tool is taken up, like with Close. With Keep open it
+stays on with other tools; `X` then returns to
 the Section tool, and `X` there (or the View menu) turns it off; the label top left tells that it is on. Picking,
 snapping and rectangle selection only see what is shown; a click on cut material selects its
-Body. Where Bodies overlap, the one with the least volume (the inner one) is shown and picked. Cut splits the selection, or without one all visible Bodies, in one undo step, then ends
+Body. Where Bodies overlap, the one with the least volume (the inner one) is shown and picked. Cut splits what the section opens, in one undo step, then ends
 the section view and selects the parts. An open Body has no inside: it is hidden on one side but
-not filled, and its cut stays open. Agents pass `section` to `render_view`.
+not filled, and its cut stays open. Agents pass `section` to `render_view`, which opens all Bodies and hides Sketch Faces and loose Edges too.
 
 While the plane stands still, the outline of cut material offers endpoints, midpoints, centers and
 Edges to snap to like any Face, e.g. to measure walls with the tape (`cadget-core::pins`,

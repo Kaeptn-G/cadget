@@ -7,7 +7,7 @@ use glam::{DVec2, DVec3};
 
 use crate::pick::{Ray, normal};
 use crate::scene::{Body, EntityId, Scene};
-use crate::section::{HAIR, Section};
+use crate::section::{HAIR, Section, SectionView};
 use crate::tolerance::MERGE_TOLERANCE;
 
 /// So many lines of sight are followed at most, some milliseconds' worth:
@@ -41,7 +41,7 @@ pub struct Sight<'a> {
     to_screen: &'a dyn Fn(DVec3) -> Option<DVec2>,
     /// The Bodies that can hide something.
     bodies: Vec<&'a Body>,
-    section: Option<&'a Section>,
+    section: Option<&'a SectionView>,
     /// How many more lines of sight are followed.
     left: Cell<usize>,
 }
@@ -55,7 +55,7 @@ impl<'a> Sight<'a> {
         eye: Option<Eye>,
         to_screen: &'a dyn Fn(DVec3) -> Option<DVec2>,
         exclude: &[EntityId],
-        section: Option<&'a Section>,
+        section: Option<&'a SectionView>,
     ) -> Self {
         let bodies = match eye {
             Some(_) => scene
@@ -120,31 +120,34 @@ impl<'a> Sight<'a> {
             return true;
         };
         self.left.set(left);
-        let (mut start, mut end) = (0.0, distance);
-        // Where the ray leaves the shown side below the surface of the cut.
-        let mut cut = None;
-        if let Some(s) = self.section {
-            let Some(shown) = s.shown_along(ray) else {
-                return false;
-            };
-            start = shown.0;
-            if shown.1 < end {
-                end = shown.1;
-                cut = (s.height(ray.origin) < -MERGE_TOLERANCE).then_some(end - 2.0 * HAIR);
-            }
-        }
-        // Of the Faces on the plane only those with their material on the shown side are there.
-        let shown = |t: f64, normal: DVec3| {
-            self.section.is_none_or(|s| {
-                let height = s.height(ray.origin + ray.dir * t);
-                height < -MERGE_TOLERANCE || height <= MERGE_TOLERANCE && normal.dot(s.normal) > 0.0
-            })
-        };
         self.bodies.iter().any(|b| {
-            b.cached().blocks(ray, [start, end], shown)
-                || cut.is_some_and(|t| inside(b, ray, t.max(0.0)))
+            let plane = self.section.and_then(|s| s.of_body(b.id));
+            hides(b, plane, ray, distance)
         })
     }
+}
+
+/// Whether `b`, cut open at `plane`, lies on `ray` before `distance`.
+fn hides(b: &Body, plane: Option<&Section>, ray: &Ray, distance: f64) -> bool {
+    let Some(s) = plane else {
+        return b.cached().blocks(ray, [0.0, distance], |_, _| true);
+    };
+    let Some((start, mut end)) = s.shown_along(ray) else {
+        return false;
+    };
+    // Where the ray leaves the shown side below the surface of the cut.
+    let mut cut = None;
+    if end < distance {
+        cut = (s.height(ray.origin) < -MERGE_TOLERANCE).then_some(end - 2.0 * HAIR);
+    } else {
+        end = distance;
+    }
+    // Of the Faces on the plane only those with their material on the shown side are there.
+    let shown = |t: f64, normal: DVec3| {
+        let height = s.height(ray.origin + ray.dir * t);
+        height < -MERGE_TOLERANCE || height <= MERGE_TOLERANCE && normal.dot(s.normal) > 0.0
+    };
+    b.cached().blocks(ray, [start, end], shown) || cut.is_some_and(|t| inside(b, ray, t.max(0.0)))
 }
 
 /// Whether `ray` is in the material of `b` at `t`: the next Face there is

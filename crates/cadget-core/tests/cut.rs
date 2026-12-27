@@ -7,7 +7,7 @@ use cadget_core::command::{
 };
 use cadget_core::inference::{Constraint, InferenceKind, Query, infer};
 use cadget_core::pins::CutMaterial;
-use cadget_core::section::Section;
+use cadget_core::section::{Section, SectionView};
 use cadget_core::select::{RectMode, select_in_rect};
 use cadget_core::{BodyKind, Command, DVec3, Document, EntityId, FaceMesh, Ray};
 use glam::DVec2;
@@ -350,7 +350,7 @@ fn picking_sees_only_what_the_section_shows() {
         origin: DVec3::new(x, 10.0, 100.0),
         dir: DVec3::NEG_Z,
     };
-    let s = Section::new(DVec3::Z * 12.0, DVec3::Z).unwrap();
+    let s = SectionView::from(Section::new(DVec3::Z * 12.0, DVec3::Z).unwrap());
     // Through the opening onto the cavity's floor; without the section onto the top.
     assert!((scene.pick(&down(10.0)).unwrap().point.z - 20.0).abs() < 1e-9);
     let hit = scene.pick_visible(&down(10.0), &[], Some(&s)).unwrap();
@@ -378,7 +378,7 @@ fn where_bodies_overlap_the_inner_one_is_hit() {
         origin: DVec3::new(x, 11.0, 100.0),
         dir: DVec3::NEG_Z,
     };
-    let s = Section::new(DVec3::Z * 10.0, DVec3::Z).unwrap();
+    let s = SectionView::from(Section::new(DVec3::Z * 10.0, DVec3::Z).unwrap());
     for inner_first in [true, false] {
         let mut doc = Document::new();
         let boxes = [([5.0; 3], [10.0; 3]), ([0.0; 3], [20.0; 3])];
@@ -389,7 +389,7 @@ fn where_bodies_overlap_the_inner_one_is_hit() {
         let scene = doc.scene();
         let hit = |x| scene.section_hit(&ray(x), &[], &s).unwrap().0;
         assert_eq!((hit(10.0), hit(2.0)), (ids[0], ids[1]));
-        let cut = CutMaterial::new(s, scene.visible_bodies());
+        let cut = CutMaterial::new(s.plane, scene.visible_bodies());
         assert_eq!(cut.bodies[0].id, ids[0]);
     }
 }
@@ -400,7 +400,7 @@ fn a_body_that_starts_at_the_plane_does_not_hide_what_is_below() {
     let low = add_box(&mut doc, [0.0; 3], [10.0, 10.0, 10.0]);
     add_box(&mut doc, [0.0, 0.0, 15.0], [10.0, 10.0, 10.0]);
     let scene = doc.scene();
-    let s = Section::new(DVec3::Z * 15.0, DVec3::Z).unwrap();
+    let s = SectionView::from(Section::new(DVec3::Z * 15.0, DVec3::Z).unwrap());
     let down = Ray {
         origin: DVec3::new(5.0, 4.0, 100.0),
         dir: DVec3::NEG_Z,
@@ -410,7 +410,7 @@ fn a_body_that_starts_at_the_plane_does_not_hide_what_is_below() {
     assert_eq!(hit.body, Some(low));
     assert!((hit.point.z - 10.0).abs() < 1e-9 && (hit.distance - 90.0).abs() < 1e-9);
     // A Face on the plane with its material below is still hit.
-    let s = Section::new(DVec3::Z * 10.0, DVec3::Z).unwrap();
+    let s = SectionView::from(Section::new(DVec3::Z * 10.0, DVec3::Z).unwrap());
     let hit = scene.pick_visible(&down, &[], Some(&s)).unwrap();
     assert!((hit.point.z - 10.0).abs() < 1e-9);
 }
@@ -421,7 +421,7 @@ fn rectangle_selection_and_snapping_see_only_what_the_section_shows() {
     let low = add_box(&mut doc, [0.0; 3], [10.0, 10.0, 10.0]);
     let high = add_box(&mut doc, [20.0, 0.0, 30.0], [10.0, 10.0, 10.0]);
     let scene = doc.scene();
-    let s = Section::new(DVec3::Z * 5.0, DVec3::Z).unwrap();
+    let s = SectionView::from(Section::new(DVec3::Z * 5.0, DVec3::Z).unwrap());
     // Seen from the front: x to the right, z up.
     let front = |p: DVec3| Some(DVec2::new(p.x, p.z));
     let select = |max: [f64; 2], section| {
@@ -576,6 +576,71 @@ fn pins_fit_mesh_bodies_and_slanted_cuts() {
     assert!((taken / hole - 1.0).abs() < 0.02, "{taken}");
 }
 
+/// Two boxes side by side and one on the first, with only the first cut open.
+#[test]
+fn a_section_can_open_only_some_bodies() {
+    let mut doc = Document::new();
+    let opened = add_box(&mut doc, [0.0; 3], [20.0, 20.0, 20.0]);
+    let whole = add_box(&mut doc, [40.0, 0.0, 0.0], [20.0, 20.0, 20.0]);
+    let above = add_box(&mut doc, [10.0, 0.0, 30.0], [10.0, 20.0, 5.0]);
+    let scene = doc.scene();
+    let s = SectionView {
+        plane: Section::new(DVec3::Z * 10.0, DVec3::Z).unwrap(),
+        bodies: Some(vec![opened]),
+    };
+    let ray = |x: f64| Ray {
+        origin: DVec3::new(x, 9.0, 100.0),
+        dir: DVec3::NEG_Z,
+    };
+    let (body, at) = scene.section_hit(&ray(4.0), &[], &s).unwrap();
+    assert!(body == opened && (at.z - 10.0).abs() < 1e-9);
+    assert!(scene.pick_visible(&ray(4.0), &[], Some(&s)).is_none());
+    for (x, body, z) in [(47.0, whole, 20.0), (14.0, above, 35.0)] {
+        assert_eq!(scene.section_hit(&ray(x), &[], &s), None);
+        let hit = scene.pick_visible(&ray(x), &[], Some(&s)).unwrap();
+        assert!(hit.body == Some(body) && (hit.point.z - z).abs() < 1e-9);
+        assert!((hit.distance - (100.0 - z)).abs() < 1e-9);
+    }
+    // What stays whole hides and attracts as ever; what is hidden does neither.
+    let to_screen = |p: DVec3| Some(DVec2::new(p.x, p.y));
+    let eye = Some(cadget_core::sight::Eye::Towards(DVec3::Z));
+    let sight = cadget_core::sight::Sight::new(scene, eye, &to_screen, &[], Some(&s));
+    for (p, seen) in [
+        ([4.0, 9.0, 10.0], true),
+        ([4.0, 9.0, 5.0], false),
+        ([14.0, 9.0, 10.0], false),
+        ([47.0, 9.0, 15.0], false),
+        ([47.0, 9.0, 20.0], true),
+    ] {
+        assert_eq!(sight.sees(DVec3::from_array(p)), seen, "{p:?}");
+    }
+    let at = |x: f64| {
+        let q = Query {
+            ray: Ray {
+                origin: DVec3::new(x, 0.0, 100.0),
+                dir: DVec3::NEG_Z,
+            },
+            cursor: DVec2::new(x, 0.0),
+            to_screen: &to_screen,
+            radius_px: 0.5,
+            start: None,
+            constraint: Constraint::None,
+            snap: true,
+            exclude: &[],
+            section: Some(&s),
+            cut: None,
+            eye,
+        };
+        infer(scene, &q).unwrap()
+    };
+    assert_eq!(at(60.0).point, DVec3::new(60.0, 0.0, 20.0));
+    assert!(at(0.0).point.z < 20.0, "the corner there is hidden");
+    let front = |p: DVec3| Some(DVec2::new(p.x, p.z));
+    let (min, max) = (DVec2::splat(-1.0), DVec2::new(70.0, 12.0));
+    let inside = select_in_rect(scene, &front, min, max, RectMode::Window, Some(&s));
+    assert_eq!(inside, [opened]);
+}
+
 #[test]
 fn the_outline_of_cut_material_can_be_snapped_to() {
     let mut doc = Document::new();
@@ -595,8 +660,8 @@ fn the_outline_of_cut_material_can_be_snapped_to() {
     }))
     .unwrap();
     let scene = doc.scene();
-    let s = Section::new(DVec3::Z * 7.0, DVec3::Z).unwrap();
-    let cut = CutMaterial::new(s, scene.visible_bodies());
+    let s = SectionView::from(Section::new(DVec3::Z * 7.0, DVec3::Z).unwrap());
+    let cut = CutMaterial::new(s.plane, scene.visible_bodies());
     assert_eq!(cut.bodies[0].faces[0].outline.len(), 4, "only the corners");
     // Tilted a little, so that points above each other are apart on screen.
     let view = |p: DVec3| Some(DVec2::new(p.x, p.y + 0.3 * p.z));

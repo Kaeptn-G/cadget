@@ -27,6 +27,38 @@ pub struct Section {
     pub normal: DVec3,
 }
 
+/// A section view: a plane, and what it opens.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SectionView {
+    pub plane: Section,
+    /// The Bodies it opens; everything else stays whole. `None` opens all
+    /// Bodies, and hides Sketch Faces and loose Edges too.
+    pub bodies: Option<Vec<EntityId>>,
+}
+
+impl From<Section> for SectionView {
+    /// Opens everything.
+    fn from(plane: Section) -> Self {
+        SectionView {
+            plane,
+            bodies: None,
+        }
+    }
+}
+
+impl SectionView {
+    /// The plane, if it opens the Body `id`.
+    pub fn of_body(&self, id: EntityId) -> Option<&Section> {
+        let opens = self.bodies.as_ref().is_none_or(|b| b.contains(&id));
+        opens.then_some(&self.plane)
+    }
+
+    /// The plane, if it hides Sketch Faces and loose Edges.
+    pub fn of_sketch(&self) -> Option<&Section> {
+        self.bodies.is_none().then_some(&self.plane)
+    }
+}
+
 /// Cut material as a section view shows it, facing the hidden side.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SectionFace {

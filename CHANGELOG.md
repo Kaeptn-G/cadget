@@ -1,5 +1,16 @@
 # What's new
 
+## Unreleased
+
+### Better
+
+- **The section view opens only what you select**, and cuts only that; everything else stays whole. If nothing is
+  selected, it asks for a body first. `Ctrl` + click adds more.
+- **See the axis of a section.** X, Y and Z at the bottom right show which axis the plane is bound to. Click another
+  one to change it.
+- **Another tool ends the section view**, without cutting anything. To work inside a body, click Keep open first.
+- **The window no longer gets too narrow for the tools.** Long file names are shortened, too.
+
 ## 0.1.8 - 2026-12-27
 
 ### New

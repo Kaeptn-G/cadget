@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::{Arc, Weak};
 
-use cadget_core::section::Section;
+use cadget_core::section::{Section, SectionView};
 use cadget_core::{Body, EntityId, FaceMesh, Scene};
 use egui_wgpu::wgpu;
 use wgpu::util::DeviceExt;
@@ -188,7 +188,7 @@ pub struct Renderer {
     scene_lines: u32,
     bodies: BodyCache<BodyGpu>,
     draws: Vec<Draw>,
-    section: Option<Section>,
+    section: Option<SectionView>,
     /// Cut material to draw, per Body (more than one if a copy is shown),
     /// with the offset of its uniform.
     caps: HashMap<EntityId, Vec<(Cap, u32)>>,
@@ -416,9 +416,9 @@ impl Renderer {
         }
     }
 
-    /// Hides what lies on the side of `section` its normal points to and fills
-    /// the material it cuts. Takes effect with the next [`Self::set_scene`].
-    pub fn set_section(&mut self, section: Option<Section>) {
+    /// Hides what lies on the side of the plane its normal points to and fills
+    /// the material it cuts, of the Bodies `section` opens. Takes effect with the next [`Self::set_scene`].
+    pub fn set_section(&mut self, section: Option<SectionView>) {
         self.section = section;
     }
 
@@ -478,10 +478,10 @@ impl Renderer {
                 }
             });
 
-        let section = self.section;
+        let section = self.section.clone();
         let mut uniforms = vec![
             DrawUniform::IDENTITY,
-            DrawUniform::IDENTITY.cut_by(section.as_ref()),
+            DrawUniform::IDENTITY.cut_by(section.as_ref().and_then(SectionView::of_sketch)),
         ];
         self.draws.clear();
         // Uniforms of cut material to be layered, with their Bodies.
@@ -501,10 +501,11 @@ impl Renderer {
                 lines: d.face.is_none(),
                 offset: uniforms.len() as u32 * self.draw_stride,
             });
-            uniforms.push(DrawUniform::of(d).cut_by(section.as_ref()));
+            let section = section.as_ref().and_then(|s| s.of_body(d.body));
+            uniforms.push(DrawUniform::of(d).cut_by(section));
             if d.face.is_none()
                 && let Some(s) = section
-                && let Some(s) = section_before(&s, d.model)
+                && let Some(s) = section_before(s, d.model)
                 && let Some(b) = scene.body(d.body)
             {
                 let cached = old_caps.get_mut(&b.id).and_then(|caps| {
@@ -624,9 +625,9 @@ impl Renderer {
         let view_dir = (camera.eye() - camera.target).normalize();
         let right = glam::DVec3::Z.cross(view_dir).normalize_or(glam::DVec3::X);
         let light = view_dir * 0.6 + glam::DVec3::Z * 0.9 + right * 0.45;
-        let above = self.section.is_some_and(|s| match camera.ortho {
-            true => view_dir.dot(s.normal) > 0.0,
-            false => s.height(camera.eye()) > 0.0,
+        let above = self.section.as_ref().is_some_and(|s| match camera.ortho {
+            true => view_dir.dot(s.plane.normal) > 0.0,
+            false => s.plane.height(camera.eye()) > 0.0,
         });
         let above = f32::from(u8::from(above));
         let u = Uniforms {

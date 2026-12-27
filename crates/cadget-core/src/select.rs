@@ -7,7 +7,7 @@ use glam::{DVec2, DVec3};
 
 use crate::pick::Ray;
 use crate::scene::{BodyKind, EntityId, Scene};
-use crate::section::Section;
+use crate::section::{Section, SectionView};
 use crate::triangulate::point_in_polygon;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,11 +29,12 @@ pub fn select_in_rect(
     min: DVec2,
     max: DVec2,
     mode: RectMode,
-    section: Option<&Section>,
+    section: Option<&SectionView>,
 ) -> Vec<EntityId> {
     let mut out = Vec::new();
-    let hit = |mut loops: Vec<Vec<DVec3>>| {
-        if let Some(s) = section {
+    let sketch = section.and_then(SectionView::of_sketch);
+    let hit = |mut loops: Vec<Vec<DVec3>>, cut: Option<&Section>| {
+        if let Some(s) = cut {
             for l in &mut loops {
                 *l = s.clip_ring(l);
             }
@@ -42,13 +43,13 @@ pub fn select_in_rect(
         !loops.is_empty() && hit(&loops, to_screen, min, max, mode)
     };
     for s in &scene.sketch {
-        if hit(s.loops().cloned().collect()) {
+        if hit(s.loops().cloned().collect(), sketch) {
             out.push(s.id);
         }
     }
     // An Edge is a two-point loop: its closing segment is the Edge itself.
     for e in &scene.edges {
-        if hit(vec![vec![e.a, e.b]]) {
+        if hit(vec![vec![e.a, e.b]], sketch) {
             out.push(e.id);
         }
     }
@@ -65,7 +66,7 @@ pub fn select_in_rect(
             .flat_map(|f| f.loops())
             .map(|l| b.mesh.loop_points(l))
             .collect();
-        if hit(loops) {
+        if hit(loops, section.and_then(|s| s.of_body(b.id))) {
             out.push(b.id);
         }
     }
@@ -126,7 +127,7 @@ pub fn sharp_edge_near(
     to_screen: &dyn Fn(DVec3) -> Option<DVec2>,
     cursor: DVec2,
     radius_px: f64,
-    section: Option<&Section>,
+    section: Option<&SectionView>,
     sees: &dyn Fn(DVec3) -> bool,
 ) -> Option<(EntityId, usize)> {
     let mut near = Vec::new();
@@ -135,9 +136,10 @@ pub fn sharp_edge_near(
         .filter(|b| b.kind == BodyKind::Editable)
     {
         let cached = body.cached();
+        let cut = section.and_then(|s| s.of_body(body.id));
         for (i, e) in cached.feature_edges().0.iter().enumerate() {
             let ends = e.map(|v| body.mesh.vertices[v as usize]);
-            if let Some((d, p)) = distance_on_screen(ends, ray, to_screen, cursor, section)
+            if let Some((d, p)) = distance_on_screen(ends, ray, to_screen, cursor, cut)
                 && d <= radius_px
             {
                 near.push((d, p, (body.id, i)));
@@ -180,14 +182,15 @@ pub fn edge_near(
     to_screen: &dyn Fn(DVec3) -> Option<DVec2>,
     cursor: DVec2,
     radius_px: f64,
-    section: Option<&Section>,
+    section: Option<&SectionView>,
     sees: &dyn Fn(DVec3) -> bool,
 ) -> Option<EntityId> {
+    let cut = section.and_then(SectionView::of_sketch);
     scene
         .edges
         .iter()
         .filter_map(|e| {
-            let (d, p) = distance_on_screen([e.a, e.b], ray, to_screen, cursor, section)?;
+            let (d, p) = distance_on_screen([e.a, e.b], ray, to_screen, cursor, cut)?;
             (d <= radius_px && sees(p)).then_some((d, e.id))
         })
         .min_by(|x, y| x.0.total_cmp(&y.0))

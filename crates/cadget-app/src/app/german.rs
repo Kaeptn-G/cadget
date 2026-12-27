@@ -136,7 +136,11 @@ fn crowded_anywhere(size: Vec2) -> Vec<String> {
             h.run(vec![egui::Event::PointerGone]);
         }
     }
+    h.app.selection.clear();
     h.app.start_section();
+    look(&mut h, "a section without a body");
+    h.app.selection = vec![id];
+    h.run(Vec::new());
     for mode in [SectionMode::Move, SectionMode::Tilt, SectionMode::Pins] {
         let step = h.app.tools.set_section_mode(mode);
         h.app.take(step);
@@ -156,8 +160,7 @@ fn crowded_anywhere(size: Vec2) -> Vec<String> {
 
 #[test]
 fn german_texts_have_room_in_the_cards() {
-    // The size the window starts with, and about the narrowest in which the
-    // toolbar fits.
+    // The size the window starts with, and a narrow one, as on a small screen.
     for size in [Vec2::new(1280.0, 800.0), Vec2::new(760.0, 700.0)] {
         lang::set(Language::English);
         let english = crowded_anywhere(size);
@@ -165,6 +168,33 @@ fn german_texts_have_room_in_the_cards() {
         lang::set(Language::German);
         let german = crowded_anywhere(size);
         assert!(german.is_empty(), "{size}: {german:#?}");
+    }
+}
+
+#[test]
+fn the_cards_at_the_top_have_room_in_the_narrowest_window() {
+    for language in [Language::English, Language::German] {
+        lang::set(language);
+        for name in ["a.cadget", "a very long name of a part, version 12.cadget"] {
+            for agent in [None, Some(Err("no port".to_string()))] {
+                let mut h = Harness::new();
+                h.size = Vec2::from(MIN_WINDOW);
+                h.app.mcp.server = agent;
+                h.app.session().path = Some(name.into());
+                h.draw(0.0);
+                for _ in 0..5 {
+                    h.run(Vec::new());
+                }
+                let card = |id: &str| {
+                    let rect = h.ctx.memory(|m| m.area_rect(egui::Id::unique(id)));
+                    rect.expect("the card is there")
+                };
+                let (header, tools) = (card("cadget header"), card("cadget tools"));
+                let agent = card("cadget agent");
+                assert!(header.right() < tools.left(), "{name}: {header} {tools}");
+                assert!(tools.right() < agent.left(), "{name}: {tools} {agent}");
+            }
+        }
     }
 }
 

@@ -17,11 +17,12 @@ ist 9 mm dick, das lässt Platz für die Stifte.
 
 ## Schau hinein und höhle sie aus
 
-Was du nicht siehst, kannst du nicht anklicken. Die Schnittansicht versteckt die obere Hälfte, und du kommst an die innere
-Kugel. {{Subtract}} nimmt den zweiten Körper, den du anklickst, vom ersten weg.
+Was du nicht siehst, kannst du nicht anklicken. Die Schnittansicht öffnet den Körper, den du auswählst: Sie versteckt die obere
+Hälfte der äußeren Kugel, und du kommst an die innere. Ein anderes Werkzeug würde die Ansicht beenden, klicke darum zuerst auf {{Keep open}}. {{Subtract}} nimmt den zweiten Körper, den du anklickst, vom ersten weg.
 
 ```say
 {
+  "Click the outer ball": "Klicke auf die äußere Kugel",
   "Click the outer ball near its rim": "Klicke nahe am Rand auf die äußere Kugel",
   "Click the inner ball": "Klicke auf die innere Kugel"
 }

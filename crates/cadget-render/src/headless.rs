@@ -1,20 +1,20 @@
 //! Headless rendering to PNG, without a window (used by the `render_view` agent tool).
 
 use cadget_core::Scene;
-use cadget_core::section::Section;
+use cadget_core::section::SectionView;
 use egui_wgpu::wgpu;
 
 use crate::{BodyDraw, Camera, Highlight, Palette, Renderer, SceneGeometry, body_draws};
 
 /// How [`render_png`] shows a scene.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewOptions {
     /// Draw the ground grid and axes.
     pub grid: bool,
     /// See through Bodies ([`Renderer::set_transparent`]).
     pub transparent: bool,
     /// Show only one side of a plane ([`Renderer::set_section`]).
-    pub section: Option<Section>,
+    pub section: Option<SectionView>,
 }
 
 /// Renders `scene` from `camera` and returns a PNG image.
@@ -151,7 +151,9 @@ fn render_draws(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use cadget_core::EntityId;
     use cadget_core::command::{DrawRectangle, PushPull};
+    use cadget_core::section::Section;
     use cadget_core::{Command, Document};
 
     fn add_box(doc: &mut Document, lo: [f64; 3], size: f64) {
@@ -205,7 +207,7 @@ mod tests {
     /// Shows what lies below z = `z`.
     fn below(z: f64) -> ViewOptions {
         ViewOptions {
-            section: Section::new(glam::DVec3::Z * z, glam::DVec3::Z),
+            section: Section::new(glam::DVec3::Z * z, glam::DVec3::Z).map(SectionView::from),
             ..Default::default()
         }
     }
@@ -246,6 +248,26 @@ mod tests {
         // Along the top Face the material ends there: nothing is cut, and
         // the Face is shown.
         assert_eq!(view(doc.scene(), below(20.0)).unwrap(), whole);
+    }
+
+    #[test]
+    fn a_section_can_leave_other_bodies_whole() {
+        let mut doc = Document::new();
+        add_box(&mut doc, [0.0; 3], 8.0);
+        add_box(&mut doc, [12.0, 0.0, 0.0], 8.0);
+        let opening = |bodies: Option<Vec<EntityId>>| ViewOptions {
+            section: below(4.0).section.map(|s| SectionView { bodies, ..s }),
+            ..Default::default()
+        };
+        let first = doc.scene().bodies[0].id;
+        let Some(both) = view(doc.scene(), opening(None)) else {
+            return;
+        };
+        let one = cut_pixels(&view(doc.scene(), opening(Some(vec![first]))).unwrap());
+        let both = cut_pixels(&both);
+        assert!(one > 100 && one < both * 3 / 4, "{one} of {both} pixels");
+        let whole = view(doc.scene(), ViewOptions::default()).unwrap();
+        assert_eq!(view(doc.scene(), opening(Some(Vec::new()))).unwrap(), whole);
     }
 
     #[test]

@@ -231,6 +231,7 @@ fn lay_a_face_flat() {
 fn section_moves_by_distance_goes_back_on_escape_and_cuts() {
     let (mut h, _) = with_box(ToolKind::Select);
     h.key(Key::X);
+    h.click(v(10.0, 10.0, 10.0));
     let height = |h: &Harness| h.app.tools.section.unwrap().point.z;
     let from = height(&h);
     h.click(v(10.0, 10.0, from));
@@ -543,6 +544,121 @@ fn the_section_starts_through_the_selection() {
     assert_eq!(h.scene().bodies.len(), 3);
     assert_eq!(h.bounds(id)[1][2], 5.0);
     assert_eq!(h.bounds(other)[1][2], 60.0);
+}
+
+#[test]
+fn another_tool_ends_the_section_view_without_a_cut() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    let before = undo_steps(&h);
+    for tool in [Key::M, Key::B, Key::Space] {
+        h.select(&[v(10.0, 10.0, 10.0)]);
+        h.key(Key::X);
+        h.key(Key::ArrowRight);
+        assert!(h.app.tools.section.is_some());
+        h.key(tool);
+        assert!(h.app.tools.section.is_none(), "{tool:?}");
+    }
+    // Also while the plane follows the mouse.
+    h.app.selection = vec![id];
+    h.key(Key::X);
+    h.click(v(10.0, 10.0, 5.0));
+    assert!(h.app.tools.pending.is_some());
+    h.app.set_tool(ToolKind::Line);
+    assert!(h.app.tools.section.is_none() && h.app.tools.pending.is_none());
+    assert_eq!((h.scene().bodies.len(), undo_steps(&h)), (1, before));
+    // Unless it is to stay: then it keeps its Bodies, whatever is selected.
+    h.key(Key::X);
+    h.run(Vec::new());
+    h.press("Keep open");
+    h.key(Key::T);
+    h.app.selection.clear();
+    h.run(Vec::new());
+    assert!(h.app.tools.section.is_some());
+    h.key(Key::X);
+    assert_eq!(h.app.selection, [id]);
+    h.key(Key::X);
+    assert!(h.app.tools.section.is_none() && !h.app.tools.section_kept);
+    // A view that was kept ends with its Body.
+    h.app.selection = vec![id];
+    h.key(Key::X);
+    h.run(Vec::new());
+    h.press("Keep open");
+    h.app.set_tool(ToolKind::Tape);
+    h.app.delete_selected();
+    h.run(Vec::new());
+    assert!(h.app.tools.section.is_none());
+}
+
+#[test]
+fn the_section_tool_asks_for_a_body_and_opens_only_that() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    let other = h.boxed(v(40.0, 0.0, 0.0), v(10.0, 10.0, 40.0));
+    let opened = |h: &Harness| h.app.tools.section_view(&h.scene()).and_then(|s| s.bodies);
+    h.key(Key::X);
+    h.run(Vec::new());
+    assert!(opened(&h).is_none() && !h.shows("Lock"));
+    assert!(h.app.status.contains("click the body"), "{}", h.app.status);
+    // Beside everything nothing happens.
+    h.click(v(-30.0, 10.0, 0.0));
+    assert!(opened(&h).is_none() && h.app.tools.tool == ToolKind::Section);
+    h.click(v(10.0, 10.0, 10.0));
+    assert_eq!(opened(&h), Some(vec![id]));
+    assert_eq!(h.app.tools.section.unwrap().point.z, 5.0);
+    assert!(h.app.tools.pending.is_none(), "the plane stays");
+    // The other one is whole; Ctrl adds it and leaves the plane where it is.
+    h.modifiers = Modifiers::COMMAND;
+    h.click(v(45.0, 5.0, 40.0));
+    h.modifiers = Modifiers::NONE;
+    h.run(Vec::new());
+    assert_eq!(opened(&h), Some(vec![id, other]));
+    assert_eq!(h.app.tools.section.unwrap().point.z, 5.0);
+    // Shift takes one away, by its cut material too.
+    h.modifiers = Modifiers::SHIFT;
+    h.click(v(45.0, 5.0, 5.0));
+    h.modifiers = Modifiers::NONE;
+    h.run(Vec::new());
+    assert_eq!(opened(&h), Some(vec![id]));
+    // Esc lets go of it, and the tool asks again.
+    h.key(Key::Escape);
+    h.run(Vec::new());
+    assert!(opened(&h).is_none() && h.app.tools.tool == ToolKind::Section);
+    // The plane goes through the middle of the next one.
+    h.click(v(45.0, 5.0, 40.0));
+    assert_eq!(h.app.tools.section.unwrap().point.z, 20.0);
+    h.app.selection = vec![id];
+    h.run(Vec::new());
+    assert_eq!(h.app.tools.section.unwrap().point.z, 5.0);
+    h.press("Cut");
+    assert_eq!(h.scene().bodies.len(), 3, "{}", h.app.status);
+    assert_eq!(h.bounds(id)[1][2], 5.0);
+    assert_eq!(h.bounds(other)[1][2], 40.0);
+}
+
+#[test]
+fn the_axis_of_the_section_shows_and_can_be_clicked() {
+    let (mut h, _) = with_box(ToolKind::Select);
+    let axis = |h: &Harness| h.app.tools.section_axis();
+    h.key(Key::X);
+    h.click(v(10.0, 10.0, 10.0));
+    h.run(Vec::new());
+    assert!(h.shows("Lock"));
+    assert_eq!(axis(&h), Some(Axis::Z));
+    h.press("X");
+    assert_eq!(axis(&h), Some(Axis::X));
+    assert!(h.app.tools.pending.is_none());
+    // The plane across X cannot tilt about X.
+    h.alt_tap();
+    assert_eq!(axis(&h), Some(Axis::Y));
+    h.press("Z");
+    assert_eq!(axis(&h), Some(Axis::Z));
+    h.click(v(10.0, 10.0, 5.0));
+    h.enter("30");
+    // Slanted, it lies across no axis.
+    h.alt_tap();
+    assert_eq!(axis(&h), None);
+    h.key(Key::Space);
+    h.run(Vec::new());
+    assert!(!h.shows("Lock"));
 }
 
 /// The cylinder's bottom circle, on screen inside the top one, is behind the Body.

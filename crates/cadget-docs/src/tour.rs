@@ -74,7 +74,14 @@ pub struct SectionAt {
     pub point: [f64; 3],
     /// Towards the hidden side.
     pub normal: [f64; 3],
+    /// The Bodies it opens, as `"body@x,y,z"`; the others stay whole. Without
+    /// any, those of the section before, or the only one there is.
+    #[serde(default)]
+    pub bodies: Vec<String>,
 }
+
+/// A section view that is on, with the Bodies it opens.
+type Opened = (SectionAt, Vec<EntityId>);
 
 /// The card the app shows below the toolbar while a tool is in hand: its
 /// buttons, and which of them is on at first, if any.
@@ -87,7 +94,7 @@ pub const CARDS: [(Icon, &[&str], &str); 6] = [
     (Icon::Scale, &["Whole", "Face"], "Whole"),
     (
         Icon::Section,
-        &["Move", "Tilt", "Pins", "Flip", "Cut", "Close"],
+        &["Move", "Tilt", "Pins", "Flip", "Cut", "Keep open", "Close"],
         "Move",
     ),
     (
@@ -170,6 +177,7 @@ pub fn load(source: &str) -> Result<Tour, String> {
         let mut hand = Hand {
             tool: tool_with(Icon::Select),
             shown: start_shown.clone(),
+            keep_open: plan.keep_section,
             ..Hand::default()
         };
         for (i, m) in plan.play.into_iter().enumerate() {
@@ -325,6 +333,8 @@ fn parse<T: DeserializeOwned + Default>(source: &str, mark: &str) -> Result<Raw<
 /// What the reader has done so far, to check that the next move can follow.
 #[derive(Default)]
 struct Hand {
+    /// The section view stays on with other tools.
+    keep_open: bool,
     tool: Option<Tool>,
     clicked: Option<DVec3>,
     /// The button that is on, if it was clicked.
@@ -342,7 +352,7 @@ fn tool_with(icon: Icon) -> Option<Tool> {
 fn perform(
     doc: &mut Document,
     m: Move,
-    section: &mut Option<SectionAt>,
+    section: &mut Option<Opened>,
     hand: &mut Hand,
 ) -> Result<Done, String> {
     let kinds = [
@@ -363,6 +373,14 @@ fn perform(
             let t = TOOLS.iter().find(|t| t.name.eq_ignore_ascii_case(name));
             hand.tool = Some(*t.ok_or_else(|| format!("no tool '{name}'"))?);
             hand.button = None;
+            if section.is_some()
+                && !hand.keep_open
+                && hand.tool.is_some_and(|t| t.icon != Icon::Section)
+            {
+                return Err(
+                    "another tool ends the section view without the button Keep open".into(),
+                );
+            }
             hand.tool
         }
         None => None,
@@ -374,13 +392,17 @@ fn perform(
         if !card.is_some_and(|c| c.1.contains(&name.as_str())) {
             return Err(format!("the tool in hand has no button '{name}'"));
         }
-        hand.button = m.button.clone();
+        if name == "Keep open" {
+            hand.keep_open = !hand.keep_open;
+        } else {
+            hand.button = m.button.clone();
+        }
     }
     if let Some(p) = m.click {
         hand.clicked = Some(DVec3::from_array(p));
     }
     if m.pin {
-        let on = |at: &SectionAt| {
+        let on = |(at, _): &Opened| {
             let off = DVec3::from_array(at.point) - hand.clicked.unwrap_or(DVec3::INFINITY);
             off.dot(DVec3::from_array(at.normal)).abs() < ON_FACE
         };
@@ -390,8 +412,11 @@ fn perform(
         hand.pins.extend(hand.clicked);
     }
     let selecting = hand.tool.is_some_and(|t| t.icon == Icon::Select);
+    // The Section tool selects what it opens with Ctrl, too.
+    let adding = m.ctrl && hand.tool.is_some_and(|t| t.icon == Icon::Section);
+    let selecting = selecting || adding;
     if m.ctrl && !(selecting && m.click.is_some()) {
-        return Err("'ctrl' is for clicks with Select".into());
+        return Err("'ctrl' is for clicks with Select or Section".into());
     }
     let mut selects = None;
     if let (true, Some(p)) = (selecting, m.click) {
@@ -426,6 +451,7 @@ fn perform(
         if matches!(cmd, Command::Cut(_)) {
             // As in the app, the section view ends.
             *section = None;
+            hand.keep_open = false;
             hand.pins.clear();
             hand.tool = tool_with(Icon::Select);
         }
@@ -435,8 +461,22 @@ fn perform(
     if let Some(b) = doc.scene().bodies.iter().find(broken) {
         return Err(format!("'{}' is not manifold", b.name));
     }
-    if m.section.is_some() {
-        *section = m.section.clone();
+    if let Some(at) = &m.section {
+        let mut ids = Vec::new();
+        for b in &at.bodies {
+            match resolve(&Value::from(b.as_str()), doc.scene(), &Shown::default())?.as_u64() {
+                Some(id) => ids.push(EntityId(id)),
+                None => return Err(format!("section: '{b}' is no body")),
+            }
+        }
+        if ids.is_empty() {
+            ids = match (section.take(), &doc.scene().bodies[..]) {
+                (Some((_, before)), _) => before,
+                (None, [only]) => vec![only.id],
+                _ => return Err("section: which bodies does it open?".into()),
+            };
+        }
+        *section = Some((at.clone(), ids));
     }
     // Cutting a big model open takes a while.
     if m.run.is_some() || m.undo > 0 || m.section.is_some() || m.pin {
@@ -454,9 +494,9 @@ fn perform(
 }
 
 /// What is seen of `doc` with a section view, if it is on.
-fn show(doc: &Document, section: &Option<SectionAt>, pins: &[DVec3]) -> Result<Shown, String> {
+fn show(doc: &Document, section: &Option<Opened>, pins: &[DVec3]) -> Result<Shown, String> {
     let mut shown = match section {
-        Some(at) => cut_open(doc, at)?,
+        Some((at, ids)) => cut_open(doc, at, ids)?,
         None => Shown {
             scene: doc.scene().clone(),
             ..Shown::default()
@@ -585,9 +625,9 @@ fn check_guide(typed: &str, g: &AddGuide, clicked: Option<DVec3>) -> Result<(), 
     }
 }
 
-/// The model cut at a plane, without the hidden side. Cutting a copy gives
+/// The model with the Bodies `ids` cut at a plane, without their hidden side. Cutting a copy gives
 /// closed Bodies with the cut material as Faces.
-fn cut_open(doc: &Document, at: &SectionAt) -> Result<Shown, String> {
+fn cut_open(doc: &Document, at: &SectionAt, ids: &[EntityId]) -> Result<Shown, String> {
     let (point, normal) = (DVec3::from_array(at.point), DVec3::from_array(at.normal));
     let section = Section::new(point, normal).ok_or("section: the normal is zero")?;
     let mut copy = doc.clone();
@@ -595,6 +635,7 @@ fn cut_open(doc: &Document, at: &SectionAt) -> Result<Shown, String> {
         .execute(&Command::Cut(Cut {
             point: at.point,
             normal: Some(at.normal),
+            ids: ids.to_vec(),
             ..Cut::default()
         }))
         .map_err(|e| format!("section: {e}"))?;
@@ -602,7 +643,8 @@ fn cut_open(doc: &Document, at: &SectionAt) -> Result<Shown, String> {
     // Bodies the plane misses may lie wholly on the hidden side.
     scene.bodies.retain(|b| {
         !out.created.contains(&b.id)
-            && (b.mesh.vertices.iter()).any(|v| section.height(*v) < -ON_FACE)
+            && (!ids.contains(&b.id)
+                || (b.mesh.vertices.iter()).any(|v| section.height(*v) < -ON_FACE))
     });
     Ok(Shown {
         scene,
@@ -909,6 +951,13 @@ Mehr Text.
             ))
         };
         let pin = r#"{ "click": [10, 5, 2], "say": "Click", "pin": true },"#;
+        let look = |keep: &str| {
+            with(&format!(
+                r#"{{ "tool": "section", "section": {{ "point": [0, 0, 2], "normal": [0, 0, 1] }} }}, {keep} {{ "tool": "move" }}"#
+            ))
+        };
+        assert!(look(r#"{ "button": "Keep open" },"#).is_ok());
+        assert!(look("").unwrap_err().contains("Keep open"));
         let sizes = r#", "pins": { "at": [[10, 5, 2]], "diameter": 2, "depth": 1 }"#;
         let t = tour(true, pin, sizes).unwrap();
         let cut = &t.steps[3];

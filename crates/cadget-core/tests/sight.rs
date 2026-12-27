@@ -7,7 +7,7 @@ use cadget_core::command::{
 use cadget_core::inference::{
     Constraint, Inference, InferenceKind as K, Query, hovered_circle_centers, infer,
 };
-use cadget_core::section::Section;
+use cadget_core::section::{Section, SectionView};
 use cadget_core::select::{edge_near, guide_near};
 use cadget_core::sight::{Eye, Sight};
 use cadget_core::{Command, DVec3, Document, EntityId, Ray, Scene};
@@ -125,7 +125,7 @@ impl View {
         scene: &Scene,
         p: DVec3,
         exclude: &[EntityId],
-        s: Option<&Section>,
+        s: Option<&SectionView>,
     ) -> bool {
         let to_screen = |p| self.to_screen(p);
         Sight::new(scene, Some(self.eye()), &to_screen, exclude, s).sees(p)
@@ -370,7 +370,7 @@ fn a_section_opens_the_view_and_its_cut_material_closes_it() {
     let top = View::new(v(0.02, -0.03, 1.0), Some(200.0));
     let corner = v(35.0, 35.0, 5.0);
     let under_wall = v(38.0, 38.0, 0.0);
-    let s = Section::new(DVec3::Z * 20.0, DVec3::Z).unwrap();
+    let s = SectionView::from(Section::new(DVec3::Z * 20.0, DVec3::Z).unwrap());
     let sees = |p, exclude: &[_], s| top.sees_with(scene, p, exclude, s);
     assert!(!sees(corner, &[], None), "under the lid");
     assert!(sees(corner, &[lid], None));
@@ -383,7 +383,7 @@ fn a_section_opens_the_view_and_its_cut_material_closes_it() {
         assert!(sees(p, &[], Some(&s)), "{p}");
     }
     // A plane along the top of the pot: its Face there hides what is below.
-    let s = Section::new(DVec3::Z * 30.0, DVec3::Z).unwrap();
+    let s = SectionView::from(Section::new(DVec3::Z * 30.0, DVec3::Z).unwrap());
     assert!(sees(corner, &[], Some(&s)) && !sees(under_wall, &[], Some(&s)));
     // The lid stands on this plane: its lower Face is not there from either side.
     assert!(sees(corner, &[pot], Some(&s)));

@@ -25,7 +25,8 @@ fn main() {
                 section: std::env::var("SECTION")
                     .ok()
                     .and_then(|z| z.parse::<f64>().ok())
-                    .and_then(|z| Section::new(glam::DVec3::Z * z, glam::DVec3::Z)),
+                    .and_then(|z| Section::new(glam::DVec3::Z * z, glam::DVec3::Z))
+                    .map(Into::into),
             },
         )
         .unwrap(),

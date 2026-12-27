@@ -43,6 +43,9 @@ impl CadgetApp {
             hovered_entities: match (self.tools.tool, &self.tools.preview, self.tools.pending) {
                 (ToolKind::Scale, ..) if self.tools.scale_faces => Vec::new(),
                 (ToolKind::Edges, ..) => self.whole_body_to_pick().into_iter().collect(),
+                (ToolKind::Section, ..) if self.chooses_cut_body() => {
+                    self.cut_body_at_cursor().into_iter().collect()
+                }
                 (ToolKind::Boolean, None, _) => self.hovered_body().into_iter().collect(),
                 (
                     ToolKind::Select
@@ -117,11 +120,11 @@ impl CadgetApp {
             d / 80.0,
             &palette,
         );
-        // The Section tool shows its plane as a frame around the model.
+        // The Section tool shows its plane as a frame around what it would cut.
         if let (ToolKind::Section, Some(s), Some((lo, hi))) = (
             self.tools.tool,
             self.tools.section,
-            Self::visible_bounds(&shown_scene),
+            cadget_core::measure::bounds(&shown_scene, &self.tools.section_bodies),
         ) {
             let [r, g, b, _] = palette.select;
             geometry.add_loop(&section_frame(&s, lo, hi), [r, g, b, 1.0]);
@@ -147,7 +150,8 @@ impl CadgetApp {
         ];
         vp.renderer.set_palette(palette);
         vp.renderer.set_transparent(self.transparent);
-        vp.renderer.set_section(self.tools.section);
+        vp.renderer
+            .set_section(self.tools.section_view(&shown_scene));
         vp.renderer.set_scene(&shown_scene, &draws, &geometry);
         let recreated = vp.renderer.render(&self.camera, size);
         if recreated || vp.texture.is_none() {

@@ -43,11 +43,12 @@ Cadget macht das Loch 0,3 mm weiter als die Schraube, damit sich eine gedruckte 
 
 ## Schau hinein
 
-Die Schnittansicht versteckt eine Seite der Mutter, und du siehst das Gewinde von oben bis unten. Am Anfang liegt
+Wähle zuerst die Mutter aus. Die Schnittansicht versteckt eine Seite von ihr, und du siehst das Gewinde von oben bis unten. Am Anfang liegt
 sie parallel zum Boden, eine Pfeiltaste stellt sie auf. Sie zeigt nur das Innere: Die Mutter bleibt ganz.
 
 ```say
 {
+  "Click the nut": "Klicke auf die Mutter",
   "Stand the section up": "Stelle den Schnitt auf"
 }
 ```

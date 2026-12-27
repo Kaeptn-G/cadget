@@ -4,7 +4,7 @@ use glam::DVec3;
 
 use crate::mesh::Triangle;
 use crate::scene::{Body, EntityId, Scene};
-use crate::section::{HAIR, Section};
+use crate::section::{HAIR, Section, SectionView};
 use crate::triangulate::triangulate_with_holes;
 
 #[derive(Clone, Copy, Debug)]
@@ -103,6 +103,13 @@ fn pick_from_plane(b: &Body, ray: &Ray) -> Option<(f64, Triangle)> {
         .map(|(t, tri)| (t + 2.0 * HAIR, tri))
 }
 
+/// What a ray meets first in a section view.
+enum First {
+    Face(Hit),
+    /// Cut material of this Body.
+    Cut(EntityId),
+}
+
 impl Scene {
     /// Nearest Face hit by `ray`.
     pub fn pick(&self, ray: &Ray) -> Option<Hit> {
@@ -121,24 +128,12 @@ impl Scene {
         &self,
         ray: &Ray,
         exclude: &[EntityId],
-        section: Option<&Section>,
+        section: Option<&SectionView>,
     ) -> Option<Hit> {
-        let Some(s) = section else {
-            return self.nearest(ray, exclude, false);
-        };
-        let (start, end) = s.shown_along(ray)?;
-        if self.cut_body(ray, start, exclude).is_some() {
-            return None;
+        match self.first(ray, exclude, section)? {
+            First::Face(hit) => Some(hit),
+            First::Cut(_) => None,
         }
-        let from = Ray {
-            origin: ray.origin + ray.dir * start,
-            dir: ray.dir,
-        };
-        let hit = self.nearest(&from, exclude, start > 0.0)?;
-        (hit.distance <= end - start).then_some(Hit {
-            distance: hit.distance + start,
-            ..hit
-        })
     }
 
     /// The Body whose material cut by `section` is what `ray` hits first, and
@@ -147,35 +142,33 @@ impl Scene {
         &self,
         ray: &Ray,
         exclude: &[EntityId],
-        section: &Section,
+        section: &SectionView,
     ) -> Option<(EntityId, DVec3)> {
-        let (start, _) = section.shown_along(ray)?;
-        let body = self.cut_body(ray, start, exclude)?;
-        Some((body, ray.hit_plane(section.point, section.normal)?))
+        match self.first(ray, exclude, Some(section))? {
+            First::Face(_) => None,
+            First::Cut(body) => {
+                let s = &section.plane;
+                Some((body, ray.hit_plane(s.point, s.normal)?))
+            }
+        }
     }
 
-    /// The closed Body `ray` is inside of at `start`, where it leaves the
-    /// hidden side: the next Face it meets there is seen from behind. Where
-    /// Bodies overlap it is the one with the least volume, the inner one.
-    fn cut_body(&self, ray: &Ray, start: f64, exclude: &[EntityId]) -> Option<EntityId> {
-        if start <= 0.0 {
-            return None;
-        }
-        let from = Ray {
+    /// What `ray` hits first of what `section` shows.
+    fn first(
+        &self,
+        ray: &Ray,
+        exclude: &[EntityId],
+        section: Option<&SectionView>,
+    ) -> Option<First> {
+        // The stretch of the ray to look at, for what a plane cuts or not.
+        let stretch = |cut: Option<&Section>| match cut {
+            Some(s) => s.shown_along(ray),
+            None => Some((0.0, f64::INFINITY)),
+        };
+        let after = |start: f64| Ray {
             origin: ray.origin + ray.dir * start,
             dir: ray.dir,
         };
-        self.visible_bodies()
-            .filter(|b| !exclude.contains(&b.id) && b.cached().is_closed())
-            .filter(|b| {
-                pick_from_plane(b, &from).is_some_and(|(_, tri)| normal(b, &tri).dot(ray.dir) > 0.0)
-            })
-            .min_by(|a, b| a.cached().volume().total_cmp(&b.cached().volume()))
-            .map(|b| b.id)
-    }
-
-    /// Nearest Face hit; `from_plane` if `ray` starts [`HAIR`] before a section plane.
-    fn nearest(&self, ray: &Ray, exclude: &[EntityId], from_plane: bool) -> Option<Hit> {
         let mut best: Option<Hit> = None;
         let mut consider = |t: f64, face, body, normal| {
             if best.is_none_or(|b| t < b.distance) {
@@ -188,24 +181,52 @@ impl Scene {
                 });
             }
         };
-        for s in self.sketch.iter().filter(|s| !exclude.contains(&s.id)) {
-            let all: Vec<DVec3> = s.loops().flatten().copied().collect();
-            for [i, j, k] in triangulate_with_holes(&s.outline, &s.holes, s.normal) {
-                if let Some(t) = ray.hit_triangle(all[i], all[j], all[k]) {
-                    consider(t, s.id, None, s.normal);
+        if let Some((start, end)) = stretch(section.and_then(SectionView::of_sketch)) {
+            let from = after(start);
+            for s in self.sketch.iter().filter(|s| !exclude.contains(&s.id)) {
+                let all: Vec<DVec3> = s.loops().flatten().copied().collect();
+                for [i, j, k] in triangulate_with_holes(&s.outline, &s.holes, s.normal) {
+                    if let Some(t) = from.hit_triangle(all[i], all[j], all[k])
+                        && t <= end - start
+                    {
+                        consider(t + start, s.id, None, s.normal);
+                    }
                 }
             }
         }
+        // Where the ray enters material at the plane: the ray parameter just
+        // before, the volume and the Body. Where Bodies overlap, the one with
+        // the least volume counts, the inner one.
+        let mut cut: Option<(f64, f64, EntityId)> = None;
         for b in self.visible_bodies().filter(|b| !exclude.contains(&b.id)) {
-            let hit = if from_plane {
-                pick_from_plane(b, ray)
-            } else {
-                b.cached().pick(ray)
+            let Some((start, end)) = stretch(section.and_then(|s| s.of_body(b.id))) else {
+                continue;
             };
-            if let Some((t, tri)) = hit {
-                consider(t, tri.face, Some(b.id), normal(b, &tri).normalize());
+            let from = after(start);
+            let hit = if start > 0.0 {
+                pick_from_plane(b, &from)
+            } else {
+                b.cached().pick(&from)
+            };
+            let Some((t, tri)) = hit else {
+                continue;
+            };
+            let normal = normal(b, &tri);
+            // The next Face is seen from behind: the ray is inside.
+            if start > 0.0 && normal.dot(ray.dir) > 0.0 && b.cached().is_closed() {
+                let volume = b.cached().volume();
+                if cut.is_none_or(|(_, v, _)| volume < v) {
+                    cut = Some((start, volume, b.id));
+                }
+            } else if t <= end - start {
+                consider(t + start, tri.face, Some(b.id), normal.normalize());
             }
         }
-        best
+        match (best, cut) {
+            // Only what the section leaves whole can lie before the plane.
+            (Some(hit), Some((start, ..))) if hit.distance < start => Some(First::Face(hit)),
+            (_, Some((.., body))) => Some(First::Cut(body)),
+            (hit, None) => hit.map(First::Face),
+        }
     }
 }

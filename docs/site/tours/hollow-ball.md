@@ -20,16 +20,19 @@ them becomes the wall, 9 mm thick, which leaves room for the pins.
 
 ## Look inside and hollow it
 
-You cannot click what you cannot see. The section view hides the upper half, and you can reach the
-inner ball. Subtract takes the second body you click away from the first.
+You cannot click what you cannot see. The section view opens the body you select: it hides the upper
+half of the outer ball, and you can reach the inner one. Another tool would end the view, so click
+Keep open first. Subtract takes the second body you click away from the first.
 
 ```cadget
 { "play": [
-  { "tool": "section", "section": { "point": [0, 0, 0], "normal": [0, 0, 1] } },
+  { "click": [12.559, -12.887, 23.987], "say": "Click the outer ball" },
+  { "tool": "section", "section": { "point": [0, 0, 0], "normal": [0, 0, 1], "bodies": ["body@12.559,-12.887,23.987"] } },
+  { "button": "Keep open" },
   { "tool": "boolean" },
   { "click": [18, -18, 0], "say": "Click the outer ball near its rim" },
-  { "click": [0, 0, 0], "say": "Click the inner ball",
-    "run": { "command": "boolean", "op": "subtract", "target": "body@18,-18,0", "tool": "body@0,0,0" } }
+  { "click": [8.791, -9.021, 16.791], "say": "Click the inner ball",
+    "run": { "command": "boolean", "op": "subtract", "target": "body@18,-18,0", "tool": "body@8.791,-9.021,16.791" } }
 ] }
 ```
 

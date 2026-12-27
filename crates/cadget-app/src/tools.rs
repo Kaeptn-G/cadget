@@ -15,7 +15,7 @@ use cadget_core::inference::{Axis, Constraint, Inference, InferenceKind};
 use cadget_core::measure::{Along, ScaleValue, bounds, face_middle, scale_factors, tape_segment};
 use cadget_core::outline::Outline;
 use cadget_core::rounding::{EdgeShape, SharpEdges};
-use cadget_core::section::Section;
+use cadget_core::section::{Section, SectionView};
 use cadget_core::thread::ThreadSize;
 use cadget_core::{Body, BodyKind, Command, DVec3, EntityId, FaceMesh, Hit, Ray, Scene};
 use cadget_render::Camera;
@@ -322,6 +322,11 @@ pub struct Tools {
     /// Pins for the next cut. The plane may have moved since they were set:
     /// they go where they meet it ([`Self::pins`]).
     pub section_pins: Vec<DVec3>,
+    /// The Bodies and Groups the section opens and Cut divides; everything
+    /// else stays whole. None while the tool waits for the first one.
+    pub section_bodies: Vec<EntityId>,
+    /// The section view stays on with other tools; else it ends with its own.
+    pub section_kept: bool,
     /// Templates tool: what was picked in the card.
     pub template: Option<Template>,
     /// Where the mouse is, if it is what points.
@@ -358,6 +363,8 @@ impl Default for Tools {
             section: None,
             section_mode: SectionMode::Move,
             section_pins: Vec::new(),
+            section_bodies: Vec::new(),
+            section_kept: false,
             template: None,
             pointer: None,
             put_down: None,
@@ -538,9 +545,29 @@ impl Tools {
         self.shift_lock = None;
     }
 
+    /// The section view of `scene`, while it is on.
+    pub fn section_view(&self, scene: &Scene) -> Option<SectionView> {
+        Some(SectionView {
+            plane: self.section?,
+            bodies: Some(scene.bodies_in(&self.section_bodies)),
+        })
+    }
+
+    /// Turns the section view off. Nothing is cut.
+    pub fn end_section(&mut self) {
+        self.section = None;
+        self.section_pins.clear();
+        self.section_bodies.clear();
+        self.section_mode = SectionMode::Move;
+        self.section_kept = false;
+    }
+
     /// Takes up `tool`; returns how it works.
     pub fn set_tool(&mut self, tool: ToolKind) -> String {
         self.cancel();
+        if tool != ToolKind::Section && !self.section_kept {
+            self.end_section();
+        }
         self.tool = tool;
         self.template = None;
         self.copy = false;
@@ -958,17 +985,37 @@ impl Tools {
     }
 
     pub fn section_hint(&self) -> String {
+        if self.section.is_none() {
+            return tr!("Section: click the body to look into or to cut · Ctrl + click adds more[ · {section}: off]").into();
+        }
         match self.section_mode {
-            SectionMode::Move => tr!("Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Alt: tilt[ · {section}: off]").into(),
+            SectionMode::Move => tr!("Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Ctrl + click adds a body · Alt: tilt[ · {section}: off]").into(),
             SectionMode::Tilt => tr!("Section: click and move the mouse to tilt the plane, or type degrees + Enter · arrows pick the axis · Alt: move[ · {section}: off]").into(),
             SectionMode::Pins => tr!("Pins: click cut material to set a pin, click a pin to take it away · Cut makes the holes and the pins · Alt: move the plane").into(),
         }
     }
 
+    /// The axis the section plane is bound to: it lies across this one, or
+    /// tilts about it. `None` if it lies across none.
+    pub fn section_axis(&self) -> Option<Axis> {
+        let s = self.section?;
+        if self.section_mode != SectionMode::Tilt {
+            return Axis::of(s.normal);
+        }
+        // While it tilts, what counts is how it lay before.
+        let normal = match self.pending {
+            Some(Pending::Section { from, .. }) => from.normal,
+            _ => s.normal,
+        };
+        Some(tilt_axis(normal, self.axis_lock))
+    }
+
     /// What the mouse does with the section plane from now on.
     pub fn set_section_mode(&mut self, mode: SectionMode) -> Step {
         self.cancel();
-        self.section_mode = mode;
+        if self.section.is_some() {
+            self.section_mode = mode;
+        }
         Step::Say(self.section_hint())
     }
 
@@ -2407,14 +2454,18 @@ fn fmt_factors(f: [f64; 3]) -> String {
     }
 }
 
-/// `normal` turned by `degrees` about the `locked` axis, else about the red
+/// What a plane with `normal` tilts about: the `locked` axis, else the red
 /// one. An axis along `normal` would turn nothing; then another one is used.
-fn tilted(normal: DVec3, locked: Option<Axis>, degrees: f64) -> DVec3 {
-    let axis = [locked.unwrap_or(Axis::X), Axis::X, Axis::Y]
+fn tilt_axis(normal: DVec3, locked: Option<Axis>) -> Axis {
+    [locked.unwrap_or(Axis::X), Axis::X, Axis::Y]
         .into_iter()
-        .map(Axis::dir)
-        .find(|a| a.dot(normal).abs() < 0.999)
-        .expect("X and Y are not parallel");
+        .find(|a| a.dir().dot(normal).abs() < 0.999)
+        .expect("X and Y are not parallel")
+}
+
+/// `normal` turned by `degrees` about its [`tilt_axis`].
+fn tilted(normal: DVec3, locked: Option<Axis>, degrees: f64) -> DVec3 {
+    let axis = tilt_axis(normal, locked).dir();
     glam::DQuat::from_axis_angle(axis, degrees.to_radians()) * normal
 }
 

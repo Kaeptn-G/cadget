@@ -1,5 +1,17 @@
 # Neuigkeiten
 
+## Unveröffentlicht
+
+### Besser
+
+- **Die Schnittansicht öffnet nur, was du auswählst**, und schneidet auch nur das; alles andere bleibt ganz. Ist
+  nichts ausgewählt, fragt sie zuerst nach einem Körper. `Ctrl` + Klick nimmt weitere dazu.
+- **Sieh die Achse des Schnitts.** X, Y und Z unten rechts zeigen, an welche Achse die Ebene gebunden ist. Klicke
+  eine andere an, um zu wechseln.
+- **Ein anderes Werkzeug beendet die Schnittansicht**, ohne etwas zu schneiden. Um in einem Körper zu arbeiten,
+  klicke vorher auf Offen lassen.
+- **Das Fenster wird nicht mehr zu schmal für die Werkzeuge.** Lange Dateinamen werden auch gekürzt.
+
 ## 0.1.8 - 2026-12-27
 
 ### Neu

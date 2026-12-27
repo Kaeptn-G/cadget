@@ -115,6 +115,9 @@ fn fmt_volume(v: f64) -> String {
     format!("{sign}{out} mm³")
 }
 
+/// The width of the header card without the name of the file, in points.
+const HEADER_REST: f32 = 240.0;
+
 /// `text` with at most `max` characters, the middle left out if it has more.
 fn shortened(text: &str, max: usize) -> String {
     let chars: Vec<char> = text.chars().collect();
@@ -163,6 +166,13 @@ impl CadgetApp {
                 .unwrap_or_else(|| tr!("untitled").into());
             (name, s.is_dirty(), s.doc.can_undo(), s.doc.can_redo())
         };
+        // A long name must not push the tools under the agent card.
+        let width = |id| {
+            let card = ctx.memory(|m| m.area_rect(Id::unique(id)));
+            card.map_or(0.0, |r| r.width())
+        };
+        let others = width("cadget tools") + width("cadget agent") + 2.0 * (INSET + 8.0);
+        let room = (ctx.content_rect().width() - others - HEADER_REST).clamp(60.0, 360.0);
         let r = Area::new(Id::unique("cadget header"))
             .anchor(Align2::LEFT_TOP, vec2(INSET, INSET))
             .show(ctx, |ui| {
@@ -183,7 +193,19 @@ impl CadgetApp {
                             ui.add_space(2.0);
                             ui.label(RichText::new("Cadget").strong());
                             ui.add_space(4.0);
-                            ui.label(RichText::new(name).color(c.muted));
+                            let font = egui::TextStyle::Body.resolve(ui.style());
+                            let mut job = egui::text::LayoutJob::simple_singleline(
+                                name.clone(),
+                                font,
+                                c.muted,
+                            );
+                            job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+                            let text = ui.painter().layout_job(job);
+                            let cut = text.elided;
+                            let label = ui.add(egui::Label::new(text).extend());
+                            if cut {
+                                label.on_hover_text(name);
+                            }
                             if dirty {
                                 ui.label(RichText::new("•").color(c.accent))
                                     .on_hover_text(tr!("Unsaved changes"));
@@ -532,7 +554,7 @@ impl CadgetApp {
 
     /// Turns the section view on or off, from the View menu.
     fn toggle_section(&mut self) {
-        if self.tools.section.is_some() {
+        if self.tools.section.is_some() || self.tools.tool == ToolKind::Section {
             self.close_section();
         } else {
             self.start_section();
@@ -580,14 +602,14 @@ impl CadgetApp {
                         {
                             self.flip_section();
                         }
-                        let tip = if self.selection.is_empty() {
-                            tr!("Cut all visible bodies in two along the plane")
-                        } else {
-                            tr!("Cut the selected bodies in two along the plane")
-                        };
+                        let tip = tr!("Cut the selected bodies in two along the plane");
                         if ui.button(tr!("Cut")).on_hover_text(tip).clicked() {
                             self.cut_at_section();
                         }
+                        ui.toggle_value(&mut self.tools.section_kept, tr!("Keep open"))
+                            .on_hover_text(tr!(
+                                "Leave the section view on with other tools, to work inside"
+                            ));
                         if ui
                             .button(tr!("Close"))
                             .on_hover_text(self.hotkeys.fill(tr!("Section view off[ ({section})]")))
@@ -923,6 +945,67 @@ impl CadgetApp {
         })
     }
 
+    /// The axes above the measurement pill, `above` the lower edge: the one
+    /// the section plane is bound to is lit, a click picks another. Returns
+    /// the height.
+    fn section_axes(&mut self, ctx: &egui::Context, c: &Colors, above: f32) -> f32 {
+        let active = self.tools.section_axis();
+        let tilt = self.tools.section_mode == SectionMode::Tilt;
+        // As with the arrow keys.
+        let picks =
+            tilt || self.tools.pending.is_none() && self.tools.section_mode != SectionMode::Pins;
+        let card = Area::new(Id::unique("cadget section axes"))
+            .anchor(Align2::RIGHT_BOTTOM, vec2(-INSET, -above))
+            .show(ctx, |ui| {
+                c.card()
+                    .corner_radius(18)
+                    .inner_margin(Margin {
+                        left: 14,
+                        right: 5,
+                        top: 4,
+                        bottom: 4,
+                    })
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.set_height(26.0);
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            ui.label(RichText::new(tr!("Lock")).color(c.muted));
+                            ui.add_space(4.0);
+                            for (axis, name, color) in [
+                                (Axis::X, "X", c.axes[0]),
+                                (Axis::Y, "Y", c.axes[1]),
+                                (Axis::Z, "Z", c.axes[2]),
+                            ] {
+                                let (fg, bg) = if active == Some(axis) {
+                                    (color, color.gamma_multiply(0.15))
+                                } else {
+                                    (c.disabled, egui::Color32::TRANSPARENT)
+                                };
+                                let tip = if tilt {
+                                    tr!("Tilt about the {axis} axis", axis = axis_name(axis))
+                                } else {
+                                    tr!("Section across the {axis} axis", axis = axis_name(axis))
+                                };
+                                let button =
+                                    egui::Button::new(RichText::new(name).strong().color(fg))
+                                        .fill(bg)
+                                        .corner_radius(13)
+                                        .min_size(vec2(28.0, 26.0))
+                                        .sense(if picks {
+                                            Sense::click()
+                                        } else {
+                                            Sense::hover()
+                                        });
+                                if ui.add(button).on_hover_text(tip).clicked() {
+                                    self.toggle_axis_lock(axis);
+                                }
+                            }
+                        });
+                    });
+            });
+        card.response.rect.height()
+    }
+
     fn measure_pill(&mut self, ctx: &egui::Context, c: &Colors) {
         let (name, value) = self.tools.readout();
         let typing = !self.tools.measurement.is_empty();
@@ -989,6 +1072,8 @@ impl CadgetApp {
                                     self.toggle_transparent();
                                 }
                                 let lock = match (self.tools.axis_lock, self.tools.shift_lock) {
+                                    // The Section tool has its own above.
+                                    _ if self.tools.tool == ToolKind::Section => None,
                                     (Some(a), _) => Some((
                                         tr!("Lock {axis}", axis = axis_name(a)),
                                         c.axes[match a {
@@ -1019,8 +1104,11 @@ impl CadgetApp {
                             });
                         });
             });
+        let mut above = pill.response.rect.height() + 20.0 + 6.0;
+        if self.tools.tool == ToolKind::Section && self.tools.section.is_some() {
+            above += self.section_axes(ctx, c, above) + 6.0;
+        }
         if !self.status.is_empty() {
-            let above = pill.response.rect.height() + 20.0 + 6.0;
             Area::new(Id::unique("cadget hint"))
                 .anchor(Align2::RIGHT_BOTTOM, vec2(-INSET - 8.0, -above))
                 .interactable(false)

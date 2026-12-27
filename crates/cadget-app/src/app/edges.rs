@@ -15,7 +15,8 @@ impl CadgetApp {
         let (ray, project) = (self.ray_at(rect, p), self.projector(rect));
         let session = self.session();
         let scene = session.doc.scene();
-        let section = self.tools.section.as_ref();
+        let section = self.tools.section_view(scene);
+        let section = section.as_ref();
         let sight = Sight::new(scene, self.eye(), &project, &[], section);
         let (cursor, sees) = (on_screen(p), |p| sight.sees(p));
         sharp_edge_near(scene, &ray, &project, cursor, SNAP_RADIUS, section, &sees)
@@ -181,10 +182,12 @@ impl CadgetApp {
         let project = self.projector(rect);
         let session = self.session();
         let scene = session.doc.scene();
-        let section = self.tools.section.as_ref();
+        let section = self.tools.section_view(scene);
+        let section = section.as_ref();
         let sight = Sight::new(scene, self.eye(), &project, &[], section);
-        let paint = |[a, b]: [DVec3; 2], width: f32, color: egui::Color32| {
-            let ends = match section {
+        let paint = |body: EntityId, [a, b]: [DVec3; 2], width: f32, color: egui::Color32| {
+            let cut = section.and_then(|s| s.of_body(body));
+            let ends = match cut {
                 Some(s) => s.clip_ring(&[a, b]),
                 None => vec![a, b],
             };
@@ -210,7 +213,7 @@ impl CadgetApp {
                             .any(|[a, b]| r.at.iter().any(|at| *at == [*a, *b] || *at == [*b, *a]))
                 });
                 let color = if refused { bad } else { colors.accent };
-                run.iter().for_each(|e| paint(*e, 2.5, color));
+                run.iter().for_each(|e| paint(picked.body, *e, 2.5, color));
             }
         }
         let hovered = self.hover_sharp.map(|(id, edge)| (id, Some(edge)));
@@ -227,7 +230,7 @@ impl CadgetApp {
             };
             for i in run {
                 let ends = edges[i].map(|v| body.mesh.vertices[v as usize]);
-                paint(ends, 4.0, colors.accent.gamma_multiply(0.5));
+                paint(id, ends, 4.0, colors.accent.gamma_multiply(0.5));
             }
         }
     }

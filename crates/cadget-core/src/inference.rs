@@ -10,7 +10,7 @@ use glam::{DVec2, DVec3};
 use crate::pick::{Hit, Ray};
 use crate::pins::{CutBody, CutMaterial};
 use crate::scene::{BodyKind, EntityId, Scene};
-use crate::section::Section;
+use crate::section::{Section, SectionView};
 use crate::sight::{Eye, Sight};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -141,7 +141,7 @@ pub struct Query<'a> {
     /// Bodies and Sketch Faces to ignore, e.g. the ones being moved.
     pub exclude: &'a [EntityId],
     /// The section view: what it hides is not there to snap to.
-    pub section: Option<&'a Section>,
+    pub section: Option<&'a SectionView>,
     /// The material the section cuts: its outlines can be snapped to.
     pub cut: Option<&'a CutMaterial>,
     /// The viewer: what a Body hides from there does not attract the cursor.
@@ -158,8 +158,9 @@ impl Query<'_> {
             .filter(move |b| b.kind == kind && !self.exclude.contains(&b.id))
     }
 
-    fn hides(&self, p: DVec3) -> bool {
-        self.section.is_some_and(|s| s.hides(p))
+    /// The plane that cuts Sketch Faces and loose Edges, if one does.
+    fn sketch_cut(&self) -> Option<&Section> {
+        self.section.and_then(SectionView::of_sketch)
     }
 
     fn sight<'a>(&'a self, scene: &'a Scene) -> Sight<'a> {
@@ -224,25 +225,30 @@ struct Candidates {
     points: Vec<(DVec3, InferenceKind)>,
     /// The circles the [`InferenceKind::Center`] points within the capture
     /// radius belong to, by that point.
-    circles: Vec<(DVec3, Vec<DVec3>)>,
-    edges: Vec<(DVec3, DVec3)>,
+    circles: Vec<(DVec3, Vec<DVec3>, Option<Section>)>,
+    /// Each with the plane that cuts it, if one does.
+    edges: Vec<(DVec3, DVec3, Option<Section>)>,
     /// Guide lines: a point and a unit direction.
     guides: Vec<(DVec3, DVec3)>,
 }
 
-/// Calls `f` with every loop (outline or hole) of every Face and the Face's
-/// id, leaving out the Bodies and Sketch Faces in `q.exclude` and hidden
+/// Calls `f` with every loop (outline or hole) of every Face, the Face's
+/// id and the plane that cuts it, if one does, leaving out the Bodies and Sketch Faces in `q.exclude` and hidden
 /// Bodies, and the outlines of cut material with the Body's id. A Mesh Body offers only the triangle under the cursor: its
 /// thousands of triangles would be noise (and slow) to snap to.
-fn for_each_loop(scene: &Scene, q: &Query, mut f: impl FnMut(EntityId, &[DVec3])) {
+fn for_each_loop(
+    scene: &Scene,
+    q: &Query,
+    mut f: impl FnMut(EntityId, &[DVec3], Option<&Section>),
+) {
     for s in scene.sketch.iter().filter(|s| !q.exclude.contains(&s.id)) {
         for l in s.loops() {
-            f(s.id, l);
+            f(s.id, l, q.sketch_cut());
         }
     }
     for b in q.cut_bodies(BodyKind::Editable) {
         for l in b.loops() {
-            f(b.id, l);
+            f(b.id, l, None);
         }
     }
     let mut hit = None;
@@ -250,10 +256,11 @@ fn for_each_loop(scene: &Scene, q: &Query, mut f: impl FnMut(EntityId, &[DVec3])
         .visible_bodies()
         .filter(|b| !q.exclude.contains(&b.id))
     {
+        let cut = q.section.and_then(|s| s.of_body(b.id));
         match b.kind {
             BodyKind::Editable => {
                 for (id, l) in b.cached().loops() {
-                    f(*id, l);
+                    f(*id, l, cut);
                 }
             }
             BodyKind::Mesh => {
@@ -261,7 +268,7 @@ fn for_each_loop(scene: &Scene, q: &Query, mut f: impl FnMut(EntityId, &[DVec3])
                 if let Some(h) = h.filter(|h| h.body == Some(b.id))
                     && let Some(fi) = b.mesh.face_index(h.face)
                 {
-                    f(h.face, &b.mesh.face_points(&b.mesh.faces[fi]));
+                    f(h.face, &b.mesh.face_points(&b.mesh.faces[fi]), cut);
                 }
             }
         }
@@ -279,7 +286,7 @@ pub fn hovered_circle_centers(scene: &Scene, q: &Query) -> Vec<DVec3> {
     let hit = q.pick(scene).map(|h| h.face);
     let sight = q.sight(scene);
     let mut centers: Vec<DVec3> = Vec::new();
-    for_each_loop(scene, q, |face, ring| {
+    for_each_loop(scene, q, |face, ring, cut| {
         let Some(c) = circle_center(ring) else {
             return;
         };
@@ -287,10 +294,10 @@ pub fn hovered_circle_centers(scene: &Scene, q: &Query) -> Vec<DVec3> {
             return;
         }
         let near = (0..ring.len())
-            .filter_map(|i| edge_capture(q, ring[i], ring[(i + 1) % ring.len()]))
+            .filter_map(|i| edge_capture(q, ring[i], ring[(i + 1) % ring.len()], cut))
             .min_by(|(_, a), (_, b)| a.total_cmp(b))
             .is_some_and(|(p, _)| sight.sees(p));
-        if near || Some(face) == hit && sees_circle(q, &sight, ring) {
+        if near || Some(face) == hit && sees_circle(cut, &sight, ring) {
             centers.push(c);
         }
     });
@@ -302,31 +309,38 @@ impl Candidates {
         let mut points = vec![(DVec3::ZERO, InferenceKind::Origin)];
         let mut circles = Vec::new();
         let mut edges = Vec::new();
-        for_each_loop(scene, q, |_, l| {
+        let hides = |cut: Option<&Section>, p: DVec3| cut.is_some_and(|s| s.hides(p));
+        for_each_loop(scene, q, |_, l, cut| {
+            let mut point = |p, kind| {
+                if !hides(cut, p) {
+                    points.push((p, kind));
+                }
+            };
             for (i, &a) in l.iter().enumerate() {
                 let b = l[(i + 1) % l.len()];
-                points.push((a, InferenceKind::Endpoint));
-                points.push(((a + b) / 2.0, InferenceKind::Midpoint));
-                edges.push((a, b));
+                point(a, InferenceKind::Endpoint);
+                point((a + b) / 2.0, InferenceKind::Midpoint);
+                edges.push((a, b, cut.copied()));
             }
             if let Some(c) = circle_center(l) {
-                points.push((c, InferenceKind::Center));
+                point(c, InferenceKind::Center);
                 if captured(q, c).is_some() {
-                    circles.push((c, l.to_vec()));
+                    circles.push((c, l.to_vec(), cut.copied()));
                 }
             }
         });
         // The outline of a cut Mesh Body has a point per triangle: only its Edges.
         for l in q.cut_bodies(BodyKind::Mesh).flat_map(|b| b.loops()) {
-            edges.extend((0..l.len()).map(|i| (l[i], l[(i + 1) % l.len()])));
+            edges.extend((0..l.len()).map(|i| (l[i], l[(i + 1) % l.len()], None)));
         }
         for e in scene.edges.iter().filter(|e| !q.exclude.contains(&e.id)) {
-            points.push((e.a, InferenceKind::Endpoint));
-            points.push((e.b, InferenceKind::Endpoint));
-            points.push(((e.a + e.b) / 2.0, InferenceKind::Midpoint));
-            edges.push((e.a, e.b));
+            let cut = q.sketch_cut();
+            let ends = [e.a, e.b].map(|p| (p, InferenceKind::Endpoint));
+            let middle = ((e.a + e.b) / 2.0, InferenceKind::Midpoint);
+            let shown = ends.into_iter().chain([middle]);
+            points.extend(shown.filter(|(p, _)| !hides(cut, *p)));
+            edges.push((e.a, e.b, cut.copied()));
         }
-        points.retain(|(p, k)| *k == InferenceKind::Origin || !q.hides(*p));
         let mut guides = Vec::new();
         for g in scene.guides.iter().filter(|g| !q.exclude.contains(&g.id)) {
             match g.direction {
@@ -337,8 +351,9 @@ impl Candidates {
         for (i, &(p, d)) in guides.iter().enumerate() {
             let crossings = edges
                 .iter()
-                .filter_map(|&(a, b)| line_crossing(p, d, a, b - a, true))
-                .filter(|x| !q.hides(*x))
+                .filter_map(|(a, b, cut)| {
+                    line_crossing(p, d, *a, *b - *a, true).filter(|x| !hides(cut.as_ref(), *x))
+                })
                 .chain(
                     guides[i + 1..]
                         .iter()
@@ -394,10 +409,10 @@ fn circle_center(ring: &[DVec3]) -> Option<DVec3> {
 }
 
 /// Whether some of the circle polygon `ring` is seen.
-fn sees_circle(q: &Query, sight: &Sight, ring: &[DVec3]) -> bool {
+fn sees_circle(cut: Option<&Section>, sight: &Sight, ring: &[DVec3]) -> bool {
     ring.iter()
         .step_by(ring.len().div_ceil(CIRCLE_SAMPLES))
-        .any(|p| !q.hides(*p) && sight.sees(*p))
+        .any(|p| !cut.is_some_and(|s| s.hides(*p)) && sight.sees(*p))
 }
 
 fn priority(kind: InferenceKind) -> u8 {
@@ -464,7 +479,7 @@ fn snap_points(c: &Candidates, q: &Query, sight: &Sight) -> Option<Inference> {
         InferenceKind::Center => c
             .circles
             .iter()
-            .any(|(center, ring)| *center == p && sees_circle(q, sight, ring)),
+            .any(|(center, ring, cut)| *center == p && sees_circle(cut.as_ref(), sight, ring)),
         _ => sight.sees(p),
     };
     let mut near: Vec<_> = c
@@ -494,11 +509,11 @@ pub(crate) fn ray_line(ray: &Ray, a: DVec3, d: DVec3) -> Option<(f64, f64)> {
 }
 
 /// The point of the Edge `a`–`b` nearest the ray and its screen distance
-/// from the cursor, if within the capture radius and not hidden.
-fn edge_capture(q: &Query, a: DVec3, b: DVec3) -> Option<(DVec3, f64)> {
+/// from the cursor, if within the capture radius and not hidden by `cut`.
+fn edge_capture(q: &Query, a: DVec3, b: DVec3, cut: Option<&Section>) -> Option<(DVec3, f64)> {
     let (_, s) = ray_line(&q.ray, a, b - a)?;
     let p = a + (b - a) * s.clamp(0.0, 1.0);
-    if q.hides(p) {
+    if cut.is_some_and(|s| s.hides(p)) {
         return None;
     }
     captured(q, p).map(|d| (p, d))
@@ -517,8 +532,8 @@ fn guide_capture(q: &Query, a: DVec3, d: DVec3) -> Option<(DVec3, f64)> {
 
 /// Edges win over guide lines at the same distance.
 fn snap_edges(c: &Candidates, q: &Query, sight: &Sight) -> Option<Inference> {
-    let edges = c.edges.iter().filter_map(|&(a, b)| {
-        let (p, dist) = edge_capture(q, a, b)?;
+    let edges = c.edges.iter().filter_map(|&(a, b, ref cut)| {
+        let (p, dist) = edge_capture(q, a, b, cut.as_ref())?;
         Some((
             (dist.round(), 0, depth(q, p)),
             p,

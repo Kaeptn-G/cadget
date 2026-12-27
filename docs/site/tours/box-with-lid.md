@@ -142,14 +142,17 @@ find its center.
 
 ## Look inside
 
-The section view hides everything on one side of a plane and colours the material it passes through.
-You can see the lip inside the wall, with the gap between them.
+The section view hides one side of what you select and colours the material the plane passes through.
+Everything else stays whole, so add the box with <kbd>Ctrl</kbd> + click. You can see the lip inside the wall, with the gap between them.
 
 Nothing has been cut: press <kbd>X</kbd> again and the box is whole.
 
 ```cadget
 { "play": [
-  { "tool": "section", "section": { "point": [0, 0, 39], "normal": [0, 0, 1] } },
+  { "click": [0, 0, 43], "say": "Click the lid" },
+  { "tool": "section", "section": { "point": [0, 0, 39], "normal": [0, 0, 1], "bodies": ["body@0,0,43"] } },
+  { "click": [21.208, -21.208, 20], "ctrl": true, "say": "Hold Ctrl and click the box",
+    "section": { "point": [0, 0, 39], "normal": [0, 0, 1], "bodies": ["body@0,0,43", "body@21.208,-21.208,20"] } },
   { "key": "←", "say": "Cut across the green axis", "section": { "point": [0, 0, 0], "normal": [0, -1, 0] } }
 ] }
 ```

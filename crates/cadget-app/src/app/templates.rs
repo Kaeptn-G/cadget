@@ -500,6 +500,7 @@ mod tests {
         assert!(nut.mesh.faces.len() > 100 && nut.cached().report().is_manifold());
         assert_eq!(h.bounds(nut.id)[1][2], 30.0);
         h.key(Key::X);
+        h.click(v(7.0, 0.0, 30.0));
         h.key(Key::ArrowRight);
         let section = h.app.tools.section.expect("a section view");
         assert_eq!(section.normal, DVec3::X);

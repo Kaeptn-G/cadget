@@ -418,7 +418,7 @@ fn render_view(session: &Session, args: &Value) -> Result<Vec<u8>, String> {
                 Some(_) => point_arg(s, "normal")?,
             };
             let section = cadget_core::section::Section::new(point_arg(s, "point")?, normal);
-            Some(section.ok_or("section: 'normal' must not be zero")?)
+            Some(section.ok_or("section: 'normal' must not be zero")?.into())
         }
     };
     let scene = session.doc.scene();
