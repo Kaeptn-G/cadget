@@ -395,16 +395,22 @@ Edge are cut back and strips of flat Faces go between; the ends are calculated c
 and Faces keep their ids. Where outer and inner Edges meet in a corner of three, the odd one is done first and the
 others then run around it. If strips swallow each other at a corner, such as the short last piece of arc beside the
 flat side of a shaft, cutters are taken off with booleans instead (`rounding/cutters.rs`), but only if every other
-Face and corner survives. Every result is checked for being Manifold. A Rounding is within 0.01 mm of the true shape
+Face and corner survives. Where a run ends at a flat wall, straight or slanted, such as the rim of a rod partly sunk
+into a block, the strips run on into the wall (`rounding/walls.rs`): if the last piece of arc is shorter than the size
+needs, those of the pieces before it do so in its place, line by line. At a slanted wall, pieces of the round side that
+lie wholly between the Edge and the wall then vanish, and where the round side comes out of the wall below its rim, the
+strips follow it. Every result is checked for being Manifold. A Rounding is within 0.01 mm of the true shape
 like a circle, the piece of a sphere at a corner within about 0.02 mm. Agents name Edges by points on them or by Faces.
 
 Measured in a release build: all Edges of a box with 4 mm 1 ms, the rim of a cylinder of 100 mm 12 ms; with cutters
-60 ms for a shaft of 10 mm and 1 s for one of 100 mm.
+60 ms for a shaft of 10 mm and 1 s for one of 100 mm. A rim that ends at a wall takes 1 ms.
 
 Known limits of Chamfers and Roundings: refused are an outer and an inner Edge that meet without the third Edge
 there, corners of more than three Faces where only some Edges are picked (unless it bulges everywhere), corners of five
-and more Faces that no ball touches at once, a run that ends at a wall with a piece of arc shorter than the size
-needs, and any size at which a Face vanishes, such as a radius of half the thickness. The mitre that a Rounding leaves
+and more Faces that no ball touches at once, and any size at which a Face vanishes, such as a radius of half the
+thickness. At a short last piece of arc the wall must be flat, and the Edges of the wall itself not picked along with the
+run: then sizes larger than the piece are often refused. Where a straight wall hides the rest of a round rim, the strips
+go straight on from the last piece that shows, not along the hidden arc. The mitre that a Rounding leaves
 sharp at an upright Edge takes only small sizes later, because the strips beside it are narrow.
 
 Updates: `cadget-app/src/updates.rs` asks, downloads and checks, with the network and the system behind

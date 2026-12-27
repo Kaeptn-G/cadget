@@ -49,7 +49,13 @@ pub fn segment_distance(a: DVec2, b: DVec2, c: DVec2, d: DVec2) -> f64 {
     let (d1, d2) = (side(c, d, a), side(c, d, b));
     let (d3, d4) = (side(a, b, c), side(a, b, d));
     if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
-        return 0.0;
+        // Two pieces of one line can seem to cross by rounding errors alone,
+        // however far apart they are.
+        let at = a + (b - a) * (d1 / (d1 - d2));
+        let along = (at - c).dot(d - c);
+        if (0.0..=(d - c).length_squared()).contains(&along) {
+            return 0.0;
+        }
     }
     point_segment_distance(a, c, d)
         .min(point_segment_distance(b, c, d))
@@ -94,9 +100,7 @@ pub fn triangulate_with_holes(
     if outer.len() == 3 && holes.is_empty() {
         return vec![[0, 1, 2]];
     }
-    let mut out: Vec<usize> = Vec::new();
-    earcut::Earcut::new().earcut(p2.iter().map(|p| [p.x, p.y]), &hole_starts, &mut out);
-    let tris = out.as_chunks::<3>().0;
+    let tris = cut_ears(&p2, &hole_starts);
     // Earcut winds all triangles alike; decide the turn once for the whole
     // polygon, since a sliver from collinear points has no reliable sign.
     let total: f64 = tris
@@ -135,6 +139,41 @@ pub fn triangulate_with_holes(
         close_seams(&mut tris, &p2, &hole_starts);
     }
     tris
+}
+
+/// The triangles earcut finds. Where long Edges of the outline lie in one line
+/// up to rounding errors, such as on both sides of a rod at a wall, it can
+/// lay triangles over each other; seen turned a little, it does not.
+fn cut_ears(pts: &[DVec2], hole_starts: &[usize]) -> Vec<[usize; 3]> {
+    let twice = |[a, b, c]: [usize; 3]| (pts[b] - pts[a]).perp_dot(pts[c] - pts[a]);
+    let ring = |from: usize, to: usize| -> f64 {
+        (from + 1..to.max(from + 2) - 1)
+            .map(|i| twice([from, i, i + 1]))
+            .sum()
+    };
+    let starts = std::iter::once(0).chain(hole_starts.iter().copied());
+    let ends = hole_starts.iter().copied().chain([pts.len()]);
+    let area = starts.zip(ends).map(|(s, e)| ring(s, e)).sum::<f64>().abs();
+    let mut best: Option<(f64, Vec<[usize; 3]>)> = None;
+    for turn in [0.0, 0.3, 0.7, 1.1] {
+        let by = DVec2::from_angle(turn);
+        let seen = pts.iter().map(|p| match turn == 0.0 {
+            true => [p.x, p.y],
+            false => by.rotate(*p).to_array(),
+        });
+        let mut out: Vec<usize> = Vec::new();
+        earcut::Earcut::new().earcut(seen, hole_starts, &mut out);
+        let tris = out.as_chunks::<3>().0.to_vec();
+        let covered: f64 = tris.iter().map(|t| twice(*t).abs()).sum();
+        let off = (covered - area).abs();
+        if best.as_ref().is_none_or(|(least, _)| off < *least) {
+            best = Some((off, tris));
+        }
+        if off <= 1e-6 * area {
+            break;
+        }
+    }
+    best.expect("tried at least once").1
 }
 
 /// Splits triangles whose edge runs past a point their neighbours end at,
@@ -212,6 +251,56 @@ pub fn triangulate(poly: &[DVec3], normal: DVec3) -> Vec<[usize; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mesh::polygon_normal;
+
+    #[test]
+    fn pieces_of_one_line_do_not_cross() {
+        // The edges of a wall on both sides of a rod, 8 mm apart.
+        let (a, b) = (
+            DVec2::new(86.4659165658033, 16.36505646474515),
+            DVec2::new(4.206351831321994, 0.3967787128903298),
+        );
+        let (c, d) = (
+            DVec2::new(-4.048399737175669, -1.2056387840147633),
+            DVec2::new(-86.30886616839258, -17.174091573799444),
+        );
+        assert!(segment_distance(a, b, c, d) > 8.0);
+        let across = segment_distance(a, d, DVec2::new(0.0, 50.0), DVec2::new(1.0, -50.0));
+        assert_eq!(across, 0.0);
+    }
+
+    /// A slanted wall behind a rod, whose edges go on in one line on the other
+    /// side of it.
+    #[test]
+    fn triangles_do_not_lie_over_each_other() {
+        let ring = [
+            [-3.9199497532490546, 14.266750034516757, 0.0],
+            [-78.05122808741882, 42.365518082771075, 0.0],
+            [86.71871852664573, -19.49860288187476, -4.0],
+            [86.52304992631318, -20.01482350220944, 0.0],
+            [12.39542780171556, 8.082558693986035, 0.0],
+            [13.640441698882785, 6.394376414874436, 8.240502948268889],
+            [17.08655919886196, 4.828461756897939, 10.0],
+            [86.03387842548179, -21.305375053046134, 10.0],
+            [85.5447069246504, -22.59592660388283, 20.0],
+            [-79.0295710890816, 39.78441498109768, 20.0],
+            [-78.54039958825021, 41.07496653193438, 10.0],
+            [-9.591034892735172, 14.940354406127309, 10.0],
+            [-8.488326343793018, 14.543773467606009, 9.85507520050495],
+            [-6.07274532644, 13.845409506207991, 8.383230792788803],
+            [-5.376310632262788, 13.779846015417576, 7.038935757637955],
+        ]
+        .map(DVec3::from_array);
+        let normal = polygon_normal(&ring);
+        let twice = |a: DVec3, b: DVec3, c: DVec3| (b - a).cross(c - a).dot(normal);
+        let area: f64 = (1..ring.len() - 1)
+            .map(|i| twice(ring[0], ring[i], ring[i + 1]))
+            .sum();
+        let covered: f64 = (triangulate(&ring, normal).iter())
+            .map(|t| twice(ring[t[0]], ring[t[1]], ring[t[2]]).abs())
+            .sum();
+        assert!((covered - area).abs() < 1e-3, "{covered} is not {area}");
+    }
 
     /// Points on a straight run of the boundary must still be used, so the
     /// triangles meet a neighbouring Face that has them without T-junctions.

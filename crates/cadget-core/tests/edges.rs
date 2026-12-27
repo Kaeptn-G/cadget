@@ -810,3 +810,249 @@ fn what_a_mitre_left_sharp_can_be_done_later() {
         }
     }
 }
+
+/// A block behind a wall at `y`, which leans over by `lean` per mm of height
+/// from `z` on. Its other sides are far away.
+fn wall(doc: &mut Document, y: f64, z: f64, lean: f64) -> EntityId {
+    let at = |to: f64| y + lean * (to - z);
+    let outline = [
+        [at(-4.0), -4.0],
+        [70.0, -4.0],
+        [70.0, 25.0],
+        [at(25.0), 25.0],
+        [at(-4.0), -4.0],
+    ];
+    let line = Command::DrawLine(DrawLine {
+        points: outline.map(|[y, z]| [-60.0, y, z]).to_vec(),
+    });
+    doc.execute(&line).unwrap();
+    let face = doc.scene().sketch.last().unwrap().id;
+    let b = pull(doc, face, 120.0).unwrap();
+    if (doc.scene().body(b).unwrap().mesh.vertices.iter()).any(|p| p.x < -61.0) {
+        doc.undo();
+        return pull(doc, face, -120.0).unwrap();
+    }
+    b
+}
+
+/// What stands at the wall: the rim of a rod, the foot of one on a plate, or
+/// the rim of a hole through a plate.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Around {
+    Rim,
+    Foot,
+    Hole,
+}
+
+/// The body with its round edge not yet shaped, 10 mm high, a point on that
+/// edge and its height.
+fn round_edge(doc: &mut Document, kind: Around, r: f64) -> (EntityId, [f64; 3], f64) {
+    let rod = cylinder(doc, [0.0; 3], r, 10.0);
+    let (b, z) = match kind {
+        Around::Rim => (rod, 10.0),
+        Around::Foot => {
+            let plate = block(doc, [-80.0, -80.0, -3.0], [160.0, 160.0, 3.0]);
+            combine(doc, BooleanOp::Union, plate, rod);
+            (plate, 0.0)
+        }
+        Around::Hole => {
+            let plate = block(doc, [-80.0, -80.0, 0.0], [160.0, 160.0, 10.0]);
+            combine(doc, BooleanOp::Subtract, plate, rod);
+            (plate, 10.0)
+        }
+    };
+    (b, [0.0, -r, z], z)
+}
+
+/// Shapes the edge where it ends at walls and compares with the whole edge
+/// shaped before the walls came. Gives the volume that changed and by how much
+/// it differs.
+fn at_walls(
+    kind: Around,
+    r: f64,
+    [y, lean]: [f64; 2],
+    shape: Shape,
+    size: f64,
+) -> Result<[f64; 2], String> {
+    let mut doc = Document::new();
+    let (b, at, z) = round_edge(&mut doc, kind, r);
+    let block = wall(&mut doc, y, z, lean);
+    combine(&mut doc, BooleanOp::Union, b, block);
+    let before = volume(&doc, b);
+    let old = doc.scene().body(b).unwrap().mesh.clone();
+    try_shape(&mut doc, shape, b, size, &[at]).map_err(|e| e.to_string())?;
+    let v = volume(&doc, b);
+    // Only pieces of the round side that lie between the edge and a slanted
+    // wall may vanish.
+    let mesh = &doc.scene().body(b).unwrap().mesh;
+    for f in &old.faces {
+        let n = old.face_normal(f);
+        assert!(
+            mesh.faces.iter().any(|g| g.id == f.id) || (lean != 0.0 && n.z.abs() < 1e-9),
+            "{kind:?} {y} {lean} {shape:?} {size}: lost {n}"
+        );
+    }
+
+    let mut doc = Document::new();
+    let (b, at, z) = round_edge(&mut doc, kind, r);
+    shaped(&mut doc, shape, b, size, &[at]);
+    let block = wall(&mut doc, y, z, lean);
+    combine(&mut doc, BooleanOp::Union, b, block);
+    Ok([(v - before).abs(), (v - volume(&doc, b)).abs()])
+}
+
+#[test]
+fn a_round_edge_runs_on_into_a_wall() {
+    // Most of these were refused: the last piece of arc is short.
+    for k in [0, 7, 16, 25, 48] {
+        let y = -8.0 + 16.0 * f64::from(k) / 59.0 + 0.0137;
+        for kind in [Around::Rim, Around::Foot] {
+            for size in [0.3, 2.0] {
+                for shape in [Chamfer, Round] {
+                    let what = format!("{kind:?} {y} {shape:?} {size}");
+                    let [change, off] = at_walls(kind, 10.0, [y, 0.0], shape, size)
+                        .unwrap_or_else(|e| panic!("{what}: {e}"));
+                    // The part of the rim inside the wall is not known: where
+                    // the strips come out of it, they go straight on.
+                    let by = match (kind, y < 0.0) {
+                        (Around::Rim, true) | (Around::Foot, false) => 1e-6,
+                        _ => 0.01 * change,
+                    };
+                    assert!(change > 0.0 && off < by, "{what}: {change} {off}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_round_edge_runs_on_into_a_slanted_wall() {
+    for lean in [-1.0, -0.3, 0.3] {
+        for y in [-3.1, 0.84] {
+            for size in [0.3, 2.0] {
+                for shape in [Chamfer, Round] {
+                    for kind in [Around::Rim, Around::Hole] {
+                        let what = format!("{kind:?} {y} {lean} {shape:?} {size}");
+                        let [change, off] = at_walls(kind, 10.0, [y, lean], shape, size)
+                            .unwrap_or_else(|e| panic!("{what}: {e}"));
+                        assert!(off < 0.005 * change, "{what}: {change} {off}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn round_edges_of_any_radius_run_on_into_a_wall() {
+    for (r, sizes) in [(2.0, [0.2, 0.6]), (5.0, [0.5, 1.5]), (30.0, [1.0, 5.0])] {
+        for y in [-0.31, 0.38] {
+            for lean in [0.0, 0.3] {
+                for size in sizes {
+                    for shape in [Chamfer, Round] {
+                        let what = format!("{r} {y} {lean} {shape:?} {size}");
+                        let [change, off] = at_walls(Around::Rim, r, [y * r, lean], shape, size)
+                            .unwrap_or_else(|e| panic!("{what}: {e}"));
+                        assert!(off < 0.005 * change, "{what}: {change} {off}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn half_a_rim_at_a_wall_loses_half() {
+    // A wall through the axis halves a rod with an even number of sides.
+    let r = 5.0;
+    let sides = f64::from(default_circle_segments(r));
+    assert_eq!(sides % 2.0, 0.0);
+    for turn in [0.01, 0.03, 0.06] {
+        let mut doc = Document::new();
+        let rod = cylinder(&mut doc, [0.0, 0.0, 2.0], r, 8.0);
+        let (s, c) = f64::sin_cos(turn);
+        let corners = [[-30.0, 0.0], [30.0, 0.0], [30.0, 30.0], [-30.0, 30.0]];
+        let turned_by = corners.map(|[x, y]| [x * c - y * s, x * s + y * c]);
+        let b = prism(&mut doc, &turned_by, 20.0);
+        combine(&mut doc, BooleanOp::Union, b, rod);
+        let before = volume(&doc, b);
+        for size in [0.3, 1.0, 2.0] {
+            let v = shaped(&mut doc, Chamfer, b, size, &[[0.0, -r, 10.0]]);
+            let top = r - size / (PI / sides).cos();
+            let whole = [[r, 10.0 - size], [r, 10.0]];
+            let cut = [[r, 10.0 - size], [top, 10.0]];
+            let gone = turned(&whole, sides) - turned(&cut, sides);
+            close(before - v, gone / 2.0, 1e-6);
+            doc.undo();
+        }
+    }
+}
+
+#[test]
+fn a_rim_between_two_walls() {
+    // The rod sticks out on both sides of a gap; each of its rims ends at one
+    // wall and at the other.
+    for (y, lean) in [(3.3, 0.0), (4.1, 0.3), (2.7, -0.3)] {
+        for size in [0.3, 1.0, 2.0] {
+            for shape in [Chamfer, Round] {
+                let walls = |doc: &mut Document, b: EntityId| {
+                    let one = wall(doc, y, 10.0, lean);
+                    combine(doc, BooleanOp::Union, b, one);
+                    let other = block(doc, [-50.0, -60.0, -5.0], [100.0, 55.1, 28.0]);
+                    combine(doc, BooleanOp::Union, b, other);
+                };
+                let rims = [[9.99, 0.4, 10.0], [-9.99, 0.4, 10.0]];
+                let mut doc = Document::new();
+                let b = cylinder(&mut doc, [0.0; 3], 10.0, 10.0);
+                walls(&mut doc, b);
+                let before = volume(&doc, b);
+                let v = shaped(&mut doc, shape, b, size, &rims);
+                let mut doc = Document::new();
+                let b = cylinder(&mut doc, [0.0; 3], 10.0, 10.0);
+                shaped(&mut doc, shape, b, size, &rims[..1]);
+                walls(&mut doc, b);
+                let off = (v - volume(&doc, b)).abs();
+                let what = format!("{y} {lean} {shape:?} {size}");
+                assert!(v < before && off < 0.02 * (before - v), "{what}: {off}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_rim_at_a_wall_can_be_too_large() {
+    // The rod stands out of the wall by 2 mm, or by less at the height.
+    for (y, lean, good, bad) in [(-8.0, 0.0, 1.9, 2.1), (-7.0, 0.3, 2.9, 3.1)] {
+        for shape in [Chamfer, Round] {
+            let what = format!("{y} {lean} {shape:?}");
+            let fits = at_walls(Around::Rim, 10.0, [y, lean], shape, good);
+            assert!(fits.is_ok(), "{what}: {fits:?}");
+            for size in [bad, 5.0, 9.0] {
+                let e = at_walls(Around::Rim, 10.0, [y, lean], shape, size).unwrap_err();
+                assert!(e.contains("too large"), "{what} {size}: {e}");
+            }
+        }
+    }
+    let mut doc = Document::new();
+    let (b, at, z) = round_edge(&mut doc, Around::Rim, 10.0);
+    let block = wall(&mut doc, -8.0, z, 0.0);
+    combine(&mut doc, BooleanOp::Union, b, block);
+    let before = doc.scene().clone();
+    try_shape(&mut doc, Round, b, 3.0, &[at]).unwrap_err();
+    assert_eq!(*doc.scene(), before);
+}
+
+#[test]
+fn a_rounded_block_and_all_edges_at_a_wall() {
+    // The upright edges are round, and the wall takes most of one of them.
+    for shape in [Chamfer, Round] {
+        let mut doc = Document::new();
+        let b = the_box(&mut doc);
+        shaped(&mut doc, Round, b, 4.0, &[UPRIGHT, [30.0, 0.0, 5.0]]);
+        let block = wall(&mut doc, 0.45, 10.0, 0.0);
+        combine(&mut doc, BooleanOp::Union, b, block);
+        let before = volume(&doc, b);
+        let v = shaped(&mut doc, shape, b, 0.4, &[[15.0, 0.0, 10.0]]);
+        assert!(v < before, "{shape:?}");
+    }
+}

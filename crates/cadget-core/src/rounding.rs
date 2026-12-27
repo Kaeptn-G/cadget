@@ -4,7 +4,8 @@
 //! between them: one for a chamfer, several for a rounding, all parallel to
 //! the Edge. Where a strip ends, at the corners, there are three cases:
 //!
-//! - one picked Edge: it runs on to the Faces at its end ([`Corner::run_out`]);
+//! - one picked Edge: it runs on to the Faces at its end ([`Corner::run_out`]),
+//!   and at a wall those before it may, too ([`walls`]);
 //! - two: they meet in a mitre ([`Corner::mitre`]);
 //! - all of them: a flat triangle or a piece of a sphere fills the corner
 //!   ([`Corner::cap`]).
@@ -13,6 +14,7 @@
 //! then run around what it made.
 
 mod cutters;
+mod walls;
 
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::TAU;
@@ -236,16 +238,7 @@ impl<'a> Work<'a> {
         let slot = fan.out.iter().position(|&w| w == v)?;
         let n = [slot, slot + 1].map(|i| self.normals[fan.face(i)]);
         let along = (self.at(v) - self.at(u)).try_normalize()?;
-        let into = [n[0].cross(along), -n[1].cross(along)];
-        Some(Side {
-            key,
-            u,
-            v,
-            along,
-            outer: into[0].dot(n[1]) < 0.0,
-            n,
-            into,
-        })
+        Some(Side::new(key, [u, v], along, n))
     }
 
     fn at(&self, v: u32) -> DVec3 {
@@ -351,15 +344,22 @@ impl<'a> Work<'a> {
             };
             made.map_err(|e| (e, self.picked_at(v)))?;
         }
+        self.end_at_walls(&mut out)?;
         self.check_lengths(&out)?;
-        let changed = |v: &u32| self.fans.contains_key(v);
-        let mut faces = self.mesh.faces.clone();
+        let changed = |v: &u32| self.fans.contains_key(v) || out.beside.contains(v);
+        let mut faces = Vec::with_capacity(self.mesh.faces.len());
+        // Where they are now and were before.
         let mut touched = Vec::new();
-        for (fi, f) in faces.iter_mut().enumerate() {
-            if !f.loops().flatten().any(changed) {
+        for (fi, f) in self.mesh.faces.iter().enumerate() {
+            if out.vanished.contains(&fi) {
                 continue;
             }
-            touched.push(fi);
+            let mut f = f.clone();
+            if !f.loops().flatten().any(changed) {
+                faces.push(f);
+                continue;
+            }
+            touched.push((faces.len(), fi));
             for ring in std::iter::once(&mut f.outer).chain(&mut f.holes) {
                 *ring = ring
                     .iter()
@@ -368,24 +368,33 @@ impl<'a> Work<'a> {
                         None => vec![*v],
                     })
                     .collect();
+                drop_repeats(ring);
             }
+            faces.push(f);
         }
+        let mut rings: Vec<Vec<u32>> = Vec::new();
         for (i, s) in self.strips.iter().enumerate() {
             let [from, to] = [false, true].map(|end| &out.ends[&(i, end)]);
             for k in 0..s.normals.len() {
-                let ring: Ring = (from[k].iter().chain(to[k].iter().rev()).copied()).collect();
-                faces.push(Face::new(next_id(), ring));
+                let ring = from[k].iter().chain(to[k].iter().rev()).copied();
+                rings.push(ring.collect());
             }
         }
-        for p in out.patches {
-            faces.push(Face::new(next_id(), p));
+        rings.append(&mut out.patches);
+        for patch in rings {
+            let mut ring: Ring = patch.into_iter().collect();
+            drop_repeats(&mut ring);
+            // At a wall a strip can end before it is one.
+            if ring.len() > 2 {
+                faces.push(Face::new(next_id(), ring));
+            }
         }
         let mesh = FaceMesh {
             vertices: out.vertices,
             faces,
         };
-        for fi in touched {
-            let shape = mesh.check_shape(&mesh.faces[fi], self.normals[fi], FLAT);
+        for (now, fi) in touched {
+            let shape = mesh.check_shape(&mesh.faces[now], self.normals[fi], FLAT);
             if shape.is_err() {
                 let ring: HashSet<u32> = (self.mesh.faces[fi].loops().flatten().copied()).collect();
                 let at = (self.strips.iter())
@@ -395,6 +404,7 @@ impl<'a> Work<'a> {
             }
         }
         let mut left: Vec<u64> = (self.later.iter())
+            .filter(|k| !out.gone.contains(k))
             .map(|&k| {
                 let (a, b) = edges::ends(k);
                 let to = |v: u32, w: u32| *out.moved.get(&(v, w)).unwrap_or(&v);
@@ -416,8 +426,11 @@ impl<'a> Work<'a> {
         for (i, s) in self.strips.iter().enumerate() {
             let [from, to] = [false, true].map(|end| &out.ends[&(i, end)]);
             let long = |a: u32, b: u32| (p(b) - p(a)).dot(s.along) > MERGE_TOLERANCE;
-            let good = (from.iter().zip(to))
-                .all(|(a, b)| long(a[0], b[0]) && long(a[a.len() - 1], b[b.len() - 1]));
+            let dead = |line: usize| out.dead.contains(&(i, line));
+            let good = (from.iter().zip(to).enumerate()).all(|(k, (a, b))| {
+                (dead(k) || long(a[0], b[0]))
+                    && (dead(k + 1) || long(a[a.len() - 1], b[b.len() - 1]))
+            });
             if !good {
                 return Err((TOO_LARGE, vec![edges::key(s.u, s.v)]));
             }
@@ -432,6 +445,14 @@ impl<'a> Work<'a> {
             }
         }
         Ok(())
+    }
+}
+
+/// Takes out what stands in a ring twice in a row.
+fn drop_repeats(ring: &mut Ring) {
+    ring.dedup();
+    while ring.len() > 1 && ring.first() == ring.last() {
+        ring.pop();
     }
 }
 
@@ -454,6 +475,19 @@ struct Side {
 }
 
 impl Side {
+    fn new(key: u64, [u, v]: [u32; 2], along: DVec3, n: [DVec3; 2]) -> Side {
+        let into = [n[0].cross(along), -n[1].cross(along)];
+        Side {
+            key,
+            u,
+            v,
+            along,
+            outer: into[0].dot(n[1]) < 0.0,
+            n,
+            into,
+        }
+    }
+
     /// By how much the surface bends here.
     fn bend(&self) -> f64 {
         self.n[0].angle_between(self.n[1])
@@ -546,6 +580,13 @@ struct Built {
     patches: Vec<Vec<u32>>,
     /// Edges the later ones run along, around what was made here.
     around: Vec<u64>,
+    /// Lines of strips that end behind a wall before they begin.
+    dead: HashSet<(usize, usize)>,
+    /// Vertices at walls that change without being an end of a picked Edge.
+    beside: HashSet<u32>,
+    /// Faces and Edges that are no longer there.
+    vanished: HashSet<usize>,
+    gone: HashSet<u64>,
 }
 
 impl Built {

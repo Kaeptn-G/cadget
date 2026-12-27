@@ -13,6 +13,8 @@
 - **Das Fenster wird nicht mehr zu schmal für die Werkzeuge.** Lange Dateinamen werden auch gekürzt.
 - **Ein Import reicht nicht mehr in ein Projekt, das du währenddessen öffnest.** In seltenen Fällen fragte Cadget dort
   noch nach seinen Teilen.
+- **Runde Kanten, die an einer Wand enden, kannst du mit jedem Maß abschrägen und runden, das hineinpasst**, etwa den
+  Rand eines Zylinders, der zum Teil in einem Block steckt. Bisher war das oft angeblich zu groß, auch bei kleinen Maßen.
 
 ## 0.1.8 - 2026-12-27
 

@@ -12,6 +12,8 @@
 - **The window no longer gets too narrow for the tools.** Long file names are shortened, too.
 - **An import no longer reaches into a project you open meanwhile.** In rare cases Cadget still asked there about its
   parts.
+- **Round edges that end at a wall can be chamfered and rounded in any size that fits**, such as the rim of a cylinder
+  partly sunk into a block. Before, this was often refused as too large, even for small sizes.
 
 ## 0.1.8 - 2026-12-27
 
