@@ -642,6 +642,7 @@ impl CadgetApp {
             hover: self.hover,
             body: self.hovered_body(),
             edge: self.hover_sharp,
+            whole: self.takes_whole_body(),
             entity: self.hovered_entity(),
             selection: self.selection.clone(),
         }

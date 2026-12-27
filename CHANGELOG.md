@@ -5,7 +5,7 @@
 ### New
 
 - **Chamfers and rounded edges.** The new tool Edges (`U`) cuts edges off flat or makes them round, by a size you
-  type. Click single edges, a face for all around it, or press `Ctrl+A` for the whole body; the rim of a hole is one
+  type. Click single edges, a face for all around it, or `Ctrl` + click for the whole body; the rim of a hole is one
   click. Edges between a wall and a floor gain material instead. AI agents can use it.
 
 ### Better

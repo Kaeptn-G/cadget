@@ -5,7 +5,7 @@
 ### Neu
 
 - **Fasen und runde Kanten.** Das neue Werkzeug Kanten (`U`) schrägt Kanten flach ab oder rundet sie, mit dem Maß,
-  das du eintippst. Klicke einzelne Kanten an, eine Fläche für alle ringsum, oder drücke `Ctrl+A` für den ganzen
+  das du eintippst. Klicke einzelne Kanten an, eine Fläche für alle ringsum, oder `Ctrl` + Klick für den ganzen
   Körper; der Rand eines Lochs ist ein Klick. Kanten zwischen Wand und Boden bekommen stattdessen Material dazu.
   KI-Agenten können es benutzen.
 

@@ -103,7 +103,11 @@ pub const CARDS: [(Icon, &[&str], &str); 6] = [
         "",
     ),
     (Icon::Thread, &["Rod", "Hole"], "Rod"),
-    (Icon::Edges, &["Chamfer", "Rounding", "Apply"], "Chamfer"),
+    (
+        Icon::Edges,
+        &["Chamfer", "Rounding", "Whole body", "Apply"],
+        "Chamfer",
+    ),
 ];
 
 /// A model as shown: `section` is the plane it was cut at, if any.

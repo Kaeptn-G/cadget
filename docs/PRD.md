@@ -130,7 +130,8 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   Body or deeper is open at both ends. Below M6 the card says that a heat-set insert usually holds better.
 - Edges `U`: chamfers or rounds Edges of an Editable Body; a card switches between the two (a `Ctrl` tap does too).
   A click takes an Edge, or leaves it out again; Edges that run on with a bend of less than 30° come along, so a
-  round rim is one click. A click on a Face takes all its Edges, `Ctrl+A` all of the Body. Only Edges where the
+  round rim is one click. A click on a Face takes all its Edges, one with `Ctrl` held all of the Body, which lights up;
+  "Whole body" in the card does so without `Ctrl`, and `Ctrl+A` works too. Only Edges where the
   surface bends by more than 30° can be picked, and only of one Body at a time. The result is previewed at once with
   the size used last (1 mm at first); a typed value or the field in the card changes it, Enter, Apply or `U` takes it
   as one undo step, `Esc` drops it. The tool stays. A size that does not fit is refused, never made smaller: the

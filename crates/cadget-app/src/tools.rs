@@ -294,6 +294,8 @@ pub struct Tools {
     /// Edges: what is made of them, and its size in mm.
     pub edge_shape: EdgeShape,
     pub edge_size: f64,
+    /// Edges: a click takes all of a Body, as it does with Ctrl held.
+    pub edge_whole: bool,
     /// Edges: what was picked.
     pub picked: Option<Picked>,
     /// Size of the next thread.
@@ -341,6 +343,7 @@ impl Default for Tools {
             boolean_op: BooleanOp::Subtract,
             edge_shape: EdgeShape::Chamfer,
             edge_size: 1.0,
+            edge_whole: false,
             picked: None,
             thread: ThreadSize::default(),
             thread_hole: false,
@@ -442,6 +445,8 @@ pub struct Cursor {
     pub body: Option<EntityId>,
     /// The sharp Edge under it: its Body and its number there.
     pub edge: Option<(EntityId, usize)>,
+    /// Edges: a click takes all of the Body.
+    pub whole: bool,
     /// What a click there selects.
     pub entity: Option<EntityId>,
     pub selection: Vec<EntityId>,
@@ -537,6 +542,7 @@ impl Tools {
         self.template = None;
         self.copy = false;
         self.place_back = false;
+        self.edge_whole = false;
         self.hint()
     }
 
@@ -804,9 +810,12 @@ impl Tools {
     }
 
     fn edges_hint(&self) -> String {
+        if self.edge_whole {
+            return tr!("Edges: click a body to pick all its edges").into();
+        }
         match self.edge_shape {
-            EdgeShape::Chamfer => tr!("Edges: click the edges to chamfer, or a face for all around it[ · {select_all}: all of a body] · Ctrl: round them"),
-            EdgeShape::Rounding => tr!("Edges: click the edges to round, or a face for all around it[ · {select_all}: all of a body] · Ctrl: chamfer them"),
+            EdgeShape::Chamfer => tr!("Edges: click the edges to chamfer, or a face for all around it · Ctrl + click: all of a body · Ctrl: round them"),
+            EdgeShape::Rounding => tr!("Edges: click the edges to round, or a face for all around it · Ctrl + click: all of a body · Ctrl: chamfer them"),
         }
         .into()
     }
@@ -824,6 +833,12 @@ impl Tools {
     /// Whether Edges are chamfered or rounded from now on.
     pub fn set_edge_shape(&mut self, shape: EdgeShape) -> Step {
         self.edge_shape = shape;
+        Step::Say(self.picked_hint())
+    }
+
+    /// Whether a click takes all Edges of a Body from now on.
+    pub fn set_edge_whole(&mut self, whole: bool) -> Step {
+        self.edge_whole = whole;
         Step::Say(self.picked_hint())
     }
 
@@ -863,11 +878,12 @@ impl Tools {
         self.cancel();
     }
 
-    /// A click with the Edges tool: takes the Edge there or all Edges of the
-    /// Face, or leaves them out if they were picked.
+    /// A click with the Edges tool: takes the Edge there, all Edges of the Face
+    /// or all of the Body, or leaves them out if they were picked.
     fn pick_edges(&mut self, at: &Cursor) -> Step {
         let face = at.hover.and_then(|h| Some((h.body?, h.face)));
-        let Some(id) = at.edge.map(|e| e.0).or(face.map(|f| f.0)) else {
+        let id = at.edge.map(|e| e.0).or(face.map(|f| f.0));
+        let Some(id) = id.or(at.body.filter(|_| at.whole)) else {
             return say(tr!("click an edge or a face of a body"));
         };
         let body = at.scene.body(id).expect("it is under the cursor");
@@ -884,6 +900,7 @@ impl Tools {
         let cached = body.cached();
         let sharp = SharpEdges::new(&body.mesh, cached.feature_edges().0);
         let runs = match (at.edge, face) {
+            _ if at.whole => sharp.runs(),
             (Some((_, edge)), _) => vec![sharp.run(edge)],
             (None, Some((_, face))) => {
                 let face = body.mesh.face_index(face).expect("it is under the cursor");
@@ -2535,6 +2552,7 @@ mod tests {
             hover: None,
             body: None,
             edge: None,
+            whole: false,
             entity: None,
             selection: Vec::new(),
         }

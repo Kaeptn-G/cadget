@@ -24,7 +24,7 @@ impl CadgetApp {
             hovered: match self.tools.tool {
                 ToolKind::PushPull => self.hover.map(|h| h.face),
                 ToolKind::Scale if self.tools.scale_faces => self.hover.map(|h| h.face),
-                ToolKind::Edges if self.hover_sharp.is_none() => {
+                ToolKind::Edges if self.hover_sharp.is_none() && !self.takes_whole_body() => {
                     self.hover.filter(|h| h.body.is_some()).map(|h| h.face)
                 }
                 ToolKind::LayFlat => self.hover.filter(|h| h.body.is_some()).map(|h| h.face),
@@ -42,6 +42,7 @@ impl CadgetApp {
             },
             hovered_entities: match (self.tools.tool, &self.tools.preview, self.tools.pending) {
                 (ToolKind::Scale, ..) if self.tools.scale_faces => Vec::new(),
+                (ToolKind::Edges, ..) => self.whole_body_to_pick().into_iter().collect(),
                 (ToolKind::Boolean, None, _) => self.hovered_body().into_iter().collect(),
                 (
                     ToolKind::Select

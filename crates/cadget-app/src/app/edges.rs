@@ -21,6 +21,30 @@ impl CadgetApp {
         sharp_edge_near(scene, &ray, &project, cursor, SNAP_RADIUS, section, &sees)
     }
 
+    /// Whether a click of the Edges tool takes all Edges of a Body.
+    pub(super) fn takes_whole_body(&self) -> bool {
+        self.tools.tool == ToolKind::Edges && (self.tools.edge_whole || self.modifiers.command)
+    }
+
+    /// The Body all of whose Edges a click takes.
+    fn whole_body(&self) -> Option<EntityId> {
+        let id = self.hover_sharp.map(|(id, _)| id).or(self.hovered_body());
+        id.filter(|_| self.takes_whole_body())
+    }
+
+    /// The same, unless they are picked already: it lights up.
+    pub(super) fn whole_body_to_pick(&self) -> Option<EntityId> {
+        let id = self.whole_body()?;
+        let picked = self.tools.picked.as_ref().filter(|p| p.body == id);
+        let all = picked.is_some_and(|p| {
+            let session = self.session();
+            let body = session.doc.scene().body(id);
+            let count: usize = p.runs.iter().map(Vec::len).sum();
+            body.is_some_and(|b| b.cached().feature_edges().0.len() == count)
+        });
+        (!all).then_some(id)
+    }
+
     /// Ctrl+A with the Edges tool.
     pub(super) fn pick_all_edges(&mut self) {
         let cursor = self.cursor(self.viewport_rect, None);
@@ -88,6 +112,15 @@ impl CadgetApp {
                             }
                         }
                         divider(ui, c, 20.0);
+                        let whole = self.tools.edge_whole;
+                        let tip =
+                            tr!("A click takes all edges of a body, as it does with Ctrl held");
+                        let button = ui.selectable_label(whole, tr!("Whole body"));
+                        if button.on_hover_text(tip).clicked() {
+                            let step = self.tools.set_edge_whole(!whole);
+                            self.take(step);
+                        }
+                        divider(ui, c, 20.0);
                         self.edge_size(ui, c);
                         divider(ui, c, 20.0);
                         let refused = self.edges_refusal().is_some();
@@ -143,6 +176,8 @@ impl CadgetApp {
         }
         let colors = Colors::of(ui.ctx().theme());
         let painter = ui.painter_at(rect);
+        // Before the session is locked: it looks there too.
+        let whole = self.whole_body();
         let project = self.projector(rect);
         let session = self.session();
         let scene = session.doc.scene();
@@ -178,12 +213,18 @@ impl CadgetApp {
                 run.iter().for_each(|e| paint(*e, 2.5, color));
             }
         }
-        if let Some((id, edge)) = self.hover_sharp
+        let hovered = self.hover_sharp.map(|(id, edge)| (id, Some(edge)));
+        if let Some((id, edge)) = whole.map(|id| (id, None)).or(hovered)
             && let Some(body) = scene.body(id)
         {
             let cached = body.cached();
             let edges = cached.feature_edges().0;
-            let run = cadget_core::rounding::SharpEdges::new(&body.mesh, edges).run(edge);
+            let run = match edge {
+                Some(edge) => cadget_core::rounding::SharpEdges::new(&body.mesh, edges).run(edge),
+                // A Mesh Body has none to pick.
+                None if body.kind == BodyKind::Mesh => Vec::new(),
+                None => (0..edges.len()).collect(),
+            };
             for i in run {
                 let ends = edges[i].map(|v| body.mesh.vertices[v as usize]);
                 paint(ends, 4.0, colors.accent.gamma_multiply(0.5));

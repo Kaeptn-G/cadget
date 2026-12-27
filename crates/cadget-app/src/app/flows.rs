@@ -891,6 +891,44 @@ fn a_face_or_ctrl_a_takes_many_edges_and_ctrl_rounds_them() {
 }
 
 #[test]
+fn ctrl_click_or_the_button_take_the_whole_body() {
+    let (mut h, id) = with_box_for_edges();
+    let top = v(10.0, 10.0, 10.0);
+    let shape = h.app.tools.edge_shape;
+    // One Edge first; Ctrl then lights up the Body and a click takes the rest.
+    h.click(FRONT);
+    h.modifiers = Modifiers::COMMAND;
+    h.point(top);
+    h.run(Vec::new());
+    assert_eq!(h.app.whole_body_to_pick(), Some(id));
+    h.click(top);
+    h.run(Vec::new());
+    assert_eq!((runs(&h), h.app.whole_body_to_pick()), (12, None));
+    // Also with an Edge under the cursor, which now leaves all out.
+    h.click(FRONT);
+    assert_eq!(runs(&h), 0);
+    // Letting go is no tap: still the same shape.
+    h.modifiers = Modifiers::NONE;
+    h.run(Vec::new());
+    assert_eq!(h.app.tools.edge_shape, shape);
+    assert_eq!(h.app.whole_body_to_pick(), None);
+    // The button does the same without Ctrl, and nothing happens before Enter.
+    let steps = undo_steps(&h);
+    h.press("Whole body");
+    assert!(h.app.status.contains("all its edges"), "{}", h.app.status);
+    h.click(top);
+    assert_eq!((runs(&h), undo_steps(&h)), (12, steps));
+    h.key(Key::Enter);
+    assert!(volume(&h, id) < 4000.0);
+    assert_eq!(undo_steps(&h), steps + 1);
+    // Off again with another tool.
+    assert!(h.app.tools.edge_whole);
+    h.key(Key::L);
+    h.key(Key::U);
+    assert!(!h.app.tools.edge_whole);
+}
+
+#[test]
 fn a_size_that_does_not_fit_says_so_and_keeps_the_edges() {
     let (mut h, id) = with_box_for_edges();
     h.click(FRONT);
