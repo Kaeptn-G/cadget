@@ -1,6 +1,7 @@
 #!/bin/sh
 # Makes cadget-amd64.deb and cadget-arm64.deb from the Linux archives of a
-# release, which dist has put into target/distrib. Nothing is compiled here.
+# release, which dist has put into target/distrib, and a .sha256 file for each.
+# Nothing is compiled here.
 set -eu
 cd "$(dirname "$0")/../.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
@@ -49,4 +50,5 @@ Description: CAD for 3D printing
 CONTROL
     find "$root" -type d -exec chmod 755 {} +
     dpkg-deb --root-owner-group -Zxz --build "$root" "cadget-$arch.deb"
+    sha256sum --binary "cadget-$arch.deb" >"cadget-$arch.deb.sha256"
 done

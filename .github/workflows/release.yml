@@ -303,3 +303,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+
+  custom-release-debs:
+    needs:
+      - plan
+      - announce
+    uses: $/.github/workflows/release-debs.yml
+    with:
+      plan: ${{ needs.plan.outputs.val }}
+    secrets: inherit
+    permissions:
+      "contents": "write"

@@ -24,6 +24,9 @@ hosting = "github"
 install-updater = false
 # Stops a release that CHANGELOG.md says nothing about
 github-build-setup = "../release-notes.yml"
+# Adds the Debian packages to the table of downloads, which dist leaves out
+post-announce-jobs = ["./release-debs"]
+github-custom-job-permissions = { "release-debs" = { contents = "write" } }
 # Pull requests only plan the release; set "upload" to build every package on them too
 pr-run-mode = "plan"
 
@@ -34,5 +37,5 @@ libxkbcommon-dev = "*"
 
 # Debian packages, made from the Linux archives
 [[dist.extra-artifacts]]
-artifacts = ["cadget-amd64.deb", "cadget-arm64.deb"]
+artifacts = ["cadget-amd64.deb", "cadget-amd64.deb.sha256", "cadget-arm64.deb", "cadget-arm64.deb.sha256"]
 build = ["sh", "packaging/linux/build-deb.sh"]

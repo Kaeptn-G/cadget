@@ -1,0 +1,32 @@
+name: Debian packages in the text of the release
+
+# release.yml calls this after it has published a release (post-announce-jobs in
+# dist-workspace.toml). By hand it does the same for an older release.
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the release, such as v0.1.8"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: sh packaging/linux/list-debs.sh "$TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}

@@ -70,7 +70,8 @@ builds every package and publishes the release. `dist plan` shows what a release
 after changing `dist-workspace.toml`, run `dist generate`. macOS is not built or tested for now: to
 bring it back, add its targets there and `macos-latest` in `ci.yml`. The MSI is defined in
 `crates/cadget-app/wix/main.wxs`; the Debian packages are made from the Linux archives by
-`packaging/linux/build-deb.sh`.
+`packaging/linux/build-deb.sh`. dist leaves them out of the table of downloads in the text of the release, so
+`.github/workflows/release-debs.yml` adds them once it is published (`packaging/linux/list-debs.sh`).
 
 The MSI can only be built and tried on Windows. It is one package for a single user and for all users; the comments
 in `main.wxs` say how it decides. After a change there, try: a new installation of each kind, an update of each kind
