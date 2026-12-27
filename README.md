@@ -19,7 +19,7 @@ AI agent does the modeling while you watch.
 ## Status
 
 Cadget is young. It is good for boxes, brackets, holders and other parts made of flat faces,
-round holes and cones, and for changing STL files. There are no rounded edges, chamfers or text yet.
+round holes, cones, chamfers and rounded edges, and for changing STL files. There is no text yet.
 
 ## Install
 
