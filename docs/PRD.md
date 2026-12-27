@@ -211,6 +211,10 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   before it is opened. Otherwise it is deleted. This finds broken downloads, not a hijacked account.
 - An update replaces the installation where it is: the MSI finds the folder of the installed version, and
   the app passes the one it runs from.
+- The MSI installs only for the user (the default, no administrator: `%LocalAppData%\Programs\Cadget`, `PATH` and
+  file type of the user) or for all users (Program Files, everything for the computer). It asks only if Cadget is
+  not there yet: Windows does not replace an installation of the other kind, so an update keeps to the kind, and
+  everything before 0.1.8 is for all users. Changing it means uninstalling first.
 
 ### AI agent integration
 - Every model change is a serializable **Command** with a name, parameters and JSON schema,

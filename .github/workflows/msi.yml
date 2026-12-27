@@ -1,0 +1,83 @@
+# Builds the installer for Windows and tries it: new, as an update, uninstalled.
+# The release builds the MSI only once the tag is there, too late to find a mistake.
+name: Installer for Windows
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - crates/cadget-app/wix/**
+      - packaging/windows/**
+      - .github/workflows/msi.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: msi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  msi:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Install dist
+        run: irm https://github.com/axodotdev/cargo-dist/releases/download/v0.34.0/cargo-dist-installer.ps1 | iex
+      # Later versions than the released ones, whatever Cargo.toml says at the moment.
+      - name: Build 0.1.8 as the release does
+        run: |
+          (Get-Content Cargo.toml) -replace '^version = ".*"', 'version = "0.1.8"' | Set-Content Cargo.toml
+          cargo update --workspace
+          dist build --artifacts=local --target=x86_64-pc-windows-msvc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          mkdir C:\msi, C:\msi\logs
+          copy target\distrib\*.msi C:\msi\new.msi
+      - name: Build 0.1.9 from the same program, with the checks of WiX
+        run: |
+          $bin = (Get-ChildItem target -Recurse -Filter cadget.exe | Where-Object FullName -like '*dist*' | Select-Object -First 1).DirectoryName
+          $wix = Join-Path $env:WIX bin
+          & "$wix\candle.exe" -nologo -arch x64 -ext WixUIExtension "-dVersion=0.1.9" "-dCargoTargetBinDir=$bin" -out C:\msi\newer.wixobj crates\cadget-app\wix\main.wxs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$wix\light.exe" -nologo -ext WixUIExtension -cultures:en-us -spdb -out C:\msi\newer.msi C:\msi\newer.wixobj
+          exit $LASTEXITCODE
+      - name: Fetch 0.1.7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.1.7 --pattern '*.msi' --output C:\msi\old.msi
+      - name: Without an administrator
+        shell: powershell
+        run: |
+          # Windows Server forbids users to install anything; Windows 10 and 11 do not.
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy DisableMSI 0 -Type DWord
+          copy packaging\windows\test-msi.ps1 C:\msi
+          icacls C:\msi /grant "*S-1-5-32-545:(OI)(CI)M" | Out-Null
+          $password = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force
+          New-LocalUser plain -Password $password | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-545 -Member plain
+          $who = New-Object Management.Automation.PSCredential "$env:COMPUTERNAME\plain", $password
+          $p = Start-Process powershell -Credential $who -LoadUserProfile -WorkingDirectory C:\msi -PassThru `
+            -RedirectStandardOutput C:\msi\logs\plain.txt -RedirectStandardError C:\msi\logs\plain-errors.txt `
+            -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File C:\msi\test-msi.ps1 -New C:\msi\new.msi -Newer C:\msi\newer.msi -Logs C:\msi\logs -AsUser'
+          $null = $p.Handle
+          $p.WaitForExit()
+          Get-Content C:\msi\logs\plain.txt, C:\msi\logs\plain-errors.txt
+          exit $p.ExitCode
+      - name: With an administrator
+        if: success() || failure()
+        shell: powershell
+        run: C:\msi\test-msi.ps1 -Old C:\msi\old.msi -New C:\msi\new.msi -Newer C:\msi\newer.msi -Logs C:\msi\logs
+      - uses: actions/upload-artifact@v6
+        if: success() || failure()
+        with:
+          name: msi
+          path: C:\msi
+          retention-days: 7

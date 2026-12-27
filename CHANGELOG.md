@@ -8,6 +8,12 @@
   type. Click single edges, a face for all around it, or press `Ctrl+A` for the whole body; the rim of a hole is one
   click. Edges between a wall and a floor gain material instead. AI agents can use it.
 
+### Better
+
+- **The installer for Windows no longer needs an administrator.** Choose “Only for me” or “For all users of this
+  computer”. If you already have Cadget, it stays installed for all users, and updates still ask for an
+  administrator. To change that, uninstall Cadget first and then install the new version.
+
 ## 0.1.7 - 2026-12-27
 
 ### New
