@@ -717,3 +717,83 @@ fn the_thread_card_offers_sizes_and_warns_of_small_ones() {
     h.run(Vec::new());
     assert!(h.shows("Own size") && !h.shows("heat-set"));
 }
+
+/// Whether something answers at `addr`; waits for `want` if it changes a little later.
+fn answers(addr: std::net::SocketAddr, want: bool) -> bool {
+    for _ in 0..100 {
+        if std::net::TcpStream::connect(addr).is_ok() == want {
+            return want;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    !want
+}
+
+#[test]
+fn the_agent_menu_stops_and_starts_the_server() {
+    use std::io::Read;
+    let mut h = Harness::with(McpOptions {
+        enabled: true,
+        port: 0, // any that is free
+    });
+    let addr = |h: &Harness| match &h.app.mcp.server {
+        Some(Ok(server)) => server.addr(),
+        _ => panic!("the server runs"),
+    };
+    let first = addr(&h);
+    assert!(answers(first, true));
+    h.run(Vec::new());
+    let mut agent = std::net::TcpStream::connect(first).unwrap();
+    h.press("Connect an agent");
+    h.run(Vec::new());
+    assert!(h.shows("MCP server: http://127.0.0.1:"));
+    // All entries begin at the same place.
+    let left = |h: &Harness, text: &str| {
+        let found = h.texts.iter().find(|(t, _)| t.starts_with(text));
+        found.unwrap_or_else(|| panic!("no '{text}'")).1.left()
+    };
+    assert_eq!(left(&h, "MCP server: "), left(&h, "Copy token"));
+
+    h.press("Let agents connect");
+    assert!(!h.app.settings.mcp && h.app.mcp.server.is_none());
+    assert!(!answers(first, false), "the port is free again");
+    let wait = std::time::Duration::from_secs(5);
+    agent.set_read_timeout(Some(wait)).unwrap();
+    let cut_off = match agent.read(&mut [0; 1]) {
+        Ok(n) => n == 0,
+        Err(e) => e.kind() == std::io::ErrorKind::ConnectionReset,
+    };
+    assert!(cut_off, "a connected agent is cut off");
+    h.run(Vec::new());
+    assert!(h.shows("Agent off") && !h.shows("Copy token"));
+
+    if !h.shows("Let agents connect") {
+        h.press("     Agent off");
+        h.run(Vec::new());
+    }
+    h.press("Let agents connect");
+    assert!(h.app.settings.mcp && answers(addr(&h), true));
+}
+
+#[test]
+fn the_server_stays_off_if_the_settings_or_the_command_line_say_so() {
+    let session = Arc::new(Mutex::new(Session::default()));
+    let options = |enabled| McpOptions { enabled, port: 0 };
+    assert!(
+        McpState::new(options(true), false, &session)
+            .server
+            .is_none()
+    );
+    assert!(
+        McpState::new(options(false), true, &session)
+            .server
+            .is_none()
+    );
+    // Off for this run only: nothing to switch, and the setting stays.
+    let mut h = Harness::with(options(false));
+    h.run(Vec::new());
+    h.press("     Agent off");
+    h.run(Vec::new());
+    assert!(h.shows("--no-mcp") && !h.shows("Let agents connect"));
+    assert!(h.app.settings.mcp);
+}

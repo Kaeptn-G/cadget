@@ -21,6 +21,7 @@
 
 ### Better
 
+- **Turn the connection for AI agents off and on** with Agent → Let agents connect. Cadget remembers it.
 - **The installer for Windows finds the Cadget you have.** An update goes into the same folder, also if you
   chose one of your own.
 - **Repair finds surfaces that pass through themselves**, such as parts in one STL file that overlap.

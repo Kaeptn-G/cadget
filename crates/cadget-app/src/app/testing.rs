@@ -21,12 +21,15 @@ pub(super) struct Harness {
 
 impl Harness {
     pub fn new() -> Self {
-        let ctx = egui::Context::default();
-        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-        let mcp = McpOptions {
+        Self::with(McpOptions {
             enabled: false,
             ..Default::default()
-        };
+        })
+    }
+
+    pub fn with(mcp: McpOptions) -> Self {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut h = Harness {
             app: CadgetApp::new(&cc, None, mcp),
             ctx,

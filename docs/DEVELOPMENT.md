@@ -155,7 +155,8 @@ claude mcp add --transport http cadget http://127.0.0.1:7280/mcp --header "Autho
 ```
 
 You watch the agent work in the window; each agent call is one undo step.
-`--mcp-port N` changes the port, `--no-mcp` turns the server off.
+`--mcp-port N` changes the port. *Agent → Let agents connect* turns the server on and off, `--no-mcp` keeps it
+off for one run.
 
 **Headless:** `cadget mcp --file part.cadget` serves MCP on stdio:
 

@@ -207,7 +207,8 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   dispatched through one **Command Bus**. UI, undo, scripts, MCP and chat all use it.
 - **MCP server**, two transports:
   - local Streamable HTTP inside the running app (127.0.0.1 only, token-protected),
-    so the user watches the agent work live;
+    so the user watches the agent work live; Agent → Let agents connect turns it off and on at once and
+    is remembered, `--no-mcp` keeps it off for one run;
   - headless stdio: `cadget mcp --file part.cadget`.
 - **Built-in chat panel** using the same tool definitions; providers: Anthropic, OpenAI,
   OpenAI-compatible (e.g. Ollama, LM Studio). API keys stored in the OS keychain.

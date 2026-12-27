@@ -24,6 +24,8 @@
 
 ### Besser
 
+- **Die Verbindung für KI-Agenten aus- und einschalten** mit Agent → Agenten dürfen sich verbinden. Cadget
+  merkt es sich.
 - **Das Installationsprogramm für Windows findet dein bisheriges Cadget.** Ein Update kommt in denselben
   Ordner, auch wenn du einen eigenen gewählt hast.
 - **Reparieren findet Oberflächen, die sich selbst durchdringen**, zum Beispiel Teile in einer STL-Datei, die

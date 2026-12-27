@@ -201,45 +201,60 @@ struct Viewport {
 
 /// The local MCP server and what an agent needs to connect to it.
 struct McpState {
-    runtime: tokio::runtime::Runtime,
     options: McpOptions,
+    /// What the server and its connections run on.
+    runtime: Option<tokio::runtime::Runtime>,
     token: Option<String>,
-    server: Result<HttpServer, String>,
+    /// `None` while it is off.
+    server: Option<Result<HttpServer, String>>,
 }
 
 impl McpState {
-    fn start(options: McpOptions, session: &Arc<Mutex<Session>>) -> Option<Self> {
-        if !options.enabled {
-            return None;
+    /// `on` is what the user has chosen; `options` can forbid it for this run.
+    fn new(options: McpOptions, on: bool, session: &Arc<Mutex<Session>>) -> Self {
+        let mut state = McpState {
+            options,
+            runtime: None,
+            token: None,
+            server: None,
+        };
+        if on && options.enabled {
+            state.restart(session, false);
         }
+        state
+    }
+
+    /// Stops the server and cuts off the agents connected to it.
+    fn stop(&mut self) {
+        self.server = None;
+        self.token = None;
+        if let Some(runtime) = self.runtime.take() {
+            // Does not wait: a call under way may itself wait for the project.
+            runtime.shutdown_background();
+        }
+    }
+
+    fn restart(&mut self, session: &Arc<Mutex<Session>>, new_token: bool) {
+        self.stop();
+        self.server = Some(self.serve(session, new_token));
+    }
+
+    fn serve(
+        &mut self,
+        session: &Arc<Mutex<Session>>,
+        new_token: bool,
+    ) -> Result<HttpServer, String> {
+        let token = crate::config::mcp_token(new_token)
+            .map_err(|e| format!("cannot store the MCP token: {e}"))?;
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("cadget-mcp")
             .enable_all()
             .build()
-            .ok()?;
-        let mut state = McpState {
-            runtime,
-            options,
-            token: None,
-            server: Err("not started".into()),
-        };
-        state.restart(session, false);
-        Some(state)
-    }
-
-    fn restart(&mut self, session: &Arc<Mutex<Session>>, new_token: bool) {
-        self.server = Err("restarting".into());
-        let token = match crate::config::mcp_token(new_token) {
-            Ok(t) => t,
-            Err(e) => {
-                self.server = Err(format!("cannot store the MCP token: {e}"));
-                return;
-            }
-        };
+            .map_err(|e| format!("MCP server failed: {e}"))?;
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], self.options.port));
         // A server stopped a moment ago may still hold the port: retry briefly.
-        self.server = self.runtime.block_on(async {
+        let server = runtime.block_on(async {
             let mut tries = 0;
             loop {
                 match cadget_agent::http::serve_http(session.clone(), addr, &token).await {
@@ -251,12 +266,14 @@ impl McpState {
                 }
             }
         });
+        self.runtime = Some(runtime);
         self.token = Some(token);
+        server
     }
 
     /// The command that registers this server with Claude Code.
     fn claude_command(&self) -> Option<String> {
-        let (Ok(server), Some(token)) = (&self.server, &self.token) else {
+        let (Some(Ok(server)), Some(token)) = (&self.server, &self.token) else {
             return None;
         };
         Some(format!(
@@ -281,7 +298,7 @@ pub struct CadgetApp {
     ask: Option<Purpose>,
     dialog: Option<FileDialog>,
     devshot: Option<crate::devshot::DevShot>,
-    mcp: Option<McpState>,
+    mcp: McpState,
     camera: Camera,
     /// The point a middle-button drag orbits about: what was under the cursor when it began.
     orbit_pivot: Option<DVec3>,
@@ -352,12 +369,12 @@ impl CadgetApp {
             render_state: rs.clone(),
         });
         let session = Arc::new(Mutex::new(Session::default()));
-        let mcp = McpState::start(mcp, &session);
         // Tests must not depend on the settings of whoever runs them.
         let settings = match cfg!(test) {
             true => Settings::default(),
             false => Settings::load(),
         };
+        let mcp = McpState::new(mcp, settings.mcp, &session);
         if !cfg!(test) {
             let language = crate::devshot::language_override().unwrap_or(settings.language);
             lang::set(language.language());
@@ -1303,17 +1320,46 @@ impl CadgetApp {
         };
     }
 
-    fn agent_menu(&mut self, ui: &mut egui::Ui) {
-        let Some(mcp) = &mut self.mcp else {
-            ui.label(tr!("MCP server is off (started with --no-mcp)"));
-            return;
+    /// Starts or stops the MCP server, now and for the next runs.
+    fn let_agents_connect(&mut self, on: bool) {
+        self.settings.mcp = on;
+        match on {
+            true => self.mcp.restart(&self.session, false),
+            false => self.mcp.stop(),
+        }
+        self.status = match self.settings.save() {
+            Ok(()) if on => tr!("agents can connect").into(),
+            Ok(()) => tr!("agents can no longer connect").into(),
+            Err(e) => tr!(
+                "agents switched, but the setting was not saved: {error}",
+                error = lang::message(e)
+            ),
         };
+    }
+
+    fn agent_menu(&mut self, ui: &mut egui::Ui) {
+        if !self.mcp.options.enabled {
+            chrome::flush(ui, |ui| {
+                ui.label(tr!("MCP server is off (started with --no-mcp)"))
+            });
+            return;
+        }
+        let mut on = self.settings.mcp;
+        let switch = chrome::flush(ui, |ui| ui.checkbox(&mut on, tr!("Let agents connect")));
+        let tip = tr!("Off: no agent can connect, and those connected are cut off");
+        if switch.on_hover_text(tip).clicked() {
+            self.let_agents_connect(on);
+        }
+        let mcp = &mut self.mcp;
         match &mcp.server {
-            Ok(server) => {
-                ui.label(tr!("MCP server: {url}", url = server.url()));
+            None => return,
+            Some(Ok(server)) => {
+                let text = tr!("MCP server: {url}", url = server.url());
+                chrome::flush(ui, |ui| ui.label(text));
             }
-            Err(e) => {
-                ui.colored_label(egui::Color32::RED, lang::message(e));
+            Some(Err(e)) => {
+                let text = lang::message(e);
+                chrome::flush(ui, |ui| ui.colored_label(egui::Color32::RED, text));
             }
         }
         if let Some(cmd) = mcp.claude_command()

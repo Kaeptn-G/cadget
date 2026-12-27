@@ -69,8 +69,9 @@ sees what the other one changes.</p>
 delete files, but saving can overwrite one. It can use your <a href="tools.html#templates">templates</a>, but
 not save, rename or delete them. Most agents ask you before they use a tool.</p>
 <p>The connection to the window works only on your own computer and only with the token. <b>New token</b> in
-the menu locks out every agent that has the old one. To turn the connection off, start Cadget with
-<code>cadget --no-mcp</code>; <code>--mcp-port</code> picks another port.</p>
+the menu locks out every agent that has the old one. To turn the connection off, clear
+<b>Let agents connect</b> in the same menu: agents that are connected are cut off at once, and it stays off until you
+turn it on again. <code>cadget --no-mcp</code> turns it off for one run; <code>--mcp-port</code> picks another port.</p>
 
 <h2 id="tools">All tools for agents</h2>
 <p>Agents get this list, with every detail, when they connect. You only need it if you write scripts.</p>

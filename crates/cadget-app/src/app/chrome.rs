@@ -47,6 +47,13 @@ fn tool_of(icon: Icon) -> ToolKind {
     }
 }
 
+/// Puts what has no margin of its own, such as a label or a checkbox, in line with the entries of a menu.
+pub(super) fn flush<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let margin = ui.spacing().button_padding.x as i8;
+    let frame = egui::Frame::new().inner_margin(Margin::symmetric(margin, 0));
+    frame.show(ui, add).inner
+}
+
 /// A thin vertical divider inside a horizontal card.
 pub(super) fn divider(ui: &mut egui::Ui, c: &Colors, height: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(9.0, height), Sense::hover());
@@ -301,38 +308,36 @@ impl CadgetApp {
             }
             ui.separator();
             let label = (self.hotkeys).label(tr!("Orthographic"), Action::Orthographic);
-            ui.checkbox(&mut self.camera.ortho, label);
+            flush(ui, |ui| ui.checkbox(&mut self.camera.ortho, label));
             let mut transparent = self.transparent;
             let label = (self.hotkeys).label(tr!("Transparent bodies"), Action::Transparent);
-            if ui.checkbox(&mut transparent, label).clicked() {
+            if flush(ui, |ui| ui.checkbox(&mut transparent, label)).clicked() {
                 self.toggle_transparent();
             }
             let mut section = self.tools.section.is_some();
             let label = self.hotkeys.label(tr!("Section view"), Action::Section);
-            if ui.checkbox(&mut section, label).clicked() {
+            if flush(ui, |ui| ui.checkbox(&mut section, label)).clicked() {
                 self.toggle_section();
             }
             let mut snap = self.settings.auto_snap;
             let label = self.hotkeys.label(tr!("Auto-snap"), Action::Snap);
-            if ui.checkbox(&mut snap, label).clicked() {
+            if flush(ui, |ui| ui.checkbox(&mut snap, label)).clicked() {
                 self.toggle_snap();
             }
             self.item(ui, Action::ZoomAll);
             ui.separator();
-            ui.label(RichText::new(tr!("Theme")).small());
+            flush(ui, |ui| ui.label(RichText::new(tr!("Theme")).small()));
             for choice in [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark] {
-                if ui
-                    .radio(self.settings.theme == choice, choice.label())
-                    .clicked()
-                {
+                let picked = self.settings.theme == choice;
+                if flush(ui, |ui| ui.radio(picked, choice.label())).clicked() {
                     self.set_theme(ui.ctx(), choice);
                 }
             }
             ui.separator();
-            ui.label(RichText::new(tr!("Language")).small());
+            flush(ui, |ui| ui.label(RichText::new(tr!("Language")).small()));
             for choice in LanguageChoice::ALL {
                 let picked = self.settings.language == choice;
-                if ui.radio(picked, choice.label()).clicked() {
+                if flush(ui, |ui| ui.radio(picked, choice.label())).clicked() {
                     self.set_language(choice);
                 }
             }
@@ -354,7 +359,7 @@ impl CadgetApp {
             let mut daily = self.updates.automatic();
             let action = Action::LookForUpdates;
             let label = self.hotkeys.label(action.title(), action);
-            if ui.checkbox(&mut daily, label).clicked() {
+            if flush(ui, |ui| ui.checkbox(&mut daily, label)).clicked() {
                 self.act(action, ui.ctx());
             }
             ui.separator();
@@ -362,7 +367,7 @@ impl CadgetApp {
                 self.show_licenses = true;
             }
             let version = concat!("Cadget ", env!("CARGO_PKG_VERSION"));
-            ui.label(RichText::new(version).small());
+            flush(ui, |ui| ui.label(RichText::new(version).small()));
         });
     }
 
@@ -694,10 +699,11 @@ impl CadgetApp {
     }
 
     fn agent_card(&mut self, ctx: &egui::Context, c: &Colors) {
-        let (dot, label) = match &self.mcp {
-            Some(McpState { server: Ok(_), .. }) => (c.ok, tr!("Connect an agent")),
-            Some(_) => (c.warn, tr!("Agent error")),
-            None => (c.disabled, tr!("Agent off")),
+        // A dot only where something is not as usual.
+        let (dot, label) = match &self.mcp.server {
+            Some(Ok(_)) => (None, tr!("Connect an agent").to_string()),
+            Some(Err(_)) => (Some(c.warn), format!("     {}", tr!("Agent error"))),
+            None => (Some(c.disabled), format!("     {}", tr!("Agent off"))),
         };
         Area::new(Id::unique("cadget agent"))
             .anchor(Align2::RIGHT_TOP, vec2(-INSET, INSET))
@@ -715,16 +721,16 @@ impl CadgetApp {
                             ui.set_height(32.0);
                             let agent = ui
                                 .add(
-                                    egui::Button::new(
-                                        RichText::new(format!("     {label}")).color(c.text),
-                                    )
-                                    .frame_when_inactive(false)
-                                    .min_size(vec2(0.0, 32.0)),
+                                    egui::Button::new(RichText::new(label).color(c.text))
+                                        .frame_when_inactive(false)
+                                        .min_size(vec2(0.0, 32.0)),
                                 )
                                 .on_hover_text(tr!("Connect an agent over MCP"));
-                            // The status dot, in the room the leading spaces leave.
-                            let at = agent.rect.left_center() + vec2(12.5, 0.0);
-                            ui.painter().circle_filled(at, 4.5, dot);
+                            if let Some(dot) = dot {
+                                // In the room the leading spaces leave.
+                                let at = agent.rect.left_center() + vec2(12.5, 0.0);
+                                ui.painter().circle_filled(at, 4.5, dot);
+                            }
                             egui::Popup::menu(&agent).show(|ui| {
                                 ui.set_min_width(240.0);
                                 self.agent_menu(ui);

@@ -172,7 +172,7 @@
 
   "cannot store the MCP token: {error}": "das MCP-Token lässt sich nicht speichern: {error}",
   "MCP server on {address} failed: {error}": "der MCP-Server auf {address} läuft nicht: {error}",
-  "not started": "nicht gestartet",
+  "MCP server failed: {error}": "der MCP-Server läuft nicht: {error}",
   "the MCP server only listens on loopback addresses": "der MCP-Server hört nur auf Loopback-Adressen",
   "the MCP token must be at least 16 characters": "das MCP-Token muss mindestens 16 Zeichen haben",
   "missing or wrong token": "fehlendes oder falsches Token",

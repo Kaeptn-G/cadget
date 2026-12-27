@@ -15,6 +15,7 @@ pub const DEFAULT_MCP_PORT: u16 = 7280;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct McpOptions {
+    /// `false` keeps the server off for this run, whatever the settings say.
     pub enabled: bool,
     pub port: u16,
 }
@@ -43,6 +44,10 @@ pub fn template_folder() -> Option<cadget_io::TemplateFolder> {
 pub fn mcp_token(renew: bool) -> std::io::Result<String> {
     let dir = config_dir().ok_or_else(|| std::io::Error::other("no config directory"))?;
     let path = dir.join("mcp-token");
+    // Tests must not touch the token of whoever runs them.
+    if cfg!(test) {
+        return Ok(cadget_agent::http::generate_token());
+    }
     if !renew
         && let Ok(t) = std::fs::read_to_string(&path)
         && t.trim().len() >= 32
@@ -81,6 +86,8 @@ pub struct Settings {
     pub auto_snap: bool,
     pub theme: ThemeChoice,
     pub language: LanguageChoice,
+    /// Whether agents can connect to the running app over MCP.
+    pub mcp: bool,
     /// Sizes of the pins set when cutting.
     pub pins: PinSize,
     /// Size of the last thread.
@@ -95,6 +102,7 @@ impl Default for Settings {
             auto_snap: true,
             theme: ThemeChoice::System,
             language: LanguageChoice::System,
+            mcp: true,
             pins: PinSize::default(),
             thread: ThreadSize::default(),
             export_format: ExportFormat::default(),
@@ -115,6 +123,7 @@ impl Settings {
                 .as_str()
                 .and_then(LanguageChoice::parse)
                 .unwrap_or(d.language),
+            mcp: v["mcp"].as_bool().unwrap_or(d.mcp),
             pins: {
                 let get = |key: &str, default| v["pins"][key].as_f64().unwrap_or(default);
                 let pins = PinSize {
@@ -169,9 +178,15 @@ impl Settings {
             .and_then(|t| serde_json::from_str(&t).ok())
             .filter(serde_json::Value::is_object)
             .unwrap_or_else(|| serde_json::json!({}));
+        self.write_into(&mut v);
+        std::fs::write(path, serde_json::to_string_pretty(&v)? + "\n")
+    }
+
+    fn write_into(&self, v: &mut serde_json::Value) {
         v["auto_snap"] = self.auto_snap.into();
         v["theme"] = self.theme.as_str().into();
         v["language"] = self.language.as_str().into();
+        v["mcp"] = self.mcp.into();
         v["pins"] = serde_json::json!({
             "diameter": self.pins.diameter,
             "depth": self.pins.depth,
@@ -183,13 +198,28 @@ impl Settings {
             "clearance": self.thread.clearance,
         });
         v["export_format"] = self.export_format.extension().into();
-        std::fs::write(path, serde_json::to_string_pretty(&v)? + "\n")
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_saved_is_read_again_and_unknown_keys_stay() {
+        let changed = Settings {
+            auto_snap: false,
+            theme: ThemeChoice::Dark,
+            language: LanguageChoice::German,
+            mcp: false,
+            export_format: ExportFormat::Stl,
+            ..Settings::default()
+        };
+        let mut v = serde_json::json!({ "later": 1 });
+        changed.write_into(&mut v);
+        assert_eq!(Settings::from_json(&v), changed);
+        assert_eq!(v["later"], 1);
+    }
 
     #[test]
     fn settings_fall_back_to_defaults() {
