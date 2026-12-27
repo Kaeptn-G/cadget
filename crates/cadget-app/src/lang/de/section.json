@@ -1,11 +1,11 @@
 {
-  "Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Ctrl: tilt[ · {section}: off]": "Schnitt: klicken und Maus bewegen verschiebt die Ebene, oder Abstand eintippen + Enter · Pfeiltasten stellen sie quer zu einer Achse · Ctrl: kippen[ · {section}: aus]",
-  "Section: click and move the mouse to tilt the plane, or type degrees + Enter · arrows pick the axis · Ctrl: move[ · {section}: off]": "Schnitt: klicken und Maus bewegen kippt die Ebene, oder Grad eintippen + Enter · Pfeiltasten wählen die Achse · Ctrl: verschieben[ · {section}: aus]",
-  "Pins: click cut material to set a pin, click a pin to take it away · Cut makes the holes and the pins · Ctrl: move the plane": "Stifte: geschnittenes Material anklicken setzt einen Stift, einen Stift anklicken nimmt ihn weg · Durchschneiden macht die Löcher und die Stifte · Ctrl: Ebene verschieben",
+  "Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Alt: tilt[ · {section}: off]": "Schnitt: klicken und Maus bewegen verschiebt die Ebene, oder Abstand eintippen + Enter · Pfeiltasten stellen sie quer zu einer Achse · Alt: kippen[ · {section}: aus]",
+  "Section: click and move the mouse to tilt the plane, or type degrees + Enter · arrows pick the axis · Alt: move[ · {section}: off]": "Schnitt: klicken und Maus bewegen kippt die Ebene, oder Grad eintippen + Enter · Pfeiltasten wählen die Achse · Alt: verschieben[ · {section}: aus]",
+  "Pins: click cut material to set a pin, click a pin to take it away · Cut makes the holes and the pins · Alt: move the plane": "Stifte: geschnittenes Material anklicken setzt einen Stift, einen Stift anklicken nimmt ihn weg · Durchschneiden macht die Löcher und die Stifte · Alt: Ebene verschieben",
 
-  "Move the plane (Ctrl switches)": "Die Ebene verschieben (Ctrl wechselt)",
+  "Move the plane (Alt switches)": "Die Ebene verschieben (Alt wechselt)",
   "Tilt": "Kippen",
-  "Tilt the plane (Ctrl switches)": "Die Ebene kippen (Ctrl wechselt)",
+  "Tilt the plane (Alt switches)": "Die Ebene kippen (Alt wechselt)",
   "Pins": "Stifte",
   "Set loose pins that join the parts after a cut": "Lose Stifte setzen, die die Teile nach dem Durchschneiden verbinden",
   "Flip": "Umdrehen",

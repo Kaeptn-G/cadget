@@ -100,7 +100,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 ### Navigation and hotkeys
 - The keys below are the defaults. Every action (tools, views, files, edit, switches) can get another
   key, or none, in Edit → Hotkeys… or in `hotkeys.json` in the config directory. Fixed are `Esc`,
-  `Enter`, `Backspace`, the arrow keys, `Tab`, `Ctrl` tapped, `Ctrl+C`/`Ctrl+V`/`Ctrl+X` and the
+  `Enter`, `Backspace`, the arrow keys, `Tab`, `Alt` tapped, `Ctrl+C`/`Ctrl+V`/`Ctrl+X` and the
   mouse. Toolbar, menus, tooltips and hints show the keys as they are now. A key goes by what it
   types, so it follows the keyboard layout.
 - Mouse: middle = orbit about the point under the cursor, Shift+middle = pan, wheel = zoom to
@@ -112,7 +112,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   faint, so cavities and Bodies inside others show. What Bodies hide then attracts the cursor
   too, and hidden loose Edges and guides can be clicked; of Faces picking still takes the
   frontmost. Agents pass `transparent` to `render_view`.
-- Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `H` thread, `P` push/pull, `U` edges, `M` move (Ctrl = copy),
+- Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `H` thread, `P` push/pull, `U` edges, `M` move (Alt tap = copy),
   `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `G` drop, `D` lay flat,
   `E` templates, `Space` select,
   `Esc` cancel.
@@ -120,15 +120,15 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   one, a click on a Body drops it. Lay flat `D`: a click on a Face of a Body (of the selection,
   if it holds that Body) turns it so that Face lies on the ground. After either, a click on a
   Face of another Body puts what was placed onto that Face's plane instead (Lay flat turning
-  the same Face against it), as one undo step; a `Ctrl` tap switches to the other side of the
+  the same Face against it), as one undo step; an `Alt` tap switches to the other side of the
   plane. Both move only along the plane's normal, never sideways. Also in the Edit menu.
 - Thread `H`: a click sets the middle on a Face or the ground, then the length is dragged or typed. A card
-  switches between rod and hole (a `Ctrl` tap does too) and holds the size: the metric threads M3 to M20,
+  switches between rod and hole (an `Alt` tap does too) and holds the size: the metric threads M3 to M20,
   coarse and fine, or any diameter and pitch; right-handed, no inches. A rod is a new Body of exactly
   that diameter; a hole is cut into the clicked Body in one undo step and is wider by the Clearance
   (0.3 mm in diameter at first). Size and Clearance are remembered. A hole as deep as the
   Body or deeper is open at both ends. Below M6 the card says that a heat-set insert usually holds better.
-- Edges `U`: chamfers or rounds Edges of an Editable Body; a card switches between the two (a `Ctrl` tap does too).
+- Edges `U`: chamfers or rounds Edges of an Editable Body; a card switches between the two (an `Alt` tap does too).
   A click takes an Edge, or leaves it out again; Edges that run on with a bend of less than 30° come along, so a
   round rim is one click. A click on a Face takes all its Edges, one with `Ctrl` held all of the Body, which lights up;
   "Whole body" in the card does so without `Ctrl`, and `Ctrl+A` works too. Only Edges where the
@@ -170,7 +170,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   intersections of guide lines with edges and other guide lines, faces and the X/Y/Z axes (through the origin and through the operation's start point), within a capture
   radius in screen pixels. `O` puts the next point at the origin (0,0,0). Auto-snap is toggled
   with `Shift+S` (status bar and View menu too, remembered in the config directory); holding
-  `Alt` suspends it. Rounding to the Grid Step stays on either way; axis lock and typed values
+  `Alt` held suspends it; a tap (let go within 0.4 s, no click or other key meanwhile) switches the option of the tool instead. Rounding to the Grid Step stays on either way; axis lock and typed values
   work without auto-snap.
 - What a Body, or the cut material of a Section, hides from the viewer does not attract the cursor,
   guides and loose Edges included, and a hidden loose Edge or guide cannot be clicked. The origin
@@ -178,7 +178,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   even if the center itself is not. Bodies being moved hide nothing. With transparent Bodies (`V`)
   everything attracts.
 - Tape measure `T`: from an edge or guide line it pulls a parallel guide line, from a point it
-  measures to a new guide point (typed distance, or `x;y;z`); a `Ctrl` tap switches to
+  measures to a new guide point (typed distance, or `x;y;z`); an `Alt` tap switches to
   measure only, which reports the distance and its x/y/z parts in the status bar.
   Edit → Delete all guides removes every guide as one undo step.
 - Hovering a circle (its Face or one of its Edges) shows its center as a marker, so the center
@@ -292,11 +292,11 @@ Done: PRD, ADRs, glossary; boolean spike (ADR 0008); tracer bullet; booleans, Fa
 drawing on Faces (rectangle, circle); MCP over local HTTP in the running app; inference and axis
 lock (`cadget-core::inference`, markers, tooltips, dashed guides, `Shift+S`/`Alt`/`O`/arrows);
 circle centers shown on hover; Move/copy (`move` Command, Move tool `M` with inference, axis
-lock, typed distance or `x;y;z`, Ctrl tap toggles copy); Rotate (`rotate` Command, exact
+lock, typed distance or `x;y;z`, Alt tap toggles copy); Rotate (`rotate` Command, exact
 quarter turns; Rotate tool `Q`: center, 0° direction, angle, with a protractor, 15° ticks,
-arrow keys pick the axis, typed degrees, Ctrl tap toggles copy); Scale (`scale` Command with
+arrow keys pick the axis, typed degrees, Alt tap toggles copy); Scale (`scale` Command with
 per-axis factors, negative factors mirror; Scale tool `S`: fixed point, dragged point, target,
-uniform or along an arrow-key axis, typed factor or `x;y;z`, Ctrl tap toggles copy); selection of
+uniform or along an arrow-key axis, typed factor or `x;y;z`, Alt tap toggles copy); selection of
 several Bodies and Sketch Faces (click, Ctrl adds, Shift toggles, Ctrl+Shift removes, window
 drag → / crossing drag ←, `Ctrl+A`, `Esc` clears) used by Move, Rotate, Scale and Delete; copies
 become the new selection; Scale one Face (`scale_face` Command, `cadget-core::taper`; Scale tool
@@ -313,7 +313,7 @@ crossing the edge of a Face facing the same way are imprinted the same way; a pu
 cutter reaches 0.001 mm past the side walls it would only touch, so a notch at a Face's edge
 opens that side cleanly also on turned Bodies, whose coordinates are never exact); Guides and the tape
 measure (`add_guide` Command, guides in `get_scene`, the `measure` agent tool; Tape tool `T`
-pulls guide lines parallel to edges and guides or measures to guide points, `Ctrl` tap for
+pulls guide lines parallel to edges and guides or measures to guide points, `Alt` tap for
 measure only; Inference on guides, guide points and guide-line intersections; Delete, Move,
 Rotate and Scale work on guides; guides are drawn dashed and also in `render_view`); Groups and
 the outliner (`group`, `ungroup`, `set_group`, `rename`, `set_visible` Commands; Groups nest and
@@ -468,7 +468,7 @@ falls into separate pieces. In the window, Cut is a button of the Section tool.
 Section view: tool `X` starts with a plane parallel to the ground at half the height
 of the selected Bodies, else of the model. A
 click grips the plane, it follows the mouse along its normal (snapping to visible points) and a
-second click leaves it there; a typed distance works too, `Esc` puts it back. A `Ctrl` tap
+second click leaves it there; a typed distance works too, `Esc` puts it back. An `Alt` tap
 switches to tilting about the point gripped (arrows pick the axis, degrees can be typed). When
 moving, an arrow key sets the plane across that axis through that middle. The card
 under the toolbar has Move/Tilt/Pins, Flip (show the other side), Cut and Close. The view hides

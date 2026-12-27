@@ -11,6 +11,8 @@
 
 ### Besser
 
+- **Tippe `Alt` an, um ein Werkzeug umzuschalten**, etwa zwischen Kopie und Original, Stange und Loch, Fase und
+  Rundung. Bisher war das `Ctrl`, und das kam `Ctrl` + Klick in die Quere. Gehalten schaltet `Alt` weiter das Einrasten aus.
 - **Das Installationsprogramm für Windows braucht keinen Administrator mehr.** Wähle „Only for me“ (nur für mich)
   oder „For all users of this computer“ (für alle Benutzer). Wenn du Cadget schon hast, bleibt es für alle
   installiert, und Updates fragen weiter nach einem Administrator. Um das zu ändern, deinstalliere Cadget zuerst

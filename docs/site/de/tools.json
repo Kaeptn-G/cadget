@@ -7,7 +7,7 @@
   "Thread": "Ein Schraubengewinde: als Stange oder als Loch in einem Körper. M3 bis M20 oder jede andere Größe.",
   "Push/Pull": "Ziehe eine Fläche zu einem Körper hoch, oder drücke sie hinein für ein Loch.",
   "Edges": "Schräge Kanten flach ab oder runde sie, auch rings um eine Fläche oder ein Loch.",
-  "Move": "Nimm einen Punkt und setze ihn auf einen anderen. Ctrl macht eine Kopie.",
+  "Move": "Nimm einen Punkt und setze ihn auf einen anderen. Alt macht eine Kopie.",
   "Rotate": "Drehe um einen Punkt, nach Augenmaß oder mit eingetippten Grad.",
   "Scale": "Um einen Faktor oder auf ein Maß wie 25mm. Mit „{{Face}}“ macht es Kegel und Senkungen.",
   "Drop": "Setze einen Körper senkrecht nach unten auf den Boden oder eine Fläche.",

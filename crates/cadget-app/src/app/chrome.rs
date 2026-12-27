@@ -550,12 +550,12 @@ impl CadgetApp {
                             (
                                 tr!("Move"),
                                 SectionMode::Move,
-                                tr!("Move the plane (Ctrl switches)"),
+                                tr!("Move the plane (Alt switches)"),
                             ),
                             (
                                 tr!("Tilt"),
                                 SectionMode::Tilt,
-                                tr!("Tilt the plane (Ctrl switches)"),
+                                tr!("Tilt the plane (Alt switches)"),
                             ),
                             (
                                 tr!("Pins"),

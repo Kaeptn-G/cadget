@@ -110,7 +110,7 @@ fn move_along_a_locked_axis_and_a_copy_by_coordinates() {
     h.key(Key::ArrowUp);
     h.enter("5");
     assert_eq!(h.bounds(id)[0], [0.0, 0.0, 5.0]);
-    h.ctrl_tap();
+    h.alt_tap();
     assert!(h.app.status.starts_with("copy"));
     h.click(v(10.0, 10.0, 15.0));
     h.enter("30;0;-5");
@@ -184,7 +184,7 @@ fn tape_makes_guides_or_only_measures() {
     assert_eq!(guides.len(), 1, "{}", h.app.status);
     assert_eq!(guides[0].direction.map(|d| d.x.abs()), Some(1.0));
     assert!((guides[0].point.y - 4.0).abs() < 1e-9);
-    h.ctrl_tap();
+    h.alt_tap();
     h.click(DVec3::ZERO);
     h.click(v(20.0, 0.0, 0.0));
     assert!(h.app.status.starts_with("distance 20.00 mm"));
@@ -214,7 +214,7 @@ fn drop_onto_the_ground_then_onto_another_body_is_one_step() {
     assert_eq!(h.bounds(id)[0][2], 10.0);
     assert_eq!(undo_steps(&h), before + 1);
     assert_eq!(h.bounds(floor)[0][2], 0.0);
-    h.ctrl_tap();
+    h.alt_tap();
     assert_eq!(h.bounds(id)[1][2], 10.0, "the other side");
 }
 
@@ -285,7 +285,7 @@ fn a_paste_can_be_given_up_and_needs_something_copied() {
     h.select(&[v(10.0, 10.0, 10.0)]);
     h.copy();
     h.paste();
-    h.ctrl_tap();
+    h.alt_tap();
     assert!(h.app.tools.copy, "a paste never moves the original");
     h.key(Key::Escape);
     assert!(!h.app.tools.copy && h.app.tools.pending.is_none());
@@ -299,7 +299,7 @@ fn a_paste_can_be_given_up_and_needs_something_copied() {
 }
 
 #[test]
-fn copying_with_the_keyboard_is_no_ctrl_tap() {
+fn copying_with_the_keyboard_is_no_tap() {
     let (mut h, _) = with_box(ToolKind::Select);
     h.select(&[v(10.0, 10.0, 10.0)]);
     h.key(Key::M);
@@ -503,7 +503,7 @@ fn drop_a_clicked_selection_and_forget_the_other_side() {
     h.select(&[v(4.0, 4.0, 11.0)]);
     h.key(Key::G);
     assert_eq!(h.bounds(id)[0][2], 0.0);
-    h.ctrl_tap();
+    h.alt_tap();
     assert_eq!(h.bounds(id)[1][2], 0.0);
     h.key(Key::Space);
     h.key(Key::G);
@@ -511,14 +511,25 @@ fn drop_a_clicked_selection_and_forget_the_other_side() {
 }
 
 #[test]
-fn ctrl_held_for_a_click_is_no_tap() {
+fn only_a_short_alt_alone_is_a_tap() {
     let (mut h, _) = with_box(ToolKind::Move);
-    h.modifiers = Modifiers::COMMAND;
-    h.run(Vec::new());
-    h.click(v(10.0, 10.0, 10.0));
-    h.modifiers = Modifiers::NONE;
-    h.run(Vec::new());
-    assert!(!h.app.tools.copy);
+    let hold = |h: &mut Harness, modifiers, during: &dyn Fn(&mut Harness)| {
+        h.modifiers = modifiers;
+        h.run(Vec::new());
+        during(h);
+        h.modifiers = Modifiers::NONE;
+        h.run(Vec::new());
+        std::mem::take(&mut h.app.tools.copy)
+    };
+    assert!(hold(&mut h, Modifiers::ALT, &|_| ()));
+    // The mouse may move meanwhile.
+    assert!(hold(&mut h, Modifiers::ALT, &|h| h.point(v(5.0, 5.0, 10.0))));
+    assert!(!hold(&mut h, Modifiers::COMMAND, &|_| ()));
+    assert!(!hold(&mut h, Modifiers::ALT | Modifiers::COMMAND, &|_| ()));
+    assert!(!hold(&mut h, Modifiers::ALT, &|h| h.key(Key::F9)));
+    // Held to suspend snapping.
+    assert!(!hold(&mut h, Modifiers::ALT, &|h| h.time += 0.5));
+    assert!(!hold(&mut h, Modifiers::ALT, &|h| h.click(v(10.0, 10.0, 10.0))));
 }
 
 #[test]
@@ -672,7 +683,7 @@ fn a_threaded_hole_cuts_the_clicked_body_in_one_step() {
     let (mut h, id) = with_box(ToolKind::Thread);
     let faces = h.scene().bodies[0].mesh.faces.len();
     let steps = undo_steps(&h);
-    h.ctrl_tap();
+    h.alt_tap();
     assert!(h.app.tools.thread_hole && h.shows("Clearance"));
     h.click(v(60.0, 0.0, 0.0));
     assert!(h.app.status.contains("click one") && h.app.tools.pending.is_none());
@@ -692,7 +703,7 @@ fn a_threaded_hole_cuts_the_clicked_body_in_one_step() {
     h.click(v(60.0, 0.0, 0.0));
     h.press("Hole");
     assert!(h.app.status.contains("Esc"));
-    h.ctrl_tap();
+    h.alt_tap();
     h.enter("12");
     assert_eq!(h.scene().bodies.len(), 2);
 }
@@ -859,11 +870,11 @@ fn edges_are_picked_shown_and_chamfered_by_a_typed_size() {
 }
 
 #[test]
-fn a_face_or_ctrl_a_takes_many_edges_and_ctrl_rounds_them() {
+fn a_face_or_ctrl_a_takes_many_edges_and_alt_rounds_them() {
     let (mut h, id) = with_box_for_edges();
     h.click(v(10.0, 10.0, 10.0));
     assert_eq!(runs(&h), 4);
-    h.ctrl_tap();
+    h.alt_tap();
     h.run(Vec::new());
     assert!(matches!(h.app.tools.preview, Some(Command::RoundEdges(_))));
     assert!(h.shows("Radius"));

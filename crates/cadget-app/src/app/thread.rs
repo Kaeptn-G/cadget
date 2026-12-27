@@ -28,15 +28,11 @@ impl CadgetApp {
                 c.card().corner_radius(10).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         for (label, hole, tip) in [
-                            (
-                                tr!("Rod"),
-                                false,
-                                tr!("Make a threaded rod (Ctrl switches)"),
-                            ),
+                            (tr!("Rod"), false, tr!("Make a threaded rod (Alt switches)")),
                             (
                                 tr!("Hole"),
                                 true,
-                                tr!("Cut a threaded hole into a body (Ctrl switches)"),
+                                tr!("Cut a threaded hole into a body (Alt switches)"),
                             ),
                         ] {
                             let on = self.tools.thread_hole == hole;

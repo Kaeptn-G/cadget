@@ -28,6 +28,9 @@ use crate::templates::{Template, outline_error, outline_name, outline_sizes};
 /// Capture radius of Inference in screen points.
 pub const SNAP_RADIUS: f64 = 10.0;
 
+/// Alt held longer than this is no tap ([`Tools::alt_tap`]).
+pub const TAP_SECONDS: f64 = 0.4;
+
 /// The least distance from the middle, in screen points, that counts as
 /// factor 1 when scaling the selection.
 const MIN_GRIP: f64 = 40.0;
@@ -300,21 +303,21 @@ pub struct Tools {
     pub picked: Option<Picked>,
     /// Size of the next thread.
     pub thread: ThreadSize,
-    /// Thread: cut a hole instead of making a rod (toggled with Ctrl).
+    /// Thread: cut a hole instead of making a rod (toggled with Alt).
     pub thread_hole: bool,
     /// Scale tool: scale one Face of a Body instead of whole things (its key again toggles).
     pub scale_faces: bool,
-    /// Move, Rotate and Scale: make a copy (toggled with Ctrl).
+    /// Move, Rotate and Scale: make a copy (toggled with Alt).
     pub copy: bool,
     /// The pending Move puts down a pasted copy; `copy` ends with it.
     pub pasting: bool,
-    /// Tape measure: make guides, not only measure (toggled with Ctrl).
+    /// Tape measure: make guides, not only measure (toggled with Alt).
     pub tape_guides: bool,
-    /// Drop and Lay flat: place against the plane's normal (toggled with Ctrl).
+    /// Drop and Lay flat: place against the plane's normal (toggled with Alt).
     pub place_back: bool,
     /// The section view, while it is on.
     pub section: Option<Section>,
-    /// Section tool: what the mouse does (Ctrl toggles move and tilt).
+    /// Section tool: what the mouse does (Alt toggles move and tilt).
     pub section_mode: SectionMode,
     /// Pins for the next cut. The plane may have moved since they were set:
     /// they go where they meet it ([`Self::pins`]).
@@ -560,7 +563,7 @@ impl Tools {
                     base: underside(&at.scene, &at.selection)?,
                 },
                 tr!(
-                    "Move: move the mouse, or type a distance or x;y;z · click[, {!move}] or Enter: done · arrows lock an axis · Ctrl toggles copy · Esc: stop"
+                    "Move: move the mouse, or type a distance or x;y;z · click[, {!move}] or Enter: done · arrows lock an axis · Alt toggles copy · Esc: stop"
                 ),
             ),
             ToolKind::Rotate => (
@@ -571,7 +574,7 @@ impl Tools {
                     held: true,
                 },
                 tr!(
-                    "Rotate: move the mouse around the middle, or type degrees · click[, {!rotate}] or Enter: done · arrows pick the axis · Ctrl toggles copy · Esc: stop"
+                    "Rotate: move the mouse around the middle, or type degrees · click[, {!rotate}] or Enter: done · arrows pick the axis · Alt toggles copy · Esc: stop"
                 ),
             ),
             ToolKind::Scale if !self.scale_faces => (
@@ -580,7 +583,7 @@ impl Tools {
                     grip: None,
                 },
                 tr!(
-                    "Scale: move the mouse away from the middle or towards it, or type a factor, a size like 25mm, or x;y;z · click[, {!scale}] or Enter: done · arrows scale along one axis · Ctrl toggles copy · Esc: stop"
+                    "Scale: move the mouse away from the middle or towards it, or type a factor, a size like 25mm, or x;y;z · click[, {!scale}] or Enter: done · arrows scale along one axis · Alt toggles copy · Esc: stop"
                 ),
             ),
             ToolKind::PushPull => {
@@ -714,16 +717,16 @@ impl Tools {
             }
             ToolKind::Edges => self.edges_hint(),
             ToolKind::Move => {
-                tr!("Move: click a point on a body or sketch face to pick it up · Ctrl toggles copy").into()
+                tr!("Move: click a point on a body or sketch face to pick it up · Alt toggles copy").into()
             }
             ToolKind::Scale if self.scale_faces => {
                 tr!("Scale a face: click it, then move the mouse or type a factor or a size like 8mm · 0 makes a tip[ · {scale} again: scale whole bodies]").into()
             }
             ToolKind::Scale => {
-                tr!("Scale: click the point that stays in place, then the point to drag · arrows scale along one axis · Ctrl toggles copy[ · {scale} again: scale one face]").into()
+                tr!("Scale: click the point that stays in place, then the point to drag · arrows scale along one axis · Alt toggles copy[ · {scale} again: scale one face]").into()
             }
             ToolKind::Rotate => {
-                tr!("Rotate: click the center on a body or sketch face (arrows pick the axis, else the face's) · Ctrl toggles copy").into()
+                tr!("Rotate: click the center on a body or sketch face (arrows pick the axis, else the face's) · Alt toggles copy").into()
             }
             ToolKind::Templates => match &self.template {
                 None => tr!("Templates: click one in the card").into(),
@@ -740,19 +743,19 @@ impl Tools {
             ToolKind::Tape => self.tape_hint(),
             ToolKind::Section => self.section_hint(),
             ToolKind::Drop => {
-                tr!("Drop: click a body to put it straight onto the ground, then a face of another body to put it on that face's plane instead · Ctrl: other side").into()
+                tr!("Drop: click a body to put it straight onto the ground, then a face of another body to put it on that face's plane instead · Alt: other side").into()
             }
             ToolKind::LayFlat => {
-                tr!("Lay flat: click the face of a body (or of the selection) that should lie on the ground, then optionally a face of another body · Ctrl: other side").into()
+                tr!("Lay flat: click the face of a body (or of the selection) that should lie on the ground, then optionally a face of another body · Alt: other side").into()
             }
         }
     }
 
     fn thread_hint(&self) -> String {
         if self.thread_hole {
-            tr!("Thread: click where the hole goes on a face, then type its depth or click · deeper than the body goes through · Ctrl: rod")
+            tr!("Thread: click where the hole goes on a face, then type its depth or click · deeper than the body goes through · Alt: rod")
         } else {
-            tr!("Thread: click the middle on a face or the ground, then type the length or click · Ctrl: hole")
+            tr!("Thread: click the middle on a face or the ground, then type the length or click · Alt: hole")
         }
         .into()
     }
@@ -772,9 +775,9 @@ impl Tools {
 
     fn thread_length_hint(&self) -> &'static str {
         if self.thread_hole {
-            tr!("move the mouse and click, or type the depth + Enter · Ctrl: rod")
+            tr!("move the mouse and click, or type the depth + Enter · Alt: rod")
         } else {
-            tr!("move the mouse and click, or type the length + Enter · Ctrl: hole")
+            tr!("move the mouse and click, or type the length + Enter · Alt: hole")
         }
     }
 
@@ -814,8 +817,8 @@ impl Tools {
             return tr!("Edges: click a body to pick all its edges").into();
         }
         match self.edge_shape {
-            EdgeShape::Chamfer => tr!("Edges: click the edges to chamfer, or a face for all around it · Ctrl + click: all of a body · Ctrl: round them"),
-            EdgeShape::Rounding => tr!("Edges: click the edges to round, or a face for all around it · Ctrl + click: all of a body · Ctrl: chamfer them"),
+            EdgeShape::Chamfer => tr!("Edges: click the edges to chamfer, or a face for all around it · Ctrl + click: all of a body · Alt: round them"),
+            EdgeShape::Rounding => tr!("Edges: click the edges to round, or a face for all around it · Ctrl + click: all of a body · Alt: chamfer them"),
         }
         .into()
     }
@@ -948,17 +951,17 @@ impl Tools {
 
     fn tape_hint(&self) -> String {
         if self.tape_guides {
-            tr!("Tape: click an edge or guide and pull a parallel guide, or click a point and measure to a new guide point · Ctrl: measure only").into()
+            tr!("Tape: click an edge or guide and pull a parallel guide, or click a point and measure to a new guide point · Alt: measure only").into()
         } else {
-            tr!("Tape (measure only): click two points · Ctrl: make guides").into()
+            tr!("Tape (measure only): click two points · Alt: make guides").into()
         }
     }
 
     pub fn section_hint(&self) -> String {
         match self.section_mode {
-            SectionMode::Move => tr!("Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Ctrl: tilt[ · {section}: off]").into(),
-            SectionMode::Tilt => tr!("Section: click and move the mouse to tilt the plane, or type degrees + Enter · arrows pick the axis · Ctrl: move[ · {section}: off]").into(),
-            SectionMode::Pins => tr!("Pins: click cut material to set a pin, click a pin to take it away · Cut makes the holes and the pins · Ctrl: move the plane").into(),
+            SectionMode::Move => tr!("Section: click and move the mouse to move the plane, or type a distance + Enter · arrows set it across an axis · Alt: tilt[ · {section}: off]").into(),
+            SectionMode::Tilt => tr!("Section: click and move the mouse to tilt the plane, or type degrees + Enter · arrows pick the axis · Alt: move[ · {section}: off]").into(),
+            SectionMode::Pins => tr!("Pins: click cut material to set a pin, click a pin to take it away · Cut makes the holes and the pins · Alt: move the plane").into(),
         }
     }
 
@@ -1205,8 +1208,8 @@ impl Tools {
         }
     }
 
-    /// Ctrl pressed and released on its own: the tool's other way to work.
-    pub fn ctrl_tap(&mut self) -> Step {
+    /// Alt pressed and released on its own: the tool's other way to work.
+    pub fn alt_tap(&mut self) -> Step {
         match self.tool {
             ToolKind::Drop | ToolKind::LayFlat => self.toggle_place_side(),
             ToolKind::Section => self.set_section_mode(match self.section_mode {
@@ -1231,9 +1234,9 @@ impl Tools {
             ToolKind::Move | ToolKind::Rotate | ToolKind::Scale => {
                 self.copy = !self.copy;
                 say(if self.copy {
-                    tr!("copy (Ctrl again changes the original)")
+                    tr!("copy (Alt again changes the original)")
                 } else {
-                    tr!("original (Ctrl again makes a copy)")
+                    tr!("original (Alt again makes a copy)")
                 })
             }
             _ => Step::Wait,
@@ -1252,9 +1255,9 @@ impl Tools {
             };
         }
         say(if self.place_back {
-            tr!("back side: against the face's normal (Ctrl again: front)")
+            tr!("back side: against the face's normal (Alt again: front)")
         } else {
-            tr!("front side (Ctrl again: back)")
+            tr!("front side (Alt again: back)")
         })
     }
 
@@ -1274,16 +1277,16 @@ impl Tools {
         });
         match (onto, self.place_back) {
             (Some(_), false) => tr!(
-                "on that face's plane · click another face to try it · Ctrl: other side · Esc: done"
+                "on that face's plane · click another face to try it · Alt: other side · Esc: done"
             ),
             (Some(_), true) => tr!(
-                "on that face's plane (back side) · click another face to try it · Ctrl: other side · Esc: done"
+                "on that face's plane (back side) · click another face to try it · Alt: other side · Esc: done"
             ),
             (None, false) => tr!(
-                "on the ground · click a face of another body to put it there instead · Ctrl: other side · Esc: done"
+                "on the ground · click a face of another body to put it there instead · Alt: other side · Esc: done"
             ),
             (None, true) => tr!(
-                "on the ground (back side) · click a face of another body to put it there instead · Ctrl: other side · Esc: done"
+                "on the ground (back side) · click a face of another body to put it there instead · Alt: other side · Esc: done"
             ),
         }
         .into()
@@ -1545,7 +1548,7 @@ impl Tools {
                     ToolKind::Move => (
                         Pending::Move { base: i.point },
                         tr!(
-                            "click the destination, or type a distance or x;y;z + Enter · arrows lock an axis · Ctrl toggles copy"
+                            "click the destination, or type a distance or x;y;z + Enter · arrows lock an axis · Alt toggles copy"
                         ),
                     ),
                     ToolKind::Rotate => {
@@ -1611,7 +1614,7 @@ impl Tools {
                         reference: Some(i.point),
                     });
                     say(tr!(
-                        "click where it goes, or type a factor or a size like 25mm + Enter · arrows scale along one axis · Ctrl toggles copy"
+                        "click where it goes, or type a factor or a size like 25mm + Enter · arrows scale along one axis · Alt toggles copy"
                     ))
                 }
                 _ => Step::Wait,
@@ -1634,7 +1637,7 @@ impl Tools {
                     held,
                 });
                 say(tr!(
-                    "click where the angle ends, or type degrees + Enter · Ctrl toggles copy"
+                    "click where the angle ends, or type degrees + Enter · Alt toggles copy"
                 ))
             }
             Pending::Rectangle { .. }
@@ -1860,7 +1863,7 @@ impl Tools {
     fn enter_tape(&mut self, start: DVec3, along: Option<DVec3>, values: &[f64]) -> Step {
         if !self.tape_guides {
             return say(tr!(
-                "measure only: click the second point (Ctrl makes guides)"
+                "measure only: click the second point (Alt makes guides)"
             ));
         }
         // A guide line moves away from its Edge the way the mouse pulls it;

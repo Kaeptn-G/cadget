@@ -888,7 +888,7 @@ mod tests {
         h.key(Key::Backspace);
         h.key(Key::Enter);
         h.key(Key::ArrowUp);
-        h.ctrl_tap();
+        h.alt_tap();
         assert_eq!(window(&h).capture, Some(Action::Line), "still waiting");
         h.key(Key::Escape);
         assert_eq!(window(&h).capture, None);

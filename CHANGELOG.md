@@ -10,6 +10,8 @@
 
 ### Better
 
+- **Tap `Alt` to switch what a tool does**, such as copy or original, rod or hole, chamfer or rounding. This was
+  `Ctrl` before, which got in the way of `Ctrl` + click. Held down, `Alt` still turns snapping off.
 - **The installer for Windows no longer needs an administrator.** Choose “Only for me” or “For all users of this
   computer”. If you already have Cadget, it stays installed for all users, and updates still ask for an
   administrator. To change that, uninstall Cadget first and then install the new version.

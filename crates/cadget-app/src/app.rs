@@ -44,8 +44,8 @@ use crate::recent::Recent;
 use crate::templates::Shelf;
 use crate::theme::{self, ThemeChoice};
 use crate::tools::{
-    Cursor, DrawPlane, Pending, SNAP_RADIUS, SectionMode, Step, ToolKind, Tools, View, next_op,
-    op_label,
+    Cursor, DrawPlane, Pending, SNAP_RADIUS, SectionMode, Step, TAP_SECONDS, ToolKind, Tools, View,
+    next_op, op_label,
 };
 
 mod chrome;
@@ -340,9 +340,9 @@ pub struct CadgetApp {
     remembered: Option<PathBuf>,
     hotkeys_window: Option<keys::HotkeysWindow>,
     held: keys::Held,
-    /// Ctrl is held and no other key was pressed with it (a Ctrl tap toggles
+    /// Since when Alt is held, and whether it was alone all the time (an Alt tap toggles
     /// `move_copy`, or `tape_guides` for the tape measure).
-    ctrl_tap: Option<bool>,
+    alt_tap: Option<(f64, bool)>,
     /// Selected Bodies, Groups, Sketch Faces, loose Edges and guides.
     selection: Vec<EntityId>,
     /// What Ctrl+C copied; Ctrl+V pastes it as it is by then.
@@ -431,7 +431,7 @@ impl CadgetApp {
             remembered: None,
             hotkeys_window: None,
             held: keys::Held::default(),
-            ctrl_tap: None,
+            alt_tap: None,
             selection: Vec::new(),
             copied: Vec::new(),
             open_group: None,
@@ -1125,13 +1125,18 @@ impl CadgetApp {
                 self.open_group = None;
             }
         }
-        let (alt, ctrl, other) = ui.input(|i| {
+        let (alt, now, other) = ui.input(|i| {
             // keys_down, unlike events, is not emptied by handle_keys. It
             // lacks C and V, which come as Copy and Paste.
             (
                 i.modifiers.alt,
-                i.modifiers.command,
-                i.keys_down.iter().any(|k| !is_modifier(*k))
+                i.time,
+                i.modifiers.command
+                    || i.modifiers.ctrl
+                    || i.modifiers.shift
+                    // Alt+Tab went to another window.
+                    || !i.raw.focused
+                    || i.keys_down.iter().any(|k| !is_modifier(*k))
                     || i.pointer.any_down()
                     || i.events.iter().any(|e| {
                         matches!(
@@ -1146,24 +1151,21 @@ impl CadgetApp {
                     }),
             )
         });
-        // A Ctrl tap (released without another key or a click, so not Ctrl+Z)
-        // toggles copy.
-        let tapped = match (ctrl, self.ctrl_tap) {
-            (true, Some(alone)) => {
-                self.ctrl_tap = Some(alone && !other);
-                false
-            }
-            (true, None) => {
-                self.ctrl_tap = Some(!other);
+        // A short Alt tap (released without another key or a click) switches
+        // the option of the tool. Held longer, Alt only suspends snapping.
+        let tapped = match (alt, self.alt_tap) {
+            (true, tap) => {
+                let (since, alone) = tap.unwrap_or((now, true));
+                self.alt_tap = Some((since, alone && !other));
                 false
             }
             (false, tap) => {
-                self.ctrl_tap = None;
-                tap == Some(true) && !other
+                self.alt_tap = None;
+                tap.is_some_and(|(since, alone)| alone && !other && now - since < TAP_SECONDS)
             }
         };
         if tapped && self.hotkeys_window.is_none() {
-            let step = self.tools.ctrl_tap();
+            let step = self.tools.alt_tap();
             self.take(step);
         }
         if shift && self.tools.pending.is_some() {

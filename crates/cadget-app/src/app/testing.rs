@@ -16,7 +16,7 @@ pub(super) struct Harness {
     pub texts: Vec<(String, Rect)>,
     /// Of the window.
     pub size: Vec2,
-    time: f64,
+    pub time: f64,
 }
 
 impl Harness {
@@ -166,9 +166,9 @@ impl Harness {
         self.key(Key::Enter);
     }
 
-    /// Presses and releases Ctrl.
-    pub fn ctrl_tap(&mut self) {
-        self.modifiers = Modifiers::COMMAND;
+    /// Presses and releases Alt.
+    pub fn alt_tap(&mut self) {
+        self.modifiers = Modifiers::ALT;
         self.run(Vec::new());
         self.modifiers = Modifiers::NONE;
         self.run(Vec::new());

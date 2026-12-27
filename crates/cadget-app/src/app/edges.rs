@@ -96,12 +96,12 @@ impl CadgetApp {
                             (
                                 tr!("Chamfer"),
                                 EdgeShape::Chamfer,
-                                tr!("Cut the edges off flat (Ctrl switches)"),
+                                tr!("Cut the edges off flat (Alt switches)"),
                             ),
                             (
                                 tr!("Rounding"),
                                 EdgeShape::Rounding,
-                                tr!("Make the edges round (Ctrl switches)"),
+                                tr!("Make the edges round (Alt switches)"),
                             ),
                         ] {
                             let on = self.tools.edge_shape == shape;
