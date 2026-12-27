@@ -51,16 +51,16 @@ pub fn outline_sizes(outline: &Outline) -> &'static str {
 pub fn outline_help(outline: &Outline) -> &'static str {
     match outline {
         Outline::Hexagon { .. } => tr!(
-            "Nuts and screw heads. Width across flats: M3 5.5 · M4 7 · M5 8 · M6 10 · M8 13. For a pocket add about 0.3."
+            "Nuts and screw heads. Width across flats: M3: 5.5mm · M4: 7mm · M5: 8mm · M6: 10mm · M8: 13mm. For a pocket add about 0.3mm."
         ),
         Outline::Slot { .. } => tr!(
-            "For screws you can shift. The length is from end to end. Width: M3 3.4 · M4 4.5 · M5 5.5 · M6 6.6."
+            "For screws you can shift. The length is from end to end. Width: M3: 3.4mm · M4: 4.5mm · M5: 5.5mm · M6: 6.6mm."
         ),
         Outline::RoundedRectangle { .. } => {
             tr!("Cases and lids. The radius is that of the corners, for example 40;30;3.")
         }
         Outline::Teardrop { .. } => tr!(
-            "Holes through walls that print without supports: the tip has to point up. Diameter for screws: M3 3.4 · M4 4.5 · M5 5.5."
+            "Holes through walls that print without supports: the tip has to point up. Diameter for screws: M3: 3.4mm · M4: 4.5mm · M5: 5.5mm."
         ),
         Outline::Keyhole { .. } => tr!(
             "Hangs a part on a screw. The length is how far the screw slides. For a 4 mm screw with an 8 mm head: 9;4.5;10."

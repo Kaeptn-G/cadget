@@ -695,7 +695,7 @@ impl CadgetApp {
 
     fn agent_card(&mut self, ctx: &egui::Context, c: &Colors) {
         let (dot, label) = match &self.mcp {
-            Some(McpState { server: Ok(_), .. }) => (c.ok, tr!("Agent ready")),
+            Some(McpState { server: Ok(_), .. }) => (c.ok, tr!("Connect an agent")),
             Some(_) => (c.warn, tr!("Agent error")),
             None => (c.disabled, tr!("Agent off")),
         };

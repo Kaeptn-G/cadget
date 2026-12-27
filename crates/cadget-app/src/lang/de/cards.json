@@ -41,7 +41,7 @@
   "Theme: System (light). Click for {next}": "Design: System (hell). Klicken für: {next}",
   "Theme: {theme}. Click for {next}": "Design: {theme}. Klicken für: {next}",
 
-  "Agent ready": "Agent bereit",
+  "Connect an agent": "Agent verbinden",
   "Agent error": "Agent-Fehler",
   "Agent off": "Agent aus",
   "Connect an agent over MCP": "Einen Agenten über MCP verbinden",

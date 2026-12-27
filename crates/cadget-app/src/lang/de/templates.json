@@ -17,10 +17,10 @@
   "head;slot;length": "Kopf;Schlitz;Länge",
   "diameter;flat": "Durchmesser;Abflachung",
 
-  "Nuts and screw heads. Width across flats: M3 5.5 · M4 7 · M5 8 · M6 10 · M8 13. For a pocket add about 0.3.": "Muttern und Schraubenköpfe. Schlüsselweite: M3 5,5 · M4 7 · M5 8 · M6 10 · M8 13. Für eine Tasche etwa 0,3 dazugeben.",
-  "For screws you can shift. The length is from end to end. Width: M3 3.4 · M4 4.5 · M5 5.5 · M6 6.6.": "Für Schrauben, die sich verschieben lassen. Die Länge geht von Ende zu Ende. Breite: M3 3,4 · M4 4,5 · M5 5,5 · M6 6,6.",
+  "Nuts and screw heads. Width across flats: M3: 5.5mm · M4: 7mm · M5: 8mm · M6: 10mm · M8: 13mm. For a pocket add about 0.3mm.": "Muttern und Schraubenköpfe. Schlüsselweite: M3: 5,5mm · M4: 7mm · M5: 8mm · M6: 10mm · M8: 13mm. Für eine Tasche etwa 0,3mm dazugeben.",
+  "For screws you can shift. The length is from end to end. Width: M3: 3.4mm · M4: 4.5mm · M5: 5.5mm · M6: 6.6mm.": "Für Schrauben, die sich verschieben lassen. Die Länge geht von Ende zu Ende. Breite: M3: 3,4mm · M4: 4,5mm · M5: 5,5mm · M6: 6,6mm.",
   "Cases and lids. The radius is that of the corners, for example 40;30;3.": "Gehäuse und Deckel. Der Radius ist der der Ecken, zum Beispiel 40;30;3.",
-  "Holes through walls that print without supports: the tip has to point up. Diameter for screws: M3 3.4 · M4 4.5 · M5 5.5.": "Löcher in Wänden, die ohne Stützen druckbar sind: Die Spitze muss nach oben zeigen. Durchmesser für Schrauben: M3 3,4 · M4 4,5 · M5 5,5.",
+  "Holes through walls that print without supports: the tip has to point up. Diameter for screws: M3: 3.4mm · M4: 4.5mm · M5: 5.5mm.": "Löcher in Wänden, die ohne Stützen druckbar sind: Die Spitze muss nach oben zeigen. Durchmesser für Schrauben: M3: 3,4mm · M4: 4,5mm · M5: 5,5mm.",
   "Hangs a part on a screw. The length is how far the screw slides. For a 4 mm screw with an 8 mm head: 9;4.5;10.": "Hängt ein Teil an eine Schraube. Die Länge sagt, wie weit die Schraube gleitet. Für eine 4-mm-Schraube mit 8-mm-Kopf: 9;4,5;10.",
   "Motor shafts and knobs. The second size is from the flat side to the round one: many small motors have 5;4.5. For a hole add about 0.2 to both.": "Motorwellen und Drehknöpfe. Das zweite Maß geht von der flachen zur runden Seite: Viele kleine Motoren haben 5;4,5. Für ein Loch bei beiden etwa 0,2 dazugeben.",
 
