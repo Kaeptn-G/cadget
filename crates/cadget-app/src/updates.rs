@@ -576,8 +576,10 @@ fn of_dpkg(said: &str) -> Installation {
 
 #[cfg(windows)]
 fn installation_of(exe: &Path) -> Installation {
-    let mut folders = machine_folders().unwrap_or_default();
-    folders.extend(user_folder());
+    // The user's own note first: installed only for an administrator who runs
+    // elevated, Windows lists it as if it were for all users.
+    let mut folders = Vec::from_iter(user_folder());
+    folders.extend(machine_folders().unwrap_or_default());
     msi_folder(exe, &folders).map_or(Installation::Other, |(folder, scope)| {
         Installation::Msi(folder, scope)
     })
@@ -1099,6 +1101,9 @@ mod tests {
             msi_folder(&exe, &folders),
             Some((folder.clone(), Scope::User))
         );
+        // Listed for all users as well: the first counts.
+        let both = [Scope::User, Scope::Machine].map(|scope| (named(&folder), scope));
+        assert_eq!(msi_folder(&exe, &both), Some((folder.clone(), Scope::User)));
         assert_eq!(msi_folder(&exe, &folders[..2]), None);
         // A copy from the ZIP beside the installed one.
         let zip = dir.path().join("cadget.exe");

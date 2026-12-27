@@ -54,6 +54,10 @@ jobs:
       - name: Without an administrator
         shell: powershell
         run: |
+          # Windows Server forbids users to install anything; Windows 10 and 11 do not.
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer'
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy DisableMSI 0 -Type DWord
           copy packaging\windows\test-msi.ps1 C:\msi
           icacls C:\msi /grant "*S-1-5-32-545:(OI)(CI)M" | Out-Null
           $password = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force

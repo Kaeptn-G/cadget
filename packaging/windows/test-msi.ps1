@@ -44,9 +44,13 @@ function Installed($scope, $folder, $version) {
         'HKCU', 'HKLM', 'User', $env:APPDATA
     } else { 'HKLM', 'HKCU', 'Machine', $env:ProgramData }
     $otherTarget = if ($scope -eq 'user') { 'Machine' } else { 'User' }
-    $entries = Entries $mine
+    # Only for an administrator who runs elevated, Windows lists it in HKLM all the same.
+    $entries = if ($scope -eq 'user' -and -not $AsUser) { @(Entries $mine) + @(Entries $other) } else {
+        Check 'no entry of the other kind' @(Entries $other).Count 0
+        @(Entries $mine)
+    }
+    $entries = @($entries)
     Check "one entry for $scope" $entries.Count 1
-    Check 'no entry of the other kind' (Entries $other).Count 0
     if ($entries.Count) { Check 'version' $entries[0].GetValue('DisplayVersion') $version }
     Check 'program' (Test-Path "$folder\bin\cadget.exe") $true
     Check 'PATH' (InPath $target).TrimEnd('\') "$folder\bin"
