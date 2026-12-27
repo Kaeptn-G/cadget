@@ -16,6 +16,8 @@
   keeps what is selected for all your projects. AI agents can use both.
 - **Screw threads.** The new tool Thread (`H`) makes threaded rods and threaded holes, M3 to M20 or any size
   you like. Holes get a little room, so that a printed or a bought screw turns in them. AI agents can use it.
+- **A new tour to start with:** a long nut with a thread, in five steps. Do it on the website, without
+  installing anything.
 
 ### Better
 

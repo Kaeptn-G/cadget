@@ -473,6 +473,38 @@ mod tests {
         assert!(h.shows("Hexagon") && h.shows("Your own"));
     }
 
+    /// The website starts with this part (`docs/site/tours/long-nut.md`).
+    #[test]
+    fn the_long_nut_of_the_first_tour() {
+        let mut h = Harness::new();
+        pick(&mut h, "Hexagon");
+        h.type_key(Key::O, "o");
+        h.enter("17");
+        h.select(&[DVec3::ZERO]);
+        h.key(Key::P);
+        h.enter("30");
+        h.key(Key::H);
+        h.run(Vec::new());
+        h.press("Hole");
+        let top = v(0.0, 0.0, 30.0);
+        h.point(top);
+        h.run(Vec::new());
+        let snap = h.app.inference.expect("snaps");
+        assert_eq!(snap.kind.label(), Some("On blue axis"));
+        assert!(snap.point.distance(top) < 1e-3);
+        h.click(top);
+        h.enter("30");
+        let scene = h.scene();
+        assert_eq!(scene.bodies.len(), 1, "{}", h.app.status);
+        let nut = &scene.bodies[0];
+        assert!(nut.mesh.faces.len() > 100 && nut.cached().report().is_manifold());
+        assert_eq!(h.bounds(nut.id)[1][2], 30.0);
+        h.key(Key::X);
+        h.key(Key::ArrowRight);
+        let section = h.app.tools.section.expect("a section view");
+        assert_eq!(section.normal, DVec3::X);
+    }
+
     #[test]
     fn the_mouse_pulls_size_and_direction_and_typed_sizes_keep_the_direction() {
         let mut h = Harness::new();

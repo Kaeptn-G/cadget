@@ -19,6 +19,8 @@
 - **Schraubengewinde.** Das neue Werkzeug Gewinde (`H`) macht Gewindestangen und Gewindelöcher, M3 bis M20
   oder jede andere Größe. Löcher bekommen etwas Luft, damit sich eine gedruckte oder gekaufte Schraube darin
   dreht. KI-Agenten können es benutzen.
+- **Eine neue Tour für den Anfang:** eine lange Mutter mit Gewinde, in fünf Schritten. Du machst sie auf der
+  Website, ohne etwas zu installieren.
 
 ### Besser
 

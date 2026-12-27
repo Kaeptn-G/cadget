@@ -410,7 +410,7 @@ depends on the layout; the pages in the Help menu, the licenses and the entries 
 
 The MVP is complete, and so is the first version of the HTML documentation.
 
-Documentation site (`docs/site`, built by `cadget-docs`): Get started; tours (box with a lid,
+Documentation site (`docs/site`, built by `cadget-docs`): Get started; tours (long nut with a thread, which the start page plays, box with a lid,
 bracket with holes, hollow body cut and joined with pins); tools with an overview of the hotkeys;
 concepts (Bodies stay separate, Manifold, Groups, precision); agents (MCP setup, command reference
 from the schemas). In a tour the text scrolls beside a stage that looks like the app: its toolbar
@@ -423,7 +423,7 @@ Every page, tour and list of releases is there in English and, below `de/`, in G
 to the same page in the other language. English is the default and nothing redirects by the browser's language. Names of
 tools, menus and buttons in the German pages come from the German texts of the app; the descriptions of the agent
 tools and the pictures are English in both. A German tour takes its moves from the English one. Done: the
-builder, the viewer, the start page, the three tours, Get started, tools and keys, concepts, agents (both ways to connect,
+builder, the viewer, the start page, the four tours, Get started, tools and keys, concepts, agents (both ways to connect,
 an example whose commands run at build time, all agent tools from their schemas).
 
 Cut (`cut` Command, `cadget-core::section`): divides Bodies along a plane into two, as one undo

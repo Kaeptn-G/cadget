@@ -28,6 +28,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// the same page in the other language by its whole address.
 const ADDRESS: &str = "https://kaeptn-g.github.io/cadget/";
 
+/// The tour to begin with: first in the list, whatever its name.
+const FIRST_TOUR: &str = "long-nut";
+
 /// The app's icon, for the browser's tab.
 const APP_ICON: &str = include_str!("../../cadget-app/assets/cadget.svg");
 
@@ -57,6 +60,7 @@ pub fn build(src: &Path, out: &Path) -> Result<usize, String> {
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
         tours.push((name.into_owned(), tour));
     }
+    tours.sort_by_key(|(name, _)| name != FIRST_TOUR);
     same_files(src, &german, "html")?;
     same_files(&src.join("tours"), &german.join("tours"), "md")?;
     let changelog = [
@@ -468,8 +472,8 @@ fn stage(class: &str, name: &str, controls: &str, lang: &Lang) -> Result<String,
 fn value_of(icon: Icon) -> &'static str {
     match icon {
         Icon::Circle | Icon::Sphere => "Radius",
-        Icon::Rectangle => "Size",
-        Icon::Line => "Length",
+        Icon::Rectangle | Icon::Templates => "Size",
+        Icon::Line | Icon::Thread => "Length",
         Icon::Rotate => "Angle",
         Icon::Scale => "Scale",
         _ => "Distance",

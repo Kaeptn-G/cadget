@@ -628,7 +628,8 @@
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    // A little lower, so that the card below the tools does not cover the top of a model.
+    camera.setViewOffset(w, h, 0, -h * 0.06, w, h);
     if (current >= 0) {
       const to = framing(tour.steps[current], direction());
       motions.delete(flight);

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use cadget_core::command::{AddGuide, Cut};
 use cadget_core::mesh::polygon_normal;
+use cadget_core::outline::Outline;
 use cadget_core::section::Section;
 use cadget_core::triangulate::{plane_basis, point_in_polygon};
 use cadget_core::{Body, Command, DVec3, Document, EntityId, Face, Scene};
@@ -76,8 +77,8 @@ pub struct SectionAt {
 }
 
 /// The card the app shows below the toolbar while a tool is in hand: its
-/// buttons, and which of them is on at first.
-pub const CARDS: [(Icon, &[&str], &str); 3] = [
+/// buttons, and which of them is on at first, if any.
+pub const CARDS: [(Icon, &[&str], &str); 5] = [
     (
         Icon::Boolean,
         &["Union", "Subtract", "Intersect"],
@@ -89,6 +90,19 @@ pub const CARDS: [(Icon, &[&str], &str); 3] = [
         &["Move", "Tilt", "Pins", "Flip", "Cut", "Close"],
         "Move",
     ),
+    (
+        Icon::Templates,
+        &[
+            "Hexagon",
+            "Slot",
+            "Rounded rectangle",
+            "Teardrop",
+            "Keyhole",
+            "D shape",
+        ],
+        "",
+    ),
+    (Icon::Thread, &["Rod", "Hole"], "Rod"),
 ];
 
 /// A model as shown: `section` is the plane it was cut at, if any.
@@ -473,6 +487,25 @@ fn check_card(cmd: &Command, hand: &Hand) -> Result<(), String> {
                 return Err("a cut needs the button Cut and a click for each pin".into());
             }
         }
+        Command::DrawOutline(o) => {
+            let shape = match o.outline {
+                Outline::Hexagon { .. } => "Hexagon",
+                Outline::Slot { .. } => "Slot",
+                Outline::RoundedRectangle { .. } => "Rounded rectangle",
+                Outline::Teardrop { .. } => "Teardrop",
+                Outline::Keyhole { .. } => "Keyhole",
+                Outline::DShape { .. } => "D shape",
+            };
+            if button != Some(shape) {
+                return Err(format!("the button {shape} was not clicked"));
+            }
+        }
+        Command::Thread(t) => {
+            let on = if t.hole_in.is_some() { "Hole" } else { "Rod" };
+            if button.unwrap_or(CARDS[4].2) != on {
+                return Err(format!("the button {on} is not on"));
+            }
+        }
         _ => {}
     }
     Ok(())
@@ -487,6 +520,7 @@ fn makes(icon: Icon, cmd: &Command) -> bool {
             | (Icon::Circle, Command::DrawCircle(_))
             | (Icon::Sphere, Command::DrawSphere(_))
             | (Icon::Thread, Command::Thread(_))
+            | (Icon::Templates, Command::DrawOutline(_))
             | (Icon::PushPull, Command::PushPull(_))
             | (Icon::Move, Command::Move(_))
             | (Icon::Rotate, Command::Rotate(_))
@@ -873,6 +907,38 @@ Mehr Text.
                 with(r#"{ "tool": "move" }, { "button": "Cut" }"#),
                 "no button",
             ),
+        ] {
+            let e = t.unwrap_err();
+            assert!(e.contains(reason), "{e}");
+        }
+    }
+
+    #[test]
+    fn templates_and_threads_need_their_button() {
+        let nut = |shape: &str, kind: &str| {
+            load(&format!(
+                r#"# Nut
+## Draw
+```cadget
+{{ "play": [
+  {{ "tool": "templates" }}, {{ "button": "{shape}" }},
+  {{ "type": "17", "run": {{ "command": "draw_outline", "outline": {{ "shape": "hexagon", "across_flats": 17 }}, "center": [0, 0, 0] }} }},
+  {{ "tool": "push/pull" }},
+  {{ "type": "9", "run": {{ "command": "push_pull", "face": "face@0,0,0", "distance": 9 }} }},
+  {{ "tool": "thread" }}, {{ "button": "{kind}" }},
+  {{ "type": "9", "run": {{ "command": "thread", "center": [0, 0, 9], "diameter": 10, "length": 9, "hole_in": "body@0,0,9" }} }}
+] }}
+```
+"#
+            ))
+        };
+        let t = nut("Hexagon", "Hole").unwrap();
+        let after = &t.steps[0].moves.last().unwrap().after.scene;
+        assert!(after.bodies.len() == 1 && after.bodies[0].mesh.faces.len() > 100);
+        for (t, reason) in [
+            (nut("Slot", "Hole"), "button Hexagon"),
+            (nut("Hexagon", "Rod"), "button Hole"),
+            (nut("Star", "Hole"), "no button"),
         ] {
             let e = t.unwrap_err();
             assert!(e.contains(reason), "{e}");

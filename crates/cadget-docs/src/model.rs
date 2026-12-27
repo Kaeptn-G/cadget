@@ -284,10 +284,11 @@ fn change_by(
     let shape_of = |id| shape_in(shown, id);
     let point = |p: DVec3| p.as_vec3().to_array().map(round);
     match command {
-        Command::DrawCircle(_) | Command::DrawRectangle(_) => {
+        Command::DrawCircle(_) | Command::DrawRectangle(_) | Command::DrawOutline(_) => {
             let from = match command {
                 Command::DrawCircle(c) => c.center,
                 Command::DrawRectangle(c) => c.corner,
+                Command::DrawOutline(c) => c.center,
                 _ => return None,
             };
             // The outline is that of the one Face there was not before.
