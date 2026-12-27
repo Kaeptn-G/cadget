@@ -76,7 +76,9 @@ The MSI can only be built and tried on Windows. It is one package for a single u
 in `main.wxs` say how it decides. After a change there, try: a new installation of each kind, an update of each kind
 from within the app and by opening the MSI, an update from 0.1.7, and uninstalling. Each time there must be one
 Cadget under the installed programs and one entry in `PATH`. `msiexec /i cadget.msi /l*v log.txt` writes a log.
-Without dialogs (`/qn`) it installs for the user; `ALLUSERS=1` installs for all, from a terminal of an administrator.
+`.github/workflows/msi.yml` does that on Windows for each push that changes `main.wxs`
+(`packaging/windows/test-msi.ps1`), but it cannot see the pages and Windows asking for an administrator; the two
+MSIs it made are among the files of its run, to try them by hand. Without dialogs (`/qn`) it installs for the user; `ALLUSERS=1` installs for all, from a terminal of an administrator.
 
 ### Making a release
 
