@@ -183,7 +183,7 @@ impl CadgetApp {
 
         self.paint_unrepaired(ui, rect);
         self.paint_protractor(ui, rect);
-        if let (Some(a), Some(b)) = (self.drag_start, ui.input(|i| i.pointer.hover_pos())) {
+        if let (Some(a), Some(b)) = (self.drag_start, self.mouse(ui)) {
             let r = Rect::from_two_pos(a, b);
             let color = theme::Colors::of(ui.ctx().theme()).accent;
             let painter = ui.painter_at(rect);
@@ -210,7 +210,7 @@ impl CadgetApp {
 
         // Live dimension next to the cursor
         let colors = theme::Colors::of(ui.ctx().theme());
-        let cursor = ui.input(|i| i.pointer.hover_pos());
+        let cursor = self.mouse(ui);
         if let (Some(label), Some(p)) = (self.tools.label(), cursor) {
             value_chip(ui, &colors, p + Vec2::new(14.0, 14.0), label);
         }
@@ -361,7 +361,7 @@ impl CadgetApp {
         if let Some(c) = pos(center) {
             painter.circle_stroke(c, 5.0, Stroke::new(2.0, color));
             let by = matches!(self.tools.pending, Some(Pending::ScaleBy { .. }));
-            if let Some(p) = ui.input(|i| i.pointer.hover_pos()).filter(|_| by) {
+            if let Some(p) = self.mouse(ui).filter(|_| by) {
                 let line = Stroke::new(1.0, color);
                 painter.extend(egui::Shape::dashed_line(&[c, p], line, 6.0, 4.0));
             }
@@ -453,7 +453,7 @@ impl CadgetApp {
             }
         }
 
-        let cursor = ui.input(|inp| inp.pointer.hover_pos());
+        let cursor = self.mouse(ui);
         if let (Some(label), Some(c)) = (i.kind.label(), cursor) {
             let colors = theme::Colors::of(ui.ctx().theme());
             let galley = painter.layout_no_wrap(

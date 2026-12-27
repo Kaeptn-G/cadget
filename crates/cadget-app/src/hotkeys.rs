@@ -136,6 +136,7 @@ actions! {
         Hotkeys "hotkeys", "Hotkeys…", [];
     }
     Help {
+        FindCommand "find_command", "Find a command…", ["Ctrl+F"];
         CheckUpdates "check_updates", "Check for updates…", [];
         LookForUpdates "look_for_updates", "Look for updates daily", [];
     }

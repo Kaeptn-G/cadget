@@ -227,6 +227,7 @@ impl CadgetApp {
                                 .inner
                                 .on_hover_text(self.hotkeys.label(tr!("Undo"), Action::Undo));
                             if undo.clicked() {
+                                self.used(Item::Action(Action::Undo));
                                 self.cancel();
                                 self.session().doc.undo();
                             }
@@ -237,6 +238,7 @@ impl CadgetApp {
                                 .inner
                                 .on_hover_text(self.hotkeys.label(tr!("Redo"), Action::Redo));
                             if redo.clicked() {
+                                self.used(Item::Action(Action::Redo));
                                 self.session().doc.redo();
                             }
                         });
@@ -277,6 +279,8 @@ impl CadgetApp {
 
     /// The menus that used to be the menu bar: File, Edit, View, Agent, Help.
     fn menus(&mut self, ui: &mut egui::Ui) {
+        self.item(ui, Action::FindCommand);
+        ui.separator();
         ui.menu_button(tr!("File"), |ui| {
             self.item(ui, Action::New);
             self.item(ui, Action::Open);
@@ -296,10 +300,10 @@ impl CadgetApp {
             ui.add_enabled_ui(can_redo, |ui| self.item(ui, Action::Redo));
             ui.separator();
             if ui.button(format!("{}  Ctrl+C", tr!("Copy"))).clicked() {
-                self.copy_selection(ui.ctx());
+                self.do_item(Item::Copy, ui.ctx());
             }
             if ui.button(format!("{}  Ctrl+V", tr!("Paste"))).clicked() {
-                self.paste();
+                self.do_item(Item::Paste, ui.ctx());
             }
             self.item(ui, Action::SaveTemplate);
             self.item(ui, Action::TemplateFolder);
@@ -331,21 +335,23 @@ impl CadgetApp {
             }
             ui.separator();
             let label = (self.hotkeys).label(tr!("Orthographic"), Action::Orthographic);
-            flush(ui, |ui| ui.checkbox(&mut self.camera.ortho, label));
+            if flush(ui, |ui| ui.checkbox(&mut self.camera.ortho, label)).clicked() {
+                self.used(Item::Action(Action::Orthographic));
+            }
             let mut transparent = self.transparent;
             let label = (self.hotkeys).label(tr!("Transparent bodies"), Action::Transparent);
             if flush(ui, |ui| ui.checkbox(&mut transparent, label)).clicked() {
-                self.toggle_transparent();
+                self.act(Action::Transparent, ui.ctx());
             }
             let mut section = self.tools.section.is_some();
             let label = self.hotkeys.label(tr!("Section view"), Action::Section);
             if flush(ui, |ui| ui.checkbox(&mut section, label)).clicked() {
-                self.toggle_section();
+                self.do_item(Item::Action(Action::Section), ui.ctx());
             }
             let mut snap = self.settings.auto_snap;
             let label = self.hotkeys.label(tr!("Auto-snap"), Action::Snap);
             if flush(ui, |ui| ui.checkbox(&mut snap, label)).clicked() {
-                self.toggle_snap();
+                self.act(Action::Snap, ui.ctx());
             }
             self.item(ui, Action::ZoomAll);
             ui.separator();
@@ -353,7 +359,7 @@ impl CadgetApp {
             for choice in [ThemeChoice::System, ThemeChoice::Light, ThemeChoice::Dark] {
                 let picked = self.settings.theme == choice;
                 if flush(ui, |ui| ui.radio(picked, choice.label())).clicked() {
-                    self.set_theme(ui.ctx(), choice);
+                    self.do_item(Item::Theme(choice), ui.ctx());
                 }
             }
             ui.separator();
@@ -361,7 +367,7 @@ impl CadgetApp {
             for choice in LanguageChoice::ALL {
                 let picked = self.settings.language == choice;
                 if flush(ui, |ui| ui.radio(picked, choice.label())).clicked() {
-                    self.set_language(choice);
+                    self.do_item(Item::Language(choice), ui.ctx());
                 }
             }
         });
@@ -387,7 +393,7 @@ impl CadgetApp {
             }
             ui.separator();
             if ui.button(tr!("Licenses")).clicked() {
-                self.show_licenses = true;
+                self.do_item(Item::Licenses, ui.ctx());
             }
             let version = concat!("Cadget ", env!("CARGO_PKG_VERSION"));
             flush(ui, |ui| ui.label(RichText::new(version).small()));
@@ -475,7 +481,7 @@ impl CadgetApp {
         };
     }
 
-    fn set_language(&mut self, choice: LanguageChoice) {
+    pub(super) fn set_language(&mut self, choice: LanguageChoice) {
         self.settings.language = choice;
         lang::set(choice.language());
         self.status = match self.settings.save() {
@@ -529,6 +535,7 @@ impl CadgetApp {
                             }
                             let tip = self.hotkeys.label(action.title(), action);
                             if button.on_hover_text(tip).clicked() {
+                                self.used(Item::Action(action));
                                 match tool {
                                     ToolKind::Drop => self.start_drop(),
                                     ToolKind::Section => self.start_section(),
@@ -553,7 +560,7 @@ impl CadgetApp {
     }
 
     /// Turns the section view on or off, from the View menu.
-    fn toggle_section(&mut self) {
+    pub(super) fn toggle_section(&mut self) {
         if self.tools.section.is_some() || self.tools.tool == ToolKind::Section {
             self.close_section();
         } else {
@@ -785,7 +792,7 @@ impl CadgetApp {
                                 .on_hover_text(tip)
                                 .clicked()
                             {
-                                self.set_theme(ui.ctx(), next);
+                                self.do_item(Item::Theme(next), ui.ctx());
                             }
                         });
                     });

@@ -2,6 +2,12 @@
 
 ## Unveröffentlicht
 
+### Neu
+
+- **Befehle suchen.** Drücke `Ctrl+F` und tippe einen Teil des Namens ein, oder was du tun willst, etwa „loch“ oder
+  „messen“. Die Suche findet Werkzeuge, Menüeinträge, Optionen und Vorlagen und zeigt ihre Tasten. Was du gerade tust,
+  wartet solange.
+
 ### Besser
 
 - **Die Schnittansicht öffnet nur, was du auswählst**, und schneidet auch nur das; alles andere bleibt ganz. Ist

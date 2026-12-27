@@ -53,11 +53,14 @@ mod edges;
 mod files;
 mod keys;
 mod paint;
+mod palette;
 mod repair;
 mod section;
 mod templates;
 mod thread;
 mod updates;
+
+use palette::Item;
 
 /// The narrowest and lowest window: below that the cards at the top would lie
 /// on each other, in German and with a file open.
@@ -345,6 +348,11 @@ pub struct CadgetApp {
     remembered: Option<PathBuf>,
     hotkeys_window: Option<keys::HotkeysWindow>,
     held: keys::Held,
+    /// The search for a command, while it is open.
+    palette: Option<palette::Palette>,
+    pause: Option<palette::Pause>,
+    /// The commands used last, the newest first; for this run only.
+    last_used: Vec<Item>,
     /// Since when Alt is held, and whether it was alone all the time (an Alt tap toggles
     /// `move_copy`, or `tape_guides` for the tape measure).
     alt_tap: Option<(f64, bool)>,
@@ -377,6 +385,8 @@ pub struct CadgetApp {
     viewport: Option<Viewport>,
     /// The viewport's last screen rectangle.
     viewport_rect: Rect,
+    /// Where the mouse was in it in the last frame.
+    pointer: Option<Pos2>,
 }
 
 impl CadgetApp {
@@ -436,6 +446,9 @@ impl CadgetApp {
             remembered: None,
             hotkeys_window: None,
             held: keys::Held::default(),
+            palette: None,
+            pause: None,
+            last_used: Vec::new(),
             alt_tap: None,
             selection: Vec::new(),
             copied: Vec::new(),
@@ -456,6 +469,7 @@ impl CadgetApp {
             status: tr!("[{rectangle} rectangle · ][{circle} circle · ][{push_pull} push/pull · ][{boolean} boolean · ][{select} select · ]type values + Enter[ · {snap} snap]").into(),
             viewport,
             viewport_rect: Rect::NOTHING,
+            pointer: None,
         };
         app.tools.thread = app.settings.thread;
         app.tools.edge_shape = app.settings.edge_shape;
@@ -477,6 +491,12 @@ impl CadgetApp {
             app.start_section();
         }
         app.report_hotkeys();
+        if let Some(query) = crate::devshot::find() {
+            app.open_palette(&cc.egui_ctx);
+            if let Some(palette) = &mut app.palette {
+                palette.query = query;
+            }
+        }
         app
     }
 
@@ -598,6 +618,7 @@ impl CadgetApp {
     }
 
     fn set_tool(&mut self, tool: ToolKind) {
+        self.pause = None;
         if tool == ToolKind::Templates {
             self.shelf.refresh();
         }
@@ -618,6 +639,7 @@ impl CadgetApp {
 
     /// Ctrl+C: remembers the selection for [`Self::paste`].
     fn copy_selection(&mut self, ctx: &egui::Context) {
+        self.used(Item::Copy);
         if self.selection.is_empty() {
             self.status = tr!("select something to copy").into();
             return;
@@ -631,6 +653,8 @@ impl CadgetApp {
 
     /// Ctrl+V: a copy of what was copied hangs on the cursor until a click.
     fn paste(&mut self) {
+        self.used(Item::Paste);
+        self.pause = None;
         let scene = self.session().doc.scene().clone();
         self.copied.retain(|id| scene.contains(*id));
         self.status = if self.copied.is_empty() {
@@ -1109,16 +1133,20 @@ impl CadgetApp {
 
     fn viewport_ui(&mut self, ui: &mut egui::Ui) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
-        let pointer = response.hover_pos();
+        // Behind the search for a command everything stays as it is.
+        let paused = self.palette.is_some();
+        self.end_pause(ui.ctx());
+        let pointer = self.paused_pointer(response.hover_pos());
+        self.pointer = pointer;
 
         // Navigation
-        let (shift, scroll) = ui.input(|i| (i.modifiers.shift, i.smooth_scroll_delta.y));
+        let (mut shift, scroll) = ui.input(|i| (i.modifiers.shift, i.smooth_scroll_delta.y));
         if response.drag_started_by(PointerButton::Middle) {
             self.orbit_pivot = response
                 .interact_pointer_pos()
                 .and_then(|p| self.point_under(rect, p));
         }
-        if response.dragged_by(PointerButton::Middle) {
+        if response.dragged_by(PointerButton::Middle) && !paused {
             let d = DVec2::new(
                 response.drag_delta().x as f64,
                 response.drag_delta().y as f64,
@@ -1129,7 +1157,7 @@ impl CadgetApp {
                 (false, None) => self.camera.orbit(d),
             }
         }
-        if let (Some(p), true) = (pointer, scroll != 0.0) {
+        if let (Some(p), true) = (pointer, scroll != 0.0 && !paused) {
             let anchor = self.point_under(rect, p);
             self.camera.zoom_to((-scroll as f64 * 0.002).exp(), anchor);
         }
@@ -1145,7 +1173,7 @@ impl CadgetApp {
             }
         }
         self.sync_section();
-        let (alt, now, other) = ui.input(|i| {
+        let (mut alt, now, other) = ui.input(|i| {
             // keys_down, unlike events, is not emptied by handle_keys. It
             // lacks C and V, which come as Copy and Paste.
             (
@@ -1176,7 +1204,7 @@ impl CadgetApp {
         let tapped = match (alt, self.alt_tap) {
             (true, tap) => {
                 let (since, alone) = tap.unwrap_or((now, true));
-                self.alt_tap = Some((since, alone && !other));
+                self.alt_tap = Some((since, alone && !other && !paused));
                 false
             }
             (false, tap) => {
@@ -1187,6 +1215,9 @@ impl CadgetApp {
         if tapped && self.hotkeys_window.is_none() {
             let step = self.tools.alt_tap();
             self.take(step);
+        }
+        if let Some(pause) = self.pause.as_ref().filter(|_| paused) {
+            (alt, shift) = (pause.modifiers.alt, pause.modifiers.shift);
         }
         if shift && self.tools.pending.is_some() {
             if self.tools.shift_lock.is_none() {
@@ -1238,6 +1269,11 @@ impl CadgetApp {
 
         // Clicks and selection rectangles
         self.modifiers = ui.input(|i| i.modifiers);
+        if paused {
+            self.modifiers = self.pause.as_ref().map_or(Modifiers::NONE, |p| p.modifiers);
+            self.paint(ui, rect);
+            return;
+        }
         if response.clicked_by(PointerButton::Primary) && pointer.is_some() {
             self.click(pointer);
         }
@@ -1393,10 +1429,9 @@ impl CadgetApp {
         let switch = chrome::flush(ui, |ui| ui.checkbox(&mut on, tr!("Let agents connect")));
         let tip = tr!("Off: no agent can connect, and those connected are cut off");
         if switch.on_hover_text(tip).clicked() {
-            self.let_agents_connect(on);
+            self.do_item(Item::LetAgents, ui.ctx());
         }
-        let mcp = &mut self.mcp;
-        match &mcp.server {
+        match &self.mcp.server {
             None => return,
             Some(Ok(server)) => {
                 let text = tr!("MCP server: {url}", url = server.url());
@@ -1407,26 +1442,39 @@ impl CadgetApp {
                 chrome::flush(ui, |ui| ui.colored_label(egui::Color32::RED, text));
             }
         }
-        if let Some(cmd) = mcp.claude_command()
-            && ui.button(tr!("Copy Claude Code command")).clicked()
-        {
-            ui.ctx().copy_text(cmd);
-            self.status = tr!("copied: run it in a terminal to connect Claude Code").into();
+        let command = self.mcp.claude_command().is_some();
+        if command && ui.button(tr!("Copy Claude Code command")).clicked() {
+            self.do_item(Item::CopyCommand, ui.ctx());
         }
-        if let Some(token) = &mcp.token
-            && ui.button(tr!("Copy token")).clicked()
-        {
-            ui.ctx().copy_text(token.clone());
-            self.status = tr!("token copied").into();
+        if self.mcp.token.is_some() && ui.button(tr!("Copy token")).clicked() {
+            self.do_item(Item::CopyToken, ui.ctx());
         }
         if ui
             .button(tr!("New token"))
             .on_hover_text(tr!("Disconnects agents that use the old token"))
             .clicked()
         {
-            mcp.restart(&self.session, true);
-            self.status = tr!("new MCP token; reconnect your agents").into();
+            self.do_item(Item::NewToken, ui.ctx());
         }
+    }
+
+    fn copy_agent_command(&mut self, ctx: &egui::Context) {
+        if let Some(cmd) = self.mcp.claude_command() {
+            ctx.copy_text(cmd);
+            self.status = tr!("copied: run it in a terminal to connect Claude Code").into();
+        }
+    }
+
+    fn copy_agent_token(&mut self, ctx: &egui::Context) {
+        if let Some(token) = &self.mcp.token {
+            ctx.copy_text(token.clone());
+            self.status = tr!("token copied").into();
+        }
+    }
+
+    fn new_agent_token(&mut self) {
+        self.mcp.restart(&self.session, true);
+        self.status = tr!("new MCP token; reconnect your agents").into();
     }
 }
 
@@ -1474,9 +1522,14 @@ impl eframe::App for CadgetApp {
         // A text field (renaming in the outliner) gets the keys first.
         self.poll_close(ui.ctx());
         self.track_keys(ui.ctx());
+        if self.unsaved.is_some() {
+            self.close_palette(ui.ctx());
+        }
         if self.unsaved.is_none() && !self.asks_about_updates() {
             if self.hotkeys_window.is_some() {
                 self.capture_key(ui.ctx());
+            } else if self.palette.is_some() {
+                self.palette_keys(ui.ctx());
             } else if self.parts_question.is_none()
                 && self.template_question.is_none()
                 && !ui.ctx().egui_wants_keyboard_input()
@@ -1494,6 +1547,7 @@ impl eframe::App for CadgetApp {
         self.licenses_ui(ui.ctx());
         self.hotkeys_ui(ui.ctx());
         self.template_question_ui(ui.ctx());
+        self.palette_ui(ui.ctx());
         self.remember_file();
     }
 
@@ -1523,6 +1577,7 @@ mod tests {
             include_str!("app/files.rs"),
             include_str!("app/keys.rs"),
             include_str!("app/paint.rs"),
+            include_str!("app/palette.rs"),
             include_str!("app/repair.rs"),
             include_str!("app/section.rs"),
             include_str!("app/thread.rs"),

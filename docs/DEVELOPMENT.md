@@ -114,7 +114,8 @@ app with mouse and keys, also without a window.
 
 Every action with a key or a menu entry is a line in the table in `src/hotkeys.rs` (id, name, default
 keys or none); `CadgetApp::act` in `src/app/keys.rs` says what it does, and `self.item(ui, Action::…)`
-in `src/app/chrome.rs` puts it into a menu. In hints, write `{id}` for its key and put what makes no
+in `src/app/chrome.rs` puts it into a menu. The search for a command (`src/app/palette.rs`) finds it by its
+name and by the other words you give it in `words_of`. In hints, write `{id}` for its key and put what makes no
 sense without one in brackets: `"[ · {scale} again: scale one face]"`.
 
 ### Texts of the window

@@ -341,6 +341,7 @@ impl CadgetApp {
             && self.parts_question.is_none()
             && self.export_warning.is_none()
             && self.hotkeys_window.is_none()
+            && self.palette.is_none()
     }
 
     pub(super) fn updates_ui(&mut self, ctx: &egui::Context) {

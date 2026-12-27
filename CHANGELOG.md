@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### New
+
+- **Find a command.** Press `Ctrl+F` and type a part of a name, or what you want to do, such as “hole” or
+  “measure”. It finds tools, menu entries, options and templates, and shows their keys. What you are in the middle of
+  waits meanwhile.
+
 ### Better
 
 - **The section view opens only what you select**, and cuts only that; everything else stays whole. If nothing is

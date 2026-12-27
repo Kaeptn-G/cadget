@@ -194,7 +194,11 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Outliner (right panel): the tree of Groups and Bodies; click selects (opening the Group around
   it), double click renames, drag and drop moves into another Group or to the top level, the eye
   hides or shows; hidden Bodies are not drawn, picked, snapped to or exported.
-- Command palette: `Ctrl+K` searches all commands, macros and scripts.
+- Command palette: `Ctrl+F` or the top of the menu searches all tools, menu entries, options of the
+  tools' cards and templates by parts of their names and by other words for what people want to
+  do, in the language of the window. It shows their keys, what is switched on, and why something cannot
+  be done now. Without a search the last five used come first. An operation in progress waits behind it.
+  Later also macros and scripts.
 - Z is up. A ground plane at z = 0 with grid.
 
 ### Updates

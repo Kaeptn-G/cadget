@@ -109,7 +109,7 @@ impl CadgetApp {
     }
 
     /// Whether a file dialog is open; says so if it is.
-    fn dialog_open(&mut self) -> bool {
+    pub(super) fn dialog_open(&mut self) -> bool {
         let open = self.dialog.is_some() || self.ask.is_some();
         if open {
             self.status = tr!("a file dialog is already open").into();
@@ -369,8 +369,8 @@ impl CadgetApp {
     /// Asks what to do with the parts in the files being imported, once for
     /// all of them.
     pub(super) fn parts_question_ui(&mut self, ctx: &egui::Context) {
-        // The window for the hotkeys needs the keys itself.
-        if self.hotkeys_window.is_some() {
+        // The window for the hotkeys and the search need the keys themselves.
+        if self.hotkeys_window.is_some() || self.palette.is_some() {
             return;
         }
         let Some(text) = self.parts_question.as_ref().map(Files::question) else {

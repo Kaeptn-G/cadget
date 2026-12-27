@@ -172,6 +172,36 @@ fn german_texts_have_room_in_the_cards() {
 }
 
 #[test]
+fn nothing_lies_on_each_other_in_the_search_for_a_command() {
+    for language in [Language::English, Language::German] {
+        lang::set(language);
+        let mut h = Harness::new();
+        h.size = Vec2::from(MIN_WINDOW);
+        h.app.set_tool(ToolKind::Select);
+        let ctx = h.ctx.clone();
+        h.app.open_palette(&ctx);
+        // Every row once, as the list scrolls through them; and some results.
+        let rows = 60;
+        for i in 0..rows {
+            if i > 0 {
+                h.key(Key::ArrowDown);
+            }
+            for _ in 0..8 {
+                h.run(Vec::new());
+            }
+            // What scrolls out at the edges is cut off there.
+            let inside = |at: &Rect| at.top() > 125.0 && at.bottom() < 405.0;
+            let middle = |at: &Rect| at.left() > 400.0 && at.right() < 880.0;
+            h.texts.retain(|(_, at)| inside(at) && middle(at));
+            assert!(h.texts.len() > 10);
+            let bad = crowded(&h);
+            assert!(bad.is_empty(), "{bad:#?}");
+        }
+        assert_eq!(h.app.palette.as_ref().unwrap().selected, rows - 1);
+    }
+}
+
+#[test]
 fn the_cards_at_the_top_have_room_in_the_narrowest_window() {
     for language in [Language::English, Language::German] {
         lang::set(language);

@@ -13,6 +13,13 @@ pub(super) struct Held {
     acted: HashSet<Key>,
 }
 
+impl Held {
+    /// Whether the key `id`, still held down, started something.
+    pub fn goes_on(&self, id: Key) -> bool {
+        self.acted.contains(&id)
+    }
+}
+
 /// The window that lists the actions, while it is open.
 #[derive(Default)]
 pub(super) struct HotkeysWindow {
@@ -71,7 +78,7 @@ impl CadgetApp {
 
     /// Whether typed digits set the value of an operation. After Drop or Lay
     /// flat nothing waits for them.
-    fn in_progress(&self) -> bool {
+    pub(super) fn in_progress(&self) -> bool {
         let pending = self.tools.pending;
         pending.is_some_and(|p| !matches!(p, Pending::Placed { .. }))
     }
@@ -88,6 +95,12 @@ impl CadgetApp {
         // The last key did something, so what it types is no value.
         let mut used = false;
         while let Some(event) = events.next() {
+            if self.palette.is_some() {
+                // It just opened: the rest is for its field, but not what its key types.
+                let own = std::mem::take(&mut used) && matches!(event, Event::Text(_));
+                left.extend((!own).then_some(event));
+                continue;
+            }
             match &event {
                 // These come instead of the keys C and V.
                 Event::Copy => self.copy_selection(ctx),
@@ -195,6 +208,10 @@ impl CadgetApp {
 
     /// Does what `action` is, from its key or a menu.
     pub(super) fn act(&mut self, action: Action, ctx: &egui::Context) {
+        if action == Action::FindCommand {
+            return self.open_palette(ctx);
+        }
+        self.used(Item::Action(action));
         if let Some(tool) = tool_of(action) {
             return self.tool_key(tool);
         }
@@ -256,7 +273,8 @@ impl CadgetApp {
             Action::Hotkeys => self.open_hotkeys(),
             Action::CheckUpdates => self.check_for_updates(ctx),
             Action::LookForUpdates => self.allow_updates(!self.updates.automatic()),
-            Action::Select
+            Action::FindCommand
+            | Action::Select
             | Action::Line
             | Action::Rectangle
             | Action::Circle
@@ -502,7 +520,7 @@ impl CadgetApp {
 }
 
 /// The tool that the key of `action` takes up, confirms or switches.
-fn tool_of(action: Action) -> Option<ToolKind> {
+pub(super) fn tool_of(action: Action) -> Option<ToolKind> {
     Some(match action {
         Action::Select => ToolKind::Select,
         Action::Line => ToolKind::Line,

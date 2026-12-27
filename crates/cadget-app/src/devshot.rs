@@ -3,7 +3,8 @@
 //! quits. (`cadget part.cadget` with it shows that file.) `CADGET_THEME`
 //! set to `light`, `dark` or `system` picks the theme for this run only, `CADGET_LANGUAGE` set to
 //! `en` or `de` the language; `CADGET_TRANSPARENT` starts
-//! with transparent Bodies, `CADGET_SECTION` with the section view.
+//! with transparent Bodies, `CADGET_SECTION` with the section view, `CADGET_FIND` with the search for a
+//! command open and its value typed into it.
 
 use std::path::PathBuf;
 
@@ -32,6 +33,11 @@ pub fn transparent() -> bool {
 /// Whether `CADGET_SECTION` is set.
 pub fn section() -> bool {
     std::env::var_os("CADGET_SECTION").is_some()
+}
+
+/// What `CADGET_FIND` types into the search for a command.
+pub fn find() -> Option<String> {
+    std::env::var("CADGET_FIND").ok()
 }
 
 pub struct DevShot {
