@@ -2,7 +2,16 @@
 <!--
   The Windows installer, built by dist with WiX 3. Written by hand
   (`allow-dirty` in dist-workspace.toml keeps dist from replacing it).
-  dist sets Version and CargoTargetBinDir. The three fixed GUIDs must never change.
+  dist sets Version and CargoTargetBinDir. The fixed GUIDs must never change.
+
+  One package for both: only for the user (no administrator), or for all users of
+  the computer. How Windows Installer decides:
+  - ALLUSERS=2 with MSIINSTALLPERUSER=1 is the default, only for the user. Windows
+    works that out when the package opens and empties ALLUSERS; 1 is for all users.
+  - It replaces an older version only if that is of the same kind, and it looks for
+    one a single time, before the first page. So the kind has to be known by then:
+    where Cadget is installed already, it stays of that kind and nobody is asked.
+  - Setting ALLUSERS in the pages does not move the folders, so they are set too.
 -->
 <?define Here = "$(sys.SOURCEFILEDIR)" ?>
 <Wix xmlns='http://schemas.microsoft.com/wix/2006/wi'>
@@ -19,10 +28,9 @@
             Keywords='Installer'
             Description='CAD for 3D printing'
             Manufacturer='Kaeptn-G'
-            InstallerVersion='450'
+            InstallerVersion='500'
             Languages='1033'
             Compressed='yes'
-            InstallScope='perMachine'
             SummaryCodepage='1252'/>
 
         <MajorUpgrade
@@ -35,19 +43,59 @@
         <Property Id='ARPHELPLINK' Value='https://github.com/Kaeptn-G/cadget'/>
         <SetProperty Id='ARPINSTALLLOCATION' Value='[APPLICATIONFOLDER]' After='CostFinalize'/>
 
+        <Property Id='ALLUSERS' Value='2' Secure='yes'/>
+        <Property Id='MSIINSTALLPERUSER' Value='1' Secure='yes'/>
+
         <!--
-          An update goes where Cadget is: Windows knows the folder of the component
-          License, which every version since 0.1.5 has there. It goes into a property
-          of its own, because a search overwrites its property, and APPLICATIONFOLDER
-          may come from the command line: the app passes it. 'first' keeps the second
-          pass, after the dialogs, from undoing what the user picked there. Secure
-          takes that choice along when Windows asks for an administrator.
+          What is there already. Since 0.1.8 Cadget notes its folder for each kind.
+          Before, it was always for all users: the file type tells that it is there,
+          and Windows knows the folder of the component License.
         -->
-        <Property Id='APPLICATIONFOLDER' Secure='yes'/>
+        <Property Id='USERFOLDER' Secure='yes'>
+            <RegistrySearch Id='UserFolder' Root='HKCU' Key='Software\Cadget' Name='Folder' Type='raw' Win64='yes'/>
+        </Property>
+        <Property Id='MACHINEFOLDER' Secure='yes'>
+            <RegistrySearch Id='MachineFolder' Root='HKLM' Key='Software\Cadget' Name='Folder' Type='raw' Win64='yes'/>
+        </Property>
+        <Property Id='MACHINETYPE' Secure='yes'>
+            <RegistrySearch Id='MachineType' Root='HKLM' Key='Software\Classes\Cadget.Project' Type='raw' Win64='yes'/>
+        </Property>
         <Property Id='INSTALLEDFOLDER' Secure='yes'>
             <ComponentSearch Id='InstalledFolder' Guid='810D7724-03D9-5B4E-AEF3-CA1B2C1A4B59' Type='file'/>
         </Property>
-        <SetProperty Id='APPLICATIONFOLDER' Value='[INSTALLEDFOLDER]' After='AppSearch' Sequence='first'>INSTALLEDFOLDER AND NOT APPLICATIONFOLDER</SetProperty>
+
+        <!--
+          The kind: 'user' or 'machine'. The app passes 'user' or ALLUSERS=1; the one
+          of 0.1.7 passes only the folder. Without dialogs the properties above decide,
+          as Windows has settled the kind by then.
+        -->
+        <Property Id='CADGETSCOPE' Secure='yes'/>
+        <SetProperty Id='ASKSCOPE' Value='1' After='AppSearch' Sequence='ui'>NOT Installed AND NOT CADGETSCOPE AND NOT MACHINETYPE AND NOT USERFOLDER</SetProperty>
+        <SetProperty Id='CADGETSCOPE' Action='ScopeMachine' Value='machine' After='SetASKSCOPE' Sequence='ui'>NOT CADGETSCOPE AND (ALLUSERS="1" OR MACHINETYPE)</SetProperty>
+        <SetProperty Id='CADGETSCOPE' Action='ScopeUser' Value='user' After='ScopeMachine' Sequence='ui'>NOT CADGETSCOPE</SetProperty>
+        <SetProperty Id='ALLUSERS' Action='ForAllUsers' Value='1' After='ScopeUser' Sequence='ui'>NOT Installed AND CADGETSCOPE="machine"</SetProperty>
+        <!-- What the page starts with; it must have a value from the outset. -->
+        <Property Id='SCOPECHOICE' Value='user'/>
+        <SetProperty Id='SCOPECHOICE' Value='[CADGETSCOPE]' After='ForAllUsers' Sequence='ui'>ASKSCOPE</SetProperty>
+        <InstallUISequence>
+            <!-- After the actions above, and before LaunchConditions (100). -->
+            <FindRelatedProducts Sequence='90'/>
+        </InstallUISequence>
+        <Condition Message='[ProductName] is already installed for all users of this computer. To update it without dialogs, add ALLUSERS=1.'>
+            <![CDATA[Installed OR ALLUSERS="1" OR NOT MACHINETYPE OR CADGETSCOPE="user"]]>
+        </Condition>
+
+        <!--
+          An update goes where Cadget is, unless APPLICATIONFOLDER comes from the command
+          line. 'first' keeps the second pass, after the dialogs, from undoing what the
+          user picked there. Secure takes that choice along when Windows asks for an
+          administrator.
+        -->
+        <Property Id='APPLICATIONFOLDER' Secure='yes'/>
+        <SetProperty Id='FOLDERGIVEN' Value='1' After='SetSCOPECHOICE' Sequence='ui'>APPLICATIONFOLDER</SetProperty>
+        <SetProperty Id='APPLICATIONFOLDER' Action='FolderOfMachine' Value='[MACHINEFOLDER]' Before='CostInitialize' Sequence='first'>NOT APPLICATIONFOLDER AND ALLUSERS="1" AND MACHINEFOLDER</SetProperty>
+        <SetProperty Id='APPLICATIONFOLDER' Action='FolderBefore018' Value='[INSTALLEDFOLDER]' After='FolderOfMachine' Sequence='first'>NOT APPLICATIONFOLDER AND ALLUSERS="1" AND MACHINETYPE AND INSTALLEDFOLDER</SetProperty>
+        <SetProperty Id='APPLICATIONFOLDER' Action='FolderOfUser' Value='[USERFOLDER]' After='FolderBefore018' Sequence='first'><![CDATA[NOT APPLICATIONFOLDER AND ALLUSERS<>"1" AND USERFOLDER]]></SetProperty>
 
         <Directory Id='TARGETDIR' Name='SourceDir'>
             <Directory Id='ProgramMenuFolder'/>
@@ -62,10 +110,19 @@
                     <Component Id='Libraries' Guid='*' Win64='yes'>
                         <File Id='LibrariesFile' Name='LICENSES-LIBRARIES.txt' Source='$(var.Here)..\assets\licenses.txt' KeyPath='yes'/>
                     </Component>
+                    <!-- HKMU: of the user or of the computer, by the kind of installation. The app reads it too. -->
+                    <Component Id='Folder' Guid='615D16D0-DA16-4415-B33C-1AEF1F5E1654' Win64='yes'>
+                        <RegistryValue Root='HKMU' Key='Software\Cadget' Name='Folder' Type='string' Value='[APPLICATIONFOLDER]' KeyPath='yes'/>
+                    </Component>
                     <Directory Id='Bin' Name='bin'>
-                        <!-- So that agents and terminals find `cadget`. -->
+                        <!-- So that agents and terminals find `cadget`: in the PATH of the computer or of the user. -->
                         <Component Id='Path' Guid='F83665C9-F269-4023-96B3-9870BA46BDF4' KeyPath='yes' Win64='yes'>
+                            <Condition>ALLUSERS="1"</Condition>
                             <Environment Id='PATH' Name='PATH' Value='[Bin]' Permanent='no' Part='last' Action='set' System='yes'/>
+                        </Component>
+                        <Component Id='UserPath' Guid='DD15FC63-928F-424C-83DE-B57531059F7E' KeyPath='yes' Win64='yes'>
+                            <Condition><![CDATA[ALLUSERS<>"1"]]></Condition>
+                            <Environment Id='USERPATH' Name='PATH' Value='[Bin]' Permanent='no' Part='last' Action='set' System='no'/>
                         </Component>
                         <Component Id='Program' Guid='*' Win64='yes'>
                             <File Id='CadgetExe' Name='cadget.exe' Source='$(var.CargoTargetBinDir)\cadget.exe' KeyPath='yes'>
@@ -87,16 +144,57 @@
             <ComponentRef Id='License'/>
             <ComponentRef Id='Notice'/>
             <ComponentRef Id='Libraries'/>
+            <ComponentRef Id='Folder'/>
             <ComponentRef Id='Path'/>
+            <ComponentRef Id='UserPath'/>
             <ComponentRef Id='Program'/>
         </Feature>
 
-        <!-- Welcome, folder, install: without the page for a license to accept. -->
+        <!--
+          Welcome, for whom (unless Cadget is there already), folder, install: without
+          the page for a license to accept.
+        -->
         <Property Id='WIXUI_INSTALLDIR' Value='APPLICATIONFOLDER'/>
         <UI>
             <UIRef Id='WixUI_InstallDir'/>
-            <Publish Dialog='WelcomeDlg' Control='Next' Event='NewDialog' Value='InstallDirDlg' Order='99'>1</Publish>
-            <Publish Dialog='InstallDirDlg' Control='Back' Event='NewDialog' Value='WelcomeDlg' Order='99'>1</Publish>
+            <Dialog Id='ScopeDlg' Width='370' Height='270' Title='[ProductName] Setup'>
+                <Control Id='Scope' Type='RadioButtonGroup' X='20' Y='60' Width='330' Height='90' Property='SCOPECHOICE'>
+                    <RadioButtonGroup Property='SCOPECHOICE'>
+                        <RadioButton Value='user' X='0' Y='0' Width='320' Height='16' Text='Only for &amp;me'/>
+                        <RadioButton Value='machine' X='0' Y='46' Width='320' Height='16' Text='For &amp;all users of this computer'/>
+                    </RadioButtonGroup>
+                </Control>
+                <Control Id='UserText' Type='Text' X='33' Y='78' Width='310' Height='16' NoPrefix='yes' Text='Needs no administrator, for updates neither.'/>
+                <Control Id='MachineText' Type='Text' X='33' Y='124' Width='310' Height='16' NoPrefix='yes' Text='Windows asks for an administrator, also for every update.'/>
+                <Control Id='Back' Type='PushButton' X='180' Y='243' Width='56' Height='17' Text='!(loc.WixUIBack)'>
+                    <Publish Event='NewDialog' Value='WelcomeDlg'>1</Publish>
+                </Control>
+                <Control Id='Next' Type='PushButton' X='236' Y='243' Width='56' Height='17' Default='yes' Text='!(loc.WixUINext)'>
+                    <Publish Property='ALLUSERS' Value='1'>SCOPECHOICE="machine"</Publish>
+                    <Publish Property='ALLUSERS' Value='{}'>SCOPECHOICE="user"</Publish>
+                    <Publish Property='APPLICATIONFOLDER' Value='[%ProgramW6432]\Cadget\'>SCOPECHOICE="machine" AND NOT FOLDERGIVEN</Publish>
+                    <Publish Property='APPLICATIONFOLDER' Value='[LocalAppDataFolder]Programs\Cadget\'>SCOPECHOICE="user" AND NOT FOLDERGIVEN</Publish>
+                    <Publish Event='NewDialog' Value='InstallDirDlg'>1</Publish>
+                </Control>
+                <Control Id='Cancel' Type='PushButton' X='304' Y='243' Width='56' Height='17' Cancel='yes' Text='!(loc.WixUICancel)'>
+                    <Publish Event='SpawnDialog' Value='CancelDlg'>1</Publish>
+                </Control>
+                <Control Id='Banner' Type='Bitmap' X='0' Y='0' Width='370' Height='44' TabSkip='no' Text='!(loc.InstallDirDlgBannerBitmap)'/>
+                <Control Id='Title' Type='Text' X='15' Y='6' Width='200' Height='15' Transparent='yes' NoPrefix='yes' Text='{\WixUI_Font_Title}Who is Cadget for?'/>
+                <Control Id='Description' Type='Text' X='25' Y='23' Width='280' Height='15' Transparent='yes' NoPrefix='yes' Text='Choose who can use it on this computer.'/>
+                <Control Id='BannerLine' Type='Line' X='0' Y='44' Width='370' Height='0'/>
+                <Control Id='BottomLine' Type='Line' X='0' Y='234' Width='370' Height='0'/>
+            </Dialog>
+            <Publish Dialog='WelcomeDlg' Control='Next' Event='NewDialog' Value='ScopeDlg' Order='99'>ASKSCOPE</Publish>
+            <Publish Dialog='WelcomeDlg' Control='Next' Event='NewDialog' Value='InstallDirDlg' Order='99'>NOT ASKSCOPE</Publish>
+            <Publish Dialog='InstallDirDlg' Control='Back' Event='NewDialog' Value='ScopeDlg' Order='99'>ASKSCOPE</Publish>
+            <Publish Dialog='InstallDirDlg' Control='Back' Event='NewDialog' Value='WelcomeDlg' Order='99'>NOT ASKSCOPE</Publish>
+            <!--
+              This button shows without ALLUSERS. Windows skips the question for an
+              administrator if it gets both, before the dialog ends (Order 1).
+            -->
+            <Publish Dialog='VerifyReadyDlg' Control='InstallNoShield' Property='MSIINSTALLPERUSER' Value='1' Order='0'>1</Publish>
+            <Publish Dialog='VerifyReadyDlg' Control='InstallNoShield' Property='ALLUSERS' Value='2' Order='0'>1</Publish>
         </UI>
     </Product>
 </Wix>

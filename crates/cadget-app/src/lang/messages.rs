@@ -178,7 +178,7 @@ mod tests {
         "claude mcp add --transport http cadget {} --header \"Authorization: Bearer {}\"",
         "installed amd64",
         "installed arm64",
-        "/i \"{}\" APPLICATIONFOLDER={}",
+        "/i \"{}\" APPLICATIONFOLDER={} {}",
         "the files were not named in time",
         "template {}",
         "Bearer ",

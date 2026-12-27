@@ -72,6 +72,12 @@ bring it back, add its targets there and `macos-latest` in `ci.yml`. The MSI is 
 `crates/cadget-app/wix/main.wxs`; the Debian packages are made from the Linux archives by
 `packaging/linux/build-deb.sh`.
 
+The MSI can only be built and tried on Windows. It is one package for a single user and for all users; the comments
+in `main.wxs` say how it decides. After a change there, try: a new installation of each kind, an update of each kind
+from within the app and by opening the MSI, an update from 0.1.7, and uninstalling. Each time there must be one
+Cadget under the installed programs and one entry in `PATH`. `msiexec /i cadget.msi /l*v log.txt` writes a log.
+Without dialogs (`/qn`) it installs for the user; `ALLUSERS=1` installs for all, from a terminal of an administrator.
+
 ### Making a release
 
 What is new for users is in [CHANGELOG.md](../CHANGELOG.md), in short words for people who print, not

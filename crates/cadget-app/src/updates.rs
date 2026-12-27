@@ -43,18 +43,29 @@ pub fn now() -> u64 {
 pub enum Installation {
     /// By the MSI, into this folder.
     #[cfg_attr(not(windows), allow(dead_code))]
-    Msi(PathBuf),
+    Msi(PathBuf, Scope),
     /// By the Debian package for this architecture.
     Deb(&'static str),
     /// By hand or by a script: Cadget only tells where the new version is.
     Other,
 }
 
+/// Whom the MSI has installed Cadget for. An update must be of the same kind:
+/// Windows would otherwise put it beside the one that is there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum Scope {
+    /// Only for this user, which needs no administrator.
+    User,
+    /// For all users of the computer; before 0.1.8 always.
+    Machine,
+}
+
 impl Installation {
     /// The file of a release that replaces it.
     fn package_name(&self) -> Option<String> {
         match self {
-            Installation::Msi(_) => Some("cadget-app-x86_64-pc-windows-msvc.msi".into()),
+            Installation::Msi(..) => Some("cadget-app-x86_64-pc-windows-msvc.msi".into()),
             Installation::Deb(arch) => Some(format!("cadget-{arch}.deb")),
             Installation::Other => None,
         }
@@ -512,7 +523,7 @@ impl World for System {
 
     fn open_installer(&self, file: &Path, installation: &Installation) -> Result<(), String> {
         match installation {
-            Installation::Msi(folder) => open_msi(file, folder),
+            Installation::Msi(folder, scope) => open_msi(file, folder, *scope),
             Installation::Deb(_) => start(std::process::Command::new("xdg-open").arg(file)),
             Installation::Other => Err("not installed by an installer".into()),
         }
@@ -565,13 +576,26 @@ fn of_dpkg(said: &str) -> Installation {
 
 #[cfg(windows)]
 fn installation_of(exe: &Path) -> Installation {
-    msi_folder(exe, &msi_folders().unwrap_or_default())
-        .map_or(Installation::Other, Installation::Msi)
+    let mut folders = machine_folders().unwrap_or_default();
+    folders.extend(user_folder());
+    msi_folder(exe, &folders).map_or(Installation::Other, |(folder, scope)| {
+        Installation::Msi(folder, scope)
+    })
 }
 
-/// Where the MSI has put Cadget, as listed under the installed programs.
+/// Where the MSI has put Cadget for this user only, as it notes itself.
 #[cfg(windows)]
-fn msi_folders() -> windows_registry::Result<Vec<String>> {
+fn user_folder() -> Option<(String, Scope)> {
+    let key = windows_registry::CURRENT_USER
+        .open(r"Software\Cadget")
+        .ok()?;
+    Some((key.get_string("Folder").ok()?, Scope::User))
+}
+
+/// Where the MSI has put Cadget for all users, as listed under the installed
+/// programs. It notes the folder there too, but only since 0.1.8.
+#[cfg(windows)]
+fn machine_folders() -> windows_registry::Result<Vec<(String, Scope)>> {
     let list = windows_registry::LOCAL_MACHINE
         .open(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")?;
     let folder = |id: String| {
@@ -579,26 +603,27 @@ fn msi_folders() -> windows_registry::Result<Vec<String>> {
         let ours = program.get_string("DisplayName").ok()? == "Cadget"
             && program.get_u32("WindowsInstaller").ok()? == 1;
         let folder = program.get_string("InstallLocation").ok()?;
-        ours.then_some(folder)
+        ours.then_some((folder, Scope::Machine))
     };
     Ok(list.keys()?.filter_map(folder).collect())
 }
 
 /// The one of `folders` that `exe` runs from; the MSI puts it into `bin`.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn msi_folder(exe: &Path, folders: &[String]) -> Option<PathBuf> {
+fn msi_folder(exe: &Path, folders: &[(String, Scope)]) -> Option<(PathBuf, Scope)> {
     let exe = exe.canonicalize().ok()?;
-    let runs_from = |folder: &&String| {
+    let runs_from = |(folder, _): &&(String, Scope)| {
         let there = Path::new(folder).join("bin").join("cadget.exe");
         !folder.is_empty() && there.canonicalize().is_ok_and(|there| there == exe)
     };
-    folders.iter().find(runs_from).map(PathBuf::from)
+    let (folder, scope) = folders.iter().find(runs_from)?;
+    Some((PathBuf::from(folder), *scope))
 }
 
 #[cfg(windows)]
-fn open_msi(file: &Path, folder: &Path) -> Result<(), String> {
+fn open_msi(file: &Path, folder: &Path, scope: Scope) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let arguments = msiexec_arguments(file, folder).ok_or("a path has odd characters")?;
+    let arguments = msiexec_arguments(file, folder, scope).ok_or("a path has odd characters")?;
     let windows = std::env::var_os("SystemRoot").unwrap_or(r"C:\Windows".into());
     let msiexec = Path::new(&windows).join("System32").join("msiexec.exe");
     // msiexec has rules of its own for quotes, which `arg` does not know.
@@ -606,13 +631,14 @@ fn open_msi(file: &Path, folder: &Path) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-fn open_msi(_: &Path, _: &Path) -> Result<(), String> {
+fn open_msi(_: &Path, _: &Path, _: Scope) -> Result<(), String> {
     Err("only on Windows".into())
 }
 
 /// What msiexec is told, so that it replaces the installation in `folder`.
+/// `wix/main.wxs` knows CADGETSCOPE; ALLUSERS is of Windows.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn msiexec_arguments(file: &Path, folder: &Path) -> Option<String> {
+fn msiexec_arguments(file: &Path, folder: &Path, scope: Scope) -> Option<String> {
     let (file, folder) = (file.to_str()?, folder.to_str()?);
     if file.contains('"') || folder.contains('"') {
         return None;
@@ -623,7 +649,11 @@ fn msiexec_arguments(file: &Path, folder: &Path) -> Option<String> {
         drive if drive.ends_with(':') => format!("{drive}\\"),
         folder => format!("\"{folder}\""),
     };
-    Some(format!("/i \"{file}\" APPLICATIONFOLDER={folder}"))
+    let scope = match scope {
+        Scope::User => "CADGETSCOPE=user",
+        Scope::Machine => "ALLUSERS=1",
+    };
+    Some(format!("/i \"{file}\" APPLICATIONFOLDER={folder} {scope}"))
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -744,7 +774,11 @@ mod tests {
         assert_eq!(package.size, 8_471_420);
         assert_eq!(package.sha256[..3], [0x39, 0x42, 0xe1]);
 
-        let msi = found(REAL, "0.1.5", Installation::Msi("C:\\Cadget".into()));
+        let msi = found(
+            REAL,
+            "0.1.5",
+            Installation::Msi("C:\\Cadget".into(), Scope::User),
+        );
         let msi = msi.unwrap().unwrap().package.unwrap().unwrap();
         assert!(
             msi.url
@@ -1007,10 +1041,10 @@ mod tests {
     }
 
     #[test]
-    fn msiexec_is_told_the_folder() {
-        let arguments = |folder: &str| {
+    fn msiexec_is_told_the_folder_and_for_whom() {
+        let arguments = |folder: &str, scope| {
             let file = Path::new(r"C:\Users\a b\Temp\cadget-update-x\cadget.msi");
-            msiexec_arguments(file, Path::new(folder))
+            msiexec_arguments(file, Path::new(folder), scope)
         };
         let start = r#"/i "C:\Users\a b\Temp\cadget-update-x\cadget.msi" APPLICATIONFOLDER="#;
         for (folder, told) in [
@@ -1020,9 +1054,32 @@ mod tests {
             (r"D:\", r"D:\"),
             (r"D:\Größe & Maß\", r#""D:\Größe & Maß""#),
         ] {
-            assert_eq!(arguments(folder), Some(format!("{start}{told}")));
+            for (scope, says) in [
+                (Scope::User, "CADGETSCOPE=user"),
+                (Scope::Machine, "ALLUSERS=1"),
+            ] {
+                let expected = format!("{start}{told} {says}");
+                assert_eq!(arguments(folder, scope), Some(expected));
+            }
         }
-        assert_eq!(arguments("D:\\a\" TRANSFORMS=\"x"), None);
+        assert_eq!(arguments("D:\\a\" TRANSFORMS=\"x", Scope::User), None);
+    }
+
+    /// The app and the installer meet only in these names.
+    #[test]
+    fn the_installer_knows_what_the_app_relies_on() {
+        let wxs = String::from_utf8_lossy(include_bytes!("../wix/main.wxs"));
+        for part in [
+            "UpgradeCode='C4CC7AD3-D7B6-429F-B6CE-5AFC189C187A'",
+            "<Property Id='APPLICATIONFOLDER' Secure='yes'/>",
+            "<Property Id='CADGETSCOPE' Secure='yes'/>",
+            r"Root='HKMU' Key='Software\Cadget' Name='Folder'",
+            // How it finds a Cadget older than 0.1.8.
+            r"Root='HKLM' Key='Software\Classes\Cadget.Project'",
+            "<ProgId Id='Cadget.Project'",
+        ] {
+            assert!(wxs.contains(part), "{part}");
+        }
     }
 
     #[test]
@@ -1033,8 +1090,15 @@ mod tests {
         let exe = folder.join("bin").join("cadget.exe");
         std::fs::write(&exe, "").unwrap();
         let named = |p: &Path| p.to_str().unwrap().to_string();
-        let folders = [String::new(), "/nowhere".into(), named(&folder)];
-        assert_eq!(msi_folder(&exe, &folders), Some(folder.clone()));
+        let folders = [
+            (String::new(), Scope::Machine),
+            ("/nowhere".into(), Scope::Machine),
+            (named(&folder), Scope::User),
+        ];
+        assert_eq!(
+            msi_folder(&exe, &folders),
+            Some((folder.clone(), Scope::User))
+        );
         assert_eq!(msi_folder(&exe, &folders[..2]), None);
         // A copy from the ZIP beside the installed one.
         let zip = dir.path().join("cadget.exe");

@@ -1,5 +1,14 @@
 # Neuigkeiten
 
+## Unveröffentlicht
+
+### Besser
+
+- **Das Installationsprogramm für Windows braucht keinen Administrator mehr.** Wähle „Only for me“ (nur für mich)
+  oder „For all users of this computer“ (für alle Benutzer). Wenn du Cadget schon hast, bleibt es für alle
+  installiert, und Updates fragen weiter nach einem Administrator. Um das zu ändern, deinstalliere Cadget zuerst
+  und installiere dann die neue Version.
+
 ## 0.1.7 - 2026-12-27
 
 ### Neu
