@@ -23,6 +23,8 @@ fn every_tool_has_an_object_schema_and_description() {
         "move",
         "rotate",
         "scale",
+        "chamfer_edges",
+        "round_edges",
         "place_on_plane",
         "add_guide",
         "group",
@@ -603,4 +605,26 @@ fn templates_can_be_listed_and_placed_but_not_saved() {
     for name in ["save_template", "delete_template", "rename_template"] {
         assert!(defs.iter().all(|t| t.name != name));
     }
+}
+
+#[test]
+fn an_agent_chamfers_by_point_and_rounds_by_face() {
+    let mut s = Session::default();
+    let sketch = json!({ "corner": [0, 0, 0], "width": 20, "depth": 20 });
+    let face = call(&mut s, "draw_rectangle", sketch)["created"][0].clone();
+    let pull = json!({ "face": face, "distance": 10 });
+    let body = call(&mut s, "push_pull", pull)["created"][0].clone();
+    let edge = json!({ "body": body, "size": 2, "points": [[10, 0, 10]] });
+    call(&mut s, "chamfer_edges", edge);
+    let volume = |s: &Session| s.doc.scene().bodies[0].mesh.volume();
+    assert!((volume(&s) - 3960.0).abs() < 1e-9);
+    let mesh = s.doc.scene().bodies[0].mesh.clone();
+    let floor = mesh.faces.iter().find(|f| mesh.face_normal(f).z < -0.9);
+    let around = json!({ "body": body, "size": 1, "faces": [floor.unwrap().id] });
+    call(&mut s, "round_edges", around);
+    assert!(volume(&s) < 3960.0);
+    // Too much is refused, and it says so.
+    let much = json!({ "body": body, "size": 19, "points": [[10, 20, 10]] });
+    let e = call_tool(&mut s, "round_edges", much).unwrap_err();
+    assert!(e.to_string().contains("too large"), "{e}");
 }

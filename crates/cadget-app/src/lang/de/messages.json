@@ -203,5 +203,19 @@
   "http status: {code}": "HTTP-Status {code}",
   "timeout: {step}": "Zeitüberschreitung: {step}",
   "host not found": "Server nicht gefunden",
-  "connection failed": "keine Verbindung"
+  "connection failed": "keine Verbindung",
+
+  "{error} (near {x}, {y}, {z})": "{error} (bei {x}, {y}, {z})",
+  "the size is too large: there is not enough room on the faces beside the edges": "das Maß ist zu groß: die Flächen neben den Kanten haben nicht genug Platz",
+  "an outer and an inner edge meet at a corner: pick the third edge there, too": "an einer Ecke treffen sich eine Außen- und eine Innenkante: wähle dort auch die dritte Kante",
+  "an outer and an inner edge meet at a corner: leave one of them out": "an einer Ecke treffen sich eine Außen- und eine Innenkante: lass eine davon weg",
+  "outer and inner edges meet at too many corners: pick fewer edges at once": "Außen- und Innenkanten treffen sich an zu vielen Ecken: wähle weniger Kanten auf einmal",
+  "too many faces meet at the end of an edge": "am Ende einer Kante treffen sich zu viele Flächen",
+  "an edge ends at a face that runs along it: pick another edge there, too": "eine Kante endet an einer Fläche, die an ihr entlang läuft: wähle dort auch eine andere Kante",
+  "there is no edge to work on": "es ist keine Kante gewählt",
+  "the size must be at least 0.01 mm": "das Maß muss mindestens 0,01 mm sein",
+  "the body is not closed: repair it first": "der Körper ist nicht geschlossen: repariere ihn zuerst",
+  "the body has no sharp edge": "der Körper hat keine scharfe Kante",
+  "no sharp edge at {x}, {y}, {z}: the nearest is {off} mm away": "keine scharfe Kante bei {x}, {y}, {z}: die nächste ist {off} mm entfernt",
+  "face {id} has no sharp edge": "Fläche {id} hat keine scharfe Kante"
 }

@@ -28,6 +28,8 @@ pub enum Command {
     Rotate(Rotate),
     Scale(Scale),
     ScaleFace(ScaleFace),
+    ChamferEdges(ChamferEdges),
+    RoundEdges(RoundEdges),
     PlaceOnPlane(PlaceOnPlane),
     AddGuide(AddGuide),
     Group(MakeGroup),
@@ -517,6 +519,51 @@ pub struct ScaleFace {
     pub center: Option<[f64; 3]>,
 }
 
+/// Chamfer Edges of an Editable Body: a flat strip replaces each Edge, `size` away from it on
+/// both Faces. Outer Edges lose material, inner ones (between a wall and a floor) gain some.
+/// Name the Edges by `points` on them or by `faces` whose Edges are all meant; without either
+/// all sharp Edges of the Body are chamfered. Only Edges where the surface bends by more than
+/// 30° count. Edges that run on from a named one with a bend of less than 30° come along: one
+/// point takes a whole round rim. Where all Edges of a corner are chamfered, it gets a flat
+/// triangle. Fails, changing nothing, if there is not enough room for `size`. The strips are
+/// ordinary Faces with new ids; only undo takes them back. Do all Edges that meet at a corner in
+/// one call.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ChamferEdges {
+    /// Id of the Body.
+    pub body: EntityId,
+    /// Distance from the Edge on both Faces in mm.
+    pub size: f64,
+    /// Points on Edges [x, y, z] in mm, such as the middle of each, at most 0.1 mm away.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<[f64; 3]>,
+    /// Ids of Faces of the Body: all sharp Edges around them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<EntityId>,
+}
+
+/// Round Edges of an Editable Body with the radius `size`. Outer Edges lose material, inner
+/// ones (between a wall and a floor) gain some. Name the Edges by `points` on them or by
+/// `faces` whose Edges are all meant; without either all sharp Edges of the Body are rounded.
+/// Only Edges where the surface bends by more than 30° count. Edges that run on from a named
+/// one with a bend of less than 30° come along: one point takes a whole round rim. Where all
+/// Edges of a corner are rounded, it becomes a piece of a sphere. Fails, changing nothing, if
+/// there is not enough room for `size`. The rounding is made of flat Faces with new ids; only
+/// undo takes it back. Do all Edges that meet at a corner in one call.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RoundEdges {
+    /// Id of the Body.
+    pub body: EntityId,
+    /// Radius in mm.
+    pub size: f64,
+    /// Points on Edges [x, y, z] in mm, such as the middle of each, at most 0.1 mm away.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<[f64; 3]>,
+    /// Ids of Faces of the Body: all sharp Edges around them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<EntityId>,
+}
+
 /// What a Command changed.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Outcome {
@@ -576,6 +623,8 @@ impl Command {
             spec::<Rotate>("rotate"),
             spec::<Scale>("scale"),
             spec::<ScaleFace>("scale_face"),
+            spec::<ChamferEdges>("chamfer_edges"),
+            spec::<RoundEdges>("round_edges"),
             spec::<PlaceOnPlane>("place_on_plane"),
             spec::<AddGuide>("add_guide"),
             spec::<MakeGroup>("group"),
@@ -625,6 +674,8 @@ impl Command {
             Command::Rotate(_) => "rotate",
             Command::Scale(_) => "scale",
             Command::ScaleFace(_) => "scale_face",
+            Command::ChamferEdges(_) => "chamfer_edges",
+            Command::RoundEdges(_) => "round_edges",
             Command::PlaceOnPlane(_) => "place_on_plane",
             Command::AddGuide(_) => "add_guide",
             Command::Group(_) => "group",

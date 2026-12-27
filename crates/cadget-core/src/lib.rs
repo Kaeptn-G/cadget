@@ -19,6 +19,7 @@ pub mod outline;
 pub mod pick;
 pub mod pins;
 mod repair;
+pub mod rounding;
 pub mod scene;
 pub mod section;
 pub mod select;

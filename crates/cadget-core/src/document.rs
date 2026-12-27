@@ -3,6 +3,7 @@
 
 mod cut;
 mod draw;
+mod edges;
 mod groups;
 mod import;
 mod place;
@@ -11,6 +12,7 @@ mod template;
 mod thread;
 mod transform;
 
+pub use edges::preview as preview_edges;
 pub use template::template_of;
 pub use thread::preview as preview_thread;
 pub use transform::Transform;
@@ -23,6 +25,7 @@ use crate::scene::{EntityId, Scene};
 
 use cut::cut;
 use draw::{add_guide, draw_circle, draw_line, draw_outline, draw_rectangle, draw_sphere};
+use edges::{chamfer_edges, round_edges};
 use groups::{make_group, rename, set_group, set_visible, ungroup};
 pub(crate) use import::cleaned;
 use import::{convert_body, import_mesh, repair, separate};
@@ -196,6 +199,8 @@ fn apply_command(scene: &mut Scene, cmd: &Command) -> Result<Outcome, CommandErr
         Command::Rotate(c) => rotate_entities(scene, c),
         Command::Scale(c) => scale_entities(scene, c),
         Command::ScaleFace(c) => scale_face(scene, c),
+        Command::ChamferEdges(c) => chamfer_edges(scene, c),
+        Command::RoundEdges(c) => round_edges(scene, c),
         Command::PlaceOnPlane(c) => place_on_plane(scene, c),
         Command::AddGuide(c) => add_guide(scene, c),
         Command::Group(c) => make_group(scene, c),

@@ -72,7 +72,7 @@ impl FaceMesh {
         }
         for (id, before) in &around {
             let f = &new.faces[new.face_index(*id).expect("retained")];
-            new.check_shape(f, *before)?;
+            new.check_shape(f, *before, FLAT)?;
         }
         let mut changed: Vec<usize> = around
             .iter()
@@ -125,15 +125,15 @@ impl FaceMesh {
     }
 
     /// Whether `f` is a flat, simple polygon with its holes inside that still
-    /// faces roughly where it did `before`.
-    fn check_shape(&self, f: &Face, before: DVec3) -> Result<(), String> {
+    /// faces roughly where it did `before`. Its corners may lie `flat` off its plane.
+    pub(crate) fn check_shape(&self, f: &Face, before: DVec3, flat: f64) -> Result<(), String> {
         let normal = self.face_normal(f);
         if f.outer.len() < 3 || normal.dot(before) < 1e-6 {
             return Err("a face beside it would collapse".into());
         }
         let on_plane = self.vertices[f.outer[0] as usize];
         let off = |v: &u32| normal.dot(self.vertices[*v as usize] - on_plane).abs();
-        if f.loops().flatten().any(|v| off(v) > FLAT) {
+        if f.loops().flatten().any(|v| off(v) > flat) {
             return Err("a face beside it would not stay flat".into());
         }
         let rings = self.flat_rings(f, normal);
@@ -162,7 +162,7 @@ impl FaceMesh {
             .collect()
     }
 
-    fn has_short_edge(&self, faces: &[usize]) -> bool {
+    pub(crate) fn has_short_edge(&self, faces: &[usize]) -> bool {
         let p = |v: u32| self.vertices[v as usize];
         faces.iter().flat_map(|&i| self.faces[i].loops()).any(|l| {
             (0..l.len()).any(|k| p(l[k]).distance(p(l[(k + 1) % l.len()])) < MERGE_TOLERANCE)

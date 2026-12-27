@@ -17,7 +17,7 @@ const INSTRUCTIONS: &str = "Cadget is a push/pull CAD tool for 3D printing. All 
 precision 0.01 mm, Z is up. Typical flow: draw_rectangle or draw_circle -> push_pull the returned sketch face id \
 into a Body -> get_scene to find face ids and normals -> draw on a Body face by passing a point on it and its \
 normal (the shape is imprinted into the face) -> push_pull that new face outward for a boss or inward for a \
-pocket or through-hole -> boolean (union/subtract/intersect) to combine separate Bodies -> render_view to check \
+pocket or through-hole -> boolean (union/subtract/intersect) to combine separate Bodies -> chamfer_edges or round_edges last -> render_view to check \
 visually -> export_3mf (or export_stl). For nuts, slots, keyholes and the like use draw_outline; list_templates shows these and what the user \
 has saved. Use run_commands to make a multi-step change one undo step.";
 
