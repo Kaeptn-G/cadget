@@ -576,8 +576,8 @@ fn of_dpkg(said: &str) -> Installation {
 
 #[cfg(windows)]
 fn installation_of(exe: &Path) -> Installation {
-    // The user's own note first: installed only for an administrator who runs
-    // elevated, Windows lists it as if it were for all users.
+    // The user's own note first: Windows may list what is only for the user as
+    // if it were for all users.
     let mut folders = Vec::from_iter(user_folder());
     folders.extend(machine_folders().unwrap_or_default());
     msi_folder(exe, &folders).map_or(Installation::Other, |(folder, scope)| {

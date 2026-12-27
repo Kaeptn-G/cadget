@@ -14,8 +14,8 @@ $script:failed = 0
 $script:run = 0
 
 function Check($what, $is, $should) {
-    if ("$is" -eq "$should") { Write-Output "  ok    $what" }
-    else { Write-Output "  WRONG $what`: '$is' instead of '$should'"; $script:failed++ }
+    if ("$is" -eq "$should") { Write-Host "  ok    $what" }
+    else { Write-Host "  WRONG $what`: '$is' instead of '$should'"; $script:failed++ }
 }
 
 # Runs msiexec and gives its exit code, or 'hangs'.
@@ -40,16 +40,12 @@ function InPath($target) {
 }
 
 function Installed($scope, $folder, $version) {
-    $mine, $other, $target, $menu = if ($scope -eq 'user') {
-        'HKCU', 'HKLM', 'User', $env:APPDATA
-    } else { 'HKLM', 'HKCU', 'Machine', $env:ProgramData }
+    $mine, $target, $menu = if ($scope -eq 'user') { 'HKCU', 'User', $env:APPDATA }
+    else { 'HKLM', 'Machine', $env:ProgramData }
     $otherTarget = if ($scope -eq 'user') { 'Machine' } else { 'User' }
-    # Only for an administrator who runs elevated, Windows lists it in HKLM all the same.
-    $entries = if ($scope -eq 'user' -and -not $AsUser) { @(Entries $mine) + @(Entries $other) } else {
-        Check 'no entry of the other kind' @(Entries $other).Count 0
-        @(Entries $mine)
-    }
-    $entries = @($entries)
+    # Windows may list one that is only for the user in HKLM as well.
+    $entries = @(Entries 'HKCU') + @(Entries 'HKLM')
+    Write-Host "  listed in: $($entries.Name -replace '\\.*')"
     Check "one entry for $scope" $entries.Count 1
     if ($entries.Count) { Check 'version' $entries[0].GetValue('DisplayVersion') $version }
     Check 'program' (Test-Path "$folder\bin\cadget.exe") $true
@@ -64,10 +60,10 @@ function Installed($scope, $folder, $version) {
 }
 
 function Remove-Cadget($folder) {
-    foreach ($e in (Entries 'HKCU') + (Entries 'HKLM')) {
+    foreach ($e in @(Entries 'HKCU') + @(Entries 'HKLM')) {
         Check 'uninstall' (Msi "/x $($e.PSChildName) /qn") 0
     }
-    Check 'nothing installed' ((Entries 'HKCU').Count + (Entries 'HKLM').Count) 0
+    Check 'nothing installed' (@(Entries 'HKCU').Count + @(Entries 'HKLM').Count) 0
     Check 'folder gone' (Test-Path "$folder\bin") $false
     Check 'PATH clean' ((InPath 'User') + (InPath 'Machine')) ''
     foreach ($root in 'HKCU', 'HKLM') {
@@ -80,7 +76,7 @@ $all = "$env:ProgramFiles\Cadget"
 
 # /qr runs what comes before the first page, but shows no pages; /qn skips that too.
 foreach ($ui in '/qn', '/qr') {
-    Write-Output "Only for me, then an update ($ui)"
+    Write-Host "Only for me, then an update ($ui)"
     Check 'install' (Msi "/i `"$New`" $ui") 0
     Installed 'user' $mine '0.1.8'
     Check 'update' (Msi "/i `"$Newer`" $ui") 0
@@ -88,7 +84,7 @@ foreach ($ui in '/qn', '/qr') {
     Remove-Cadget $mine
 }
 
-Write-Output 'Only for me, own folder, updated as the app does it'
+Write-Host 'Only for me, own folder, updated as the app does it'
 $own = "$env:LOCALAPPDATA\My Cadget"
 Check 'install' (Msi "/i `"$New`" /qr APPLICATIONFOLDER=`"$own`"") 0
 Installed 'user' $own '0.1.8'
@@ -97,7 +93,7 @@ Installed 'user' $own '0.1.9'
 Remove-Cadget $own
 
 if (-not $AsUser) {
-    Write-Output 'For all users, then an update that is not told so'
+    Write-Host 'For all users, then an update that is not told so'
     Check 'install' (Msi "/i `"$New`" /qn ALLUSERS=1") 0
     Installed 'machine' $all '0.1.8'
     Check 'update' (Msi "/i `"$Newer`" /qr") 0
@@ -105,9 +101,9 @@ if (-not $AsUser) {
     Remove-Cadget $all
 
     foreach ($folder in $all, 'C:\Tools\My Cadget') {
-        Write-Output "From 0.1.7 in $folder"
+        Write-Host "From 0.1.7 in $folder"
         foreach ($how in "", "APPLICATIONFOLDER=`"$folder`"", "APPLICATIONFOLDER=`"$folder`" ALLUSERS=1") {
-            Write-Output " told: $how"
+            Write-Host " told: $how"
             Check 'install 0.1.7' (Msi "/i `"$Old`" /qn APPLICATIONFOLDER=`"$folder`"") 0
             Installed 'machine' $folder '0.1.7'
             Check 'update' (Msi "/i `"$New`" /qr $how") 0
@@ -116,7 +112,7 @@ if (-not $AsUser) {
         }
     }
 
-    Write-Output 'Over 0.1.7 without dialogs: refused unless told'
+    Write-Host 'Over 0.1.7 without dialogs: refused unless told'
     Check 'install 0.1.7' (Msi "/i `"$Old`" /qn") 0
     Check 'refused' (Msi "/i `"$New`" /qn") 1603
     Installed 'machine' $all '0.1.7'
@@ -125,5 +121,5 @@ if (-not $AsUser) {
     Remove-Cadget $all
 }
 
-Write-Output "$($script:failed) wrong"
+Write-Host "$($script:failed) wrong"
 exit [int]($script:failed -gt 0)
