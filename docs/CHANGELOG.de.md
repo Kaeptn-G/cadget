@@ -1,5 +1,13 @@
 # Neuigkeiten
 
+## Unveröffentlicht
+
+### Behoben
+
+- Eine Distanz, die du beim Verschieben tippst, gilt wieder, auch wenn du die Maus vorher nur ein kleines Stück bewegt
+  hast. Weit herangezoomt verlangte Cadget, erst die Maus zu bewegen.
+- Was du auf den Schnitt einer offen gehaltenen Schnittansicht verschiebst, liegt genau darauf.
+
 ## 0.1.9 - 2026-12-28
 
 ### Neu

@@ -66,7 +66,7 @@ pub enum InferenceKind {
     /// On a locked line that is not parallel to an axis.
     OnLine,
     OnFace,
-    /// On the constraint plane, away from other inferences.
+    /// On the constraint plane or on cut material, away from other inferences.
     OnPlane,
     /// On the ground plane z = 0, away from other inferences.
     Ground,
@@ -184,6 +184,8 @@ pub struct Inference {
     pub direction: Option<DVec3>,
     /// The Face under the cursor, for [`InferenceKind::OnFace`].
     pub face: Option<Hit>,
+    /// Normal of the plane the point lies on, for [`InferenceKind::OnPlane`].
+    pub normal: Option<DVec3>,
 }
 
 impl Inference {
@@ -195,6 +197,14 @@ impl Inference {
             from: None,
             direction: None,
             face: None,
+            normal: None,
+        }
+    }
+
+    fn on_plane(point: DVec3, normal: DVec3) -> Self {
+        Inference {
+            normal: Some(normal),
+            ..Inference::at(point, InferenceKind::OnPlane)
         }
     }
 }
@@ -611,7 +621,7 @@ fn base(scene: &Scene, q: &Query) -> Option<Inference> {
         Constraint::Plane { point, normal } => q
             .ray
             .hit_plane(point, normal)
-            .map(|p| Inference::at(p, InferenceKind::OnPlane)),
+            .map(|p| Inference::on_plane(p, normal)),
         Constraint::None => {
             if let Some(hit) = q.pick(scene) {
                 return Some(Inference {
@@ -620,11 +630,10 @@ fn base(scene: &Scene, q: &Query) -> Option<Inference> {
                 });
             }
             // On cut material, not on the ground behind it.
-            if let Some((_, p)) = q
-                .section
-                .and_then(|s| scene.section_hit(&q.ray, q.exclude, s))
+            if let Some(s) = q.section
+                && let Some((_, p)) = scene.section_hit(&q.ray, q.exclude, s)
             {
-                return Some(Inference::at(p, InferenceKind::OnPlane));
+                return Some(Inference::on_plane(p, s.plane.normal));
             }
             q.ray
                 .hit_z_plane(0.0)

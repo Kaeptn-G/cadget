@@ -1988,7 +1988,9 @@ impl Tools {
     pub fn update_preview(&mut self, at: &mut Cursor) {
         self.follow_mouse(at);
         self.mouse_direction = match &self.preview {
-            Some(Command::Move(m)) => DVec3::from_array(m.offset).try_normalize(),
+            Some(Command::Move(m)) => {
+                (DVec3::from_array(m.offset).try_normalize()).or_else(|| self.pulled(at))
+            }
             _ => None,
         };
         if self.adjusts()
@@ -2003,6 +2005,16 @@ impl Tools {
             (Some(then), now) if then.is_some() == now.is_some() => self.preview = None,
             _ => {}
         }
+    }
+
+    /// Where the mouse pulls what is moved, also if that is too little for a
+    /// step; `None` within a pixel.
+    fn pulled(&self, at: &Cursor) -> Option<DVec3> {
+        let (Some(Pending::Move { base, .. }), Some(i)) = (self.pending, at.inference) else {
+            return None;
+        };
+        let way = i.point - base;
+        (way.length() > at.view.mm_per_px(i.point)).then(|| way.normalize())
     }
 
     fn follow_mouse(&mut self, at: &mut Cursor) {

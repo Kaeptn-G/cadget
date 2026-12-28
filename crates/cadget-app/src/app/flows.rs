@@ -1118,3 +1118,40 @@ fn a_box_moved_by_mouse_stays_in_line_or_is_visibly_off() {
     h.enter("0;0;0.0032");
     assert_eq!(h.bounds(id)[0][2], 0.0032);
 }
+
+#[test]
+fn a_short_way_of_the_mouse_is_enough_to_type_a_distance() {
+    let (mut h, id) = with_box(ToolKind::Move);
+    // So near that 0.04 mm, less than half a step, are many pixels.
+    h.app.camera.target = v(10.0, 0.0, 10.0);
+    h.app.camera.distance = 2.0;
+    h.click(v(10.0, 0.0, 10.0));
+    h.point(v(10.04, 0.0, 10.0));
+    h.enter("0.03");
+    assert_eq!(h.bounds(id)[0], [0.03, 0.0, 0.0], "{}", h.app.status);
+    // Without any way there is no direction.
+    h.click(v(10.03, 0.0, 10.0));
+    h.enter("0.03");
+    assert!(h.app.status.starts_with("move the mouse"));
+}
+
+#[test]
+fn a_box_put_onto_cut_material_lies_in_the_section_plane() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    let other = h.boxed(v(40.0, 0.0, 0.0), v(20.0, 20.0, 10.0));
+    h.app.selection = vec![other];
+    h.key(Key::X);
+    h.run(Vec::new());
+    h.press("Keep open");
+    h.app.tools.section.as_mut().unwrap().point.z = 5.03;
+    // Held at the middle of its underside.
+    h.app.selection = vec![id];
+    h.key(Key::M);
+    h.click(v(47.1234, 7.4567, 5.03));
+    let [x, y, z] = h.bounds(id)[0];
+    assert!((z - 5.03).abs() < 1e-9, "{z}");
+    for c in [x, y] {
+        assert!((c * 10.0 - (c * 10.0).round()).abs() < 1e-6, "{c}");
+    }
+    assert!((x - 37.1).abs() < 1.0 && (y + 2.5).abs() < 1.0, "{x} {y}");
+}

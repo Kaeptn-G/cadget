@@ -1,5 +1,13 @@
 # What's new
 
+## Unreleased
+
+### Fixed
+
+- A distance you type while moving works again after moving the mouse only a tiny bit. Zoomed in far, Cadget asked to
+  move the mouse first.
+- What you move onto the cut of a section view that is kept open lands exactly on it.
+
 ## 0.1.9 - 2026-12-28
 
 ### New

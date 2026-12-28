@@ -45,7 +45,7 @@ impl Slide {
             }
             InferenceKind::OnFace => across(i.face.and_then(|h| h.normal.try_normalize())),
             InferenceKind::Ground => Slide::Across(DVec3::Z),
-            InferenceKind::OnPlane => Slide::Anywhere,
+            InferenceKind::OnPlane => across(i.normal.and_then(DVec3::try_normalize)),
         }
     }
 
@@ -184,6 +184,21 @@ mod tests {
         let dir = v(3.0, 4.0, 0.0) / 5.0;
         let to = on(InferenceKind::OnEdge, dir * 7.3456, dir);
         close(moved(DVec3::ZERO, Slide::Fixed, &to), dir * 7.3);
+    }
+
+    #[test]
+    fn on_cut_material_it_stays_in_the_plane_of_the_section() {
+        let to = Inference {
+            normal: Some(DVec3::Z),
+            ..Inference::at(v(3.1234, 2.7345, 5.03), InferenceKind::OnPlane)
+        };
+        close(moved(DVec3::ZERO, Slide::Fixed, &to), v(3.1, 2.7, 5.03));
+        // Picked up there, too.
+        let corner = Inference::at(v(1.2345, 0.0, 0.0), InferenceKind::Endpoint);
+        close(
+            moved(to.point, Slide::of(&to), &corner),
+            v(-1.9, -2.7, -5.03),
+        );
     }
 
     #[test]
