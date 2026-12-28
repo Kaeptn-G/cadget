@@ -11,11 +11,33 @@ and Ubuntu the build needs `pkg-config libwayland-dev libxkbcommon-dev`.
 ```sh
 cargo run --release -p cadget-app -- part.cadget
 cargo test --workspace
+scripts/check.sh                             # fmt, clippy and all tests, as CI does
 cargo run -p cadget-render --example render_project -- part.cadget out.png
 ```
 
 On Windows `cadget` is a GUI program: the app opens no console window. Started from a terminal,
 it writes `--help` and errors there; a startup error shows in a dialog too.
+
+## What changes together
+
+| Change | Also in the same commit |
+| --- | --- |
+| Something a user notices | a line in `CHANGELOG.md` and `docs/CHANGELOG.de.md` ([Making a release](#making-a-release)) |
+| Behaviour of the app | `docs/PRD.md`, also its known limits |
+| A tool, a key or how a tool is used | `docs/site/tools.html` and the tours, and the same in `docs/site/de` ([Two languages](#two-languages)) |
+| A text of the window or an error message | its German ([Texts of the window](#texts-of-the-window)) |
+| An action with a key or a menu entry | `hotkeys.rs` and the words for the search ([Crates](#crates)) |
+| A dependency | `packaging/licenses.sh` ([Licenses](#licenses-of-the-libraries)) |
+| How Cadget is built, tested or released | this file |
+
+Tests notice a missing German text, page or license, but not a missing line in the changelog, the PRD or `tools.html`.
+
+## Decisions
+
+- **Architecture:** an ADR in [adr/](adr/), if it is hard to reverse, surprising without its reason, and there were real
+  alternatives. An ADR that no longer holds is superseded by a new one.
+- **Behaviour of the app:** the PRD, with a short why.
+- **The meaning of a word:** the glossary.
 
 ## Documentation site
 
@@ -64,7 +86,8 @@ GitHub Pages must be set to "GitHub Actions" in its settings.
 ## CI and releases
 
 CI (`.github/workflows/ci.yml`) runs fmt, clippy with `-D warnings` and the tests on Linux and
-Windows for each push to `main`, pull request and release tag. Before a push, run them locally. Releases are built by [cargo-dist](https://github.com/axodotdev/cargo-dist)
+Windows for each push to `main`, pull request and release tag. Before a push, run
+`scripts/check.sh`, which does the same on your machine. Releases are built by [cargo-dist](https://github.com/axodotdev/cargo-dist)
 (`dist-workspace.toml`, `.github/workflows/release.yml`): push a tag like `v0.1.0` and it
 builds every package and publishes the release. `dist plan` shows what a release would hold;
 after changing `dist-workspace.toml`, run `dist generate`. macOS is not built or tested for now: to
