@@ -28,6 +28,7 @@ pub mod sight;
 pub mod sketch;
 mod taper;
 pub mod thread;
+mod tilt;
 pub mod tolerance;
 pub mod triangulate;
 mod unite;

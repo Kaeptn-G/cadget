@@ -64,6 +64,8 @@
   "Scale bodies and shapes[ ({scale} switches)]": "Körper und Formen skalieren[ ({scale} wechselt)]",
   "Face": "Fläche",
   "Scale one face of a body: cones, pyramids, countersinks[ ({scale} switches)]": "Eine Fläche eines Körpers skalieren: Kegel, Pyramiden, Senkungen[ ({scale} wechselt)]",
+  "Rotate bodies and shapes[ ({rotate} switches)]": "Körper und Formen drehen[ ({rotate} wechselt)]",
+  "Rotate one face of a body: slanted walls, wedges[ ({rotate} switches)]": "Eine Fläche eines Körpers drehen: schräge Wände, Keile[ ({rotate} wechselt)]",
 
   "Outliner": "Gliederung",
   "Close group": "Gruppe schließen",

@@ -2,6 +2,13 @@
 
 ## Unveröffentlicht
 
+### Neu
+
+- **Eine Fläche drehen.** Drücke zweimal `Q`, oder `Q` und „Fläche“, klicke einen Punkt auf einer Fläche an und bewege
+  die Maus oder tippe Grad ein: Eine Wand neigt sich, aus einem Quader wird ein Keil, ein Zylinder bekommt eine schräge
+  Oberseite. Die Flächen daneben folgen; kann eine nicht eben bleiben, bekommt sie Knicke. Die Pfeiltasten wählen die
+  Achse. Agenten haben dafür `rotate_face`.
+
 ### Behoben
 
 - Eine Distanz, die du beim Verschieben tippst, gilt wieder, auch wenn du die Maus vorher nur ein kleines Stück bewegt

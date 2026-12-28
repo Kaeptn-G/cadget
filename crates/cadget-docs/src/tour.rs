@@ -85,7 +85,7 @@ type Opened = (SectionAt, Vec<EntityId>);
 
 /// The card the app shows below the toolbar while a tool is in hand: its
 /// buttons, and which of them is on at first, if any.
-pub const CARDS: [(Icon, &[&str], &str); 6] = [
+pub const CARDS: [(Icon, &[&str], &str); 7] = [
     (
         Icon::Boolean,
         &["Union", "Subtract", "Intersect"],
@@ -115,6 +115,7 @@ pub const CARDS: [(Icon, &[&str], &str); 6] = [
         &["Chamfer", "Rounding", "Whole body", "Apply"],
         "Chamfer",
     ),
+    (Icon::Rotate, &["Whole", "Face"], "Whole"),
 ];
 
 /// A model as shown: `section` is the plane it was cut at, if any.
@@ -526,6 +527,16 @@ fn check_card(cmd: &Command, hand: &Hand) -> Result<(), String> {
                 return Err(format!("the button {on} is not on"));
             }
         }
+        Command::Rotate(_) | Command::RotateFace(_) => {
+            let on = if matches!(cmd, Command::Rotate(_)) {
+                "Whole"
+            } else {
+                "Face"
+            };
+            if button.unwrap_or(CARDS[6].2) != on {
+                return Err(format!("the button {on} is not on"));
+            }
+        }
         Command::Cut(c) => {
             let pins = c.pins.iter().flat_map(|p| &p.at);
             if button != Some("Cut") || !pins.copied().eq(hand.pins.iter().map(|p| p.to_array())) {
@@ -581,7 +592,7 @@ fn makes(icon: Icon, cmd: &Command) -> bool {
                 Command::ChamferEdges(_) | Command::RoundEdges(_)
             )
             | (Icon::Move, Command::Move(_))
-            | (Icon::Rotate, Command::Rotate(_))
+            | (Icon::Rotate, Command::Rotate(_) | Command::RotateFace(_))
             | (Icon::Scale, Command::Scale(_) | Command::ScaleFace(_))
             | (Icon::Drop | Icon::LayFlat, Command::PlaceOnPlane(_))
             | (Icon::Tape, Command::AddGuide(_))

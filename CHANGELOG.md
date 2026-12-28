@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### New
+
+- **Rotate one face.** Press `Q` twice, or `Q` and Face, click a point on a face and move the mouse or type degrees: a
+  wall leans, a box becomes a wedge, a cylinder gets a slanted top. The faces around it follow; one that cannot stay
+  flat gets folds. The arrow keys pick the axis. Agents have `rotate_face` for it.
+
 ### Fixed
 
 - A distance you type while moving works again after moving the mouse only a tiny bit. Zoomed in far, Cadget asked to

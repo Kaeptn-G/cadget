@@ -14,7 +14,7 @@ use crate::triangulate::{
 };
 
 /// How far a corner may lie off the plane of its Face.
-const FLAT: f64 = 0.1 * MERGE_TOLERANCE;
+pub(crate) const FLAT: f64 = 0.1 * MERGE_TOLERANCE;
 
 /// The centroid of a planar polygon. One that is on the 0.01 mm grid but for
 /// rounding errors is put there, as for a circle drawn around a grid point.
@@ -172,7 +172,7 @@ impl FaceMesh {
     /// Whether one of the Faces `changed` and any other Face cut through or
     /// touch each other. Flat Faces do only if an Edge of one meets the
     /// inside of the other. Faces in one plane are left out.
-    fn runs_into_itself(&self, changed: &[usize]) -> bool {
+    pub(crate) fn runs_into_itself(&self, changed: &[usize]) -> bool {
         let is_changed: HashSet<usize> = changed.iter().copied().collect();
         let targets: Vec<Target> = self.faces.iter().map(|f| Target::new(self, f)).collect();
         let edges = |i: usize| {

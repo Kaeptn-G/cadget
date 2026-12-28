@@ -8,7 +8,7 @@ use std::sync::Arc;
 use cadget_core::boolean::BooleanOp;
 use cadget_core::command::{
     AddGuide, Boolean, ChamferEdges, DrawCircle, DrawLine, DrawOutline, DrawRectangle, DrawSphere,
-    Move, PlaceTemplate, PushPull, Rotate, RoundEdges, Scale, ScaleFace, Thread,
+    Move, PlaceTemplate, PushPull, Rotate, RotateFace, RoundEdges, Scale, ScaleFace, Thread,
 };
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{Axis, Constraint, Inference, InferenceKind};
@@ -163,11 +163,13 @@ pub enum Pending {
         held: Slide,
     },
     Rotate {
+        /// Rotate, set to Face: only this Face of a Body turns.
+        face: Option<EntityId>,
         center: DVec3,
         axis: DVec3,
         /// Unit direction of 0°, set by the second click.
         reference: Option<DVec3>,
-        /// Started on the selection: the mouse sets the 0° direction where
+        /// Started on the selection or on a Face: the mouse sets the 0° direction where
         /// it is, and the arrow keys still pick the axis.
         held: bool,
     },
@@ -310,6 +312,8 @@ pub struct Tools {
     pub thread_hole: bool,
     /// Scale tool: scale one Face of a Body instead of whole things (its key again toggles).
     pub scale_faces: bool,
+    /// Rotate tool: rotate one Face of a Body instead of whole things (its key again toggles).
+    pub rotate_faces: bool,
     /// Move, Rotate and Scale: make a copy (toggled with Alt).
     pub copy: bool,
     /// The pending Move puts down a pasted copy; `copy` ends with it.
@@ -359,6 +363,7 @@ impl Default for Tools {
             thread: ThreadSize::default(),
             thread_hole: false,
             scale_faces: false,
+            rotate_faces: false,
             copy: false,
             pasting: false,
             tape_guides: true,
@@ -488,6 +493,20 @@ impl Cursor {
         (point, plane)
     }
 
+    /// The Face of a Body that Rotate, set to Face, would turn, the point it
+    /// would turn about, and its normal.
+    pub fn turning_face(&self) -> Option<(EntityId, DVec3, DVec3)> {
+        let hit = self.hover.filter(|h| h.body.is_some())?;
+        let normal = face_normal(&self.scene, hit.face)?;
+        let on_it = |i: &Inference| normal.dot(i.point - hit.point).abs() < 1e-6;
+        let center = match self.inference.filter(on_it) {
+            Some(i) if i.kind.is_exact() => i.point,
+            Some(i) => DrawPlane::new(normal).snap(i.point),
+            None => hit.point,
+        };
+        Some((hit.face, center, normal))
+    }
+
     /// The Face the inferred point lies on, with its normal.
     fn face_at(&self, i: &Inference) -> Option<(Hit, DVec3)> {
         i.face
@@ -597,8 +616,9 @@ impl Tools {
                     "Move: move the mouse, or type a distance or x;y;z · click[, {!move}] or Enter: done · arrows lock an axis · Alt toggles copy · Esc: stop"
                 ),
             ),
-            ToolKind::Rotate => (
+            ToolKind::Rotate if !self.rotate_faces => (
                 Pending::Rotate {
+                    face: None,
                     center: middle(&at.scene, &at.selection)?,
                     axis: self.rotate_axis(DVec3::Z),
                     reference: None,
@@ -759,8 +779,11 @@ impl Tools {
             ToolKind::Scale => {
                 tr!("Scale: click the point that stays in place, then the point to drag · arrows scale along one axis · Alt toggles copy[ · {scale} again: scale one face]").into()
             }
+            ToolKind::Rotate if self.rotate_faces => {
+                tr!("Rotate a face: click the point it turns about, then move the mouse or type degrees · arrows pick the axis[ · {rotate} again: rotate whole bodies]").into()
+            }
             ToolKind::Rotate => {
-                tr!("Rotate: click the center on a body or sketch face (arrows pick the axis, else the face's) · Alt toggles copy").into()
+                tr!("Rotate: click the center on a body or sketch face (arrows pick the axis, else the face's) · Alt toggles copy[ · {rotate} again: rotate one face]").into()
             }
             ToolKind::Templates => match &self.template {
                 None => tr!("Templates: click one in the card").into(),
@@ -1070,7 +1093,21 @@ impl Tools {
         })
     }
 
-    fn rotate_command(&self, center: DVec3, axis: DVec3, angle: f64) -> Command {
+    fn rotate_command(
+        &self,
+        face: Option<EntityId>,
+        center: DVec3,
+        axis: DVec3,
+        angle: f64,
+    ) -> Command {
+        if let Some(face) = face {
+            return Command::RotateFace(RotateFace {
+                face,
+                center: center.to_array(),
+                axis: axis.to_array(),
+                angle,
+            });
+        }
         Command::Rotate(Rotate {
             ids: self.targets.clone(),
             center: center.to_array(),
@@ -1099,6 +1136,18 @@ impl Tools {
     /// arrow-key axis if one is locked.
     pub fn rotate_axis(&self, normal: DVec3) -> DVec3 {
         self.axis_lock.map_or(normal, Axis::dir)
+    }
+
+    /// The axis Rotate, set to Face, would use on a Face with `normal`: the
+    /// arrow-key axis if one is locked, else a level one in the Face, about
+    /// which a positive angle tips the upper end of a wall outwards.
+    pub fn tilt_axis(&self, normal: DVec3) -> DVec3 {
+        let level = DVec3::Z.cross(normal);
+        let level = match level.length() > 1e-6 {
+            true => level.normalize(),
+            false => DVec3::X,
+        };
+        self.rotate_axis(level)
     }
 
     /// Direction of a typed move distance: the axis lock, else where the
@@ -1283,6 +1332,7 @@ impl Tools {
                 Step::Say(self.tape_hint())
             }
             ToolKind::Scale if self.scale_faces => Step::Wait,
+            ToolKind::Rotate if self.rotate_faces => Step::Wait,
             // Without the copy it would move the original.
             ToolKind::Move if self.pasting => Step::Wait,
             ToolKind::Move | ToolKind::Rotate | ToolKind::Scale => {
@@ -1592,6 +1642,21 @@ impl Tools {
                     ),
                 )
             }
+            ToolKind::Rotate if self.rotate_faces => {
+                let Some((face, center, normal)) = at.turning_face() else {
+                    return Step::Wait;
+                };
+                (
+                    Pending::Rotate {
+                        face: Some(face),
+                        center,
+                        axis: self.tilt_axis(normal),
+                        reference: None,
+                        held: true,
+                    },
+                    tr!("move the mouse and click, or type degrees + Enter · arrows pick the axis"),
+                )
+            }
             ToolKind::Move | ToolKind::Rotate | ToolKind::Scale => {
                 let targets = at.targets();
                 let (false, Some(i)) = (targets.is_empty(), at.inference) else {
@@ -1612,6 +1677,7 @@ impl Tools {
                         let (center, plane) = at.drawing_start(&i);
                         (
                             Pending::Rotate {
+                                face: None,
                                 center,
                                 axis: self.rotate_axis(plane.normal).normalize(),
                                 reference: None,
@@ -1676,7 +1742,14 @@ impl Tools {
                 }
                 _ => Step::Wait,
             },
+            // The mouse has not said yet where 0° is.
             Pending::Rotate {
+                face: Some(_),
+                reference: None,
+                ..
+            } => Step::Wait,
+            Pending::Rotate {
+                face: None,
                 center,
                 axis,
                 reference: None,
@@ -1688,6 +1761,7 @@ impl Tools {
                     return Step::Wait;
                 }
                 self.pending = Some(Pending::Rotate {
+                    face: None,
                     center,
                     axis,
                     reference,
@@ -1907,7 +1981,12 @@ impl Tools {
                 None => return say(tr!("move the mouse to set a direction, or type x;y;z")),
             },
             (Pending::Move { .. }, [x, y, z]) => self.move_command(DVec3::new(*x, *y, *z)),
-            (Pending::Rotate { center, axis, .. }, [a]) => self.rotate_command(center, axis, *a),
+            (
+                Pending::Rotate {
+                    face, center, axis, ..
+                },
+                [a],
+            ) => self.rotate_command(face, center, axis, *a),
             _ => {
                 return say(tr!(
                     "type 'width;depth' for a rectangle, a radius for a circle, one distance for push/pull, a distance or x;y;z for move, or an angle in degrees for rotate"
@@ -2159,6 +2238,7 @@ impl Tools {
                 }
             }
             Some(Pending::Rotate {
+                face,
                 center,
                 axis,
                 reference: Some(reference),
@@ -2174,7 +2254,9 @@ impl Tools {
                         } else {
                             round_angle(angle)
                         };
-                        self.preview = Some(self.rotate_command(center, axis, angle));
+                        // Back at 0° there is nothing to do.
+                        self.preview = (face.is_none() || angle != 0.0)
+                            .then(|| self.rotate_command(face, center, axis, angle));
                     }
                 }
             }
@@ -2282,7 +2364,17 @@ impl Tools {
     /// What an operation on the selection still needs from the mouse: where
     /// it is when it first is in the viewport counts as 0° or factor 1.
     fn follow_held(&mut self, at: &Cursor) {
-        let (locked, pointer) = (self.rotate_axis(DVec3::Z), at.pointer);
+        let turned = match self.pending {
+            Some(Pending::Rotate {
+                face: Some(face), ..
+            }) => face_normal(&at.scene, face),
+            _ => None,
+        };
+        let locked = match turned {
+            Some(normal) => self.tilt_axis(normal),
+            None => self.rotate_axis(DVec3::Z),
+        };
+        let pointer = at.pointer;
         match &mut self.pending {
             Some(Pending::ScaleBy { center, grip }) if grip.is_none() => {
                 *grip = pointer.map(|p| p.distance(at.view.to_screen(*center)));
@@ -2292,6 +2384,7 @@ impl Tools {
                 axis,
                 reference,
                 held: true,
+                ..
             }) => {
                 if *axis != locked {
                     // The cursor is on the new plane from the next frame on.
@@ -2336,6 +2429,7 @@ impl Tools {
             Command::Rotate(r) => copied(format!("{:.1}°", r.angle), r.copy),
             Command::Scale(sc) => copied(fmt_factors(sc.factors), sc.copy),
             Command::ScaleFace(s) => fmt_factors([s.factor; 3]),
+            Command::RotateFace(r) => format!("{:.1}°", r.angle),
             Command::Boolean(b) => op_label(b.op).to_string(),
             _ => return None,
         })
@@ -2351,7 +2445,9 @@ impl Tools {
             },
             (Some(Command::DrawCircle(_) | Command::DrawSphere(_)), _)
             | (None, ToolKind::Circle | ToolKind::Sphere) => tr!("Radius"),
-            (Some(Command::Rotate(_)), _) | (None, ToolKind::Rotate) => tr!("Angle"),
+            (Some(Command::Rotate(_) | Command::RotateFace(_)), _) | (None, ToolKind::Rotate) => {
+                tr!("Angle")
+            }
             (Some(Command::Scale(_) | Command::ScaleFace(_)), _) | (None, ToolKind::Scale) => {
                 tr!("Scale")
             }
@@ -2382,7 +2478,8 @@ impl Tools {
                 DVec3::from_array(l.points[0]).distance(DVec3::from_array(l.points[1]))
             ),
             Some(Command::Move(m)) => format!("{:.2}", DVec3::from_array(m.offset).length()),
-            Some(Command::Rotate(r)) => format!("{:.1}°", r.angle),
+            Some(Command::Rotate(Rotate { angle, .. }))
+            | Some(Command::RotateFace(RotateFace { angle, .. })) => format!("{angle:.1}°"),
             Some(Command::Scale(sc)) => fmt_factors(sc.factors),
             Some(Command::ScaleFace(s)) => fmt_factors([s.factor; 3]),
             Some(Command::DrawCircle(c)) => format!("{:.2}", c.radius),

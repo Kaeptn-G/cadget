@@ -8,7 +8,7 @@
   "Push/Pull": "Pull a face out into a solid, or push it in for a hole.",
   "Edges": "Cut edges off flat or make them round, all around a face or a hole too.",
   "Move": "Pick up a point and put it down on another. Alt makes a copy.",
-  "Rotate": "Turn about a point, by eye or by typed degrees.",
+  "Rotate": "Turn about a point, by eye or by typed degrees. Set to Face, it makes slanted walls and wedges.",
   "Scale": "By a factor, or to a size like 25mm. Set to Face, it makes cones and countersinks.",
   "Drop": "Put a body straight down onto the ground or a face.",
   "Lay flat": "Click a face, and the body turns to lie on it.",

@@ -551,7 +551,7 @@ impl CadgetApp {
             ToolKind::Boolean => self.boolean_card(ctx, c, below),
             ToolKind::Thread => self.thread_card(ctx, c, below),
             ToolKind::Edges => self.edges_card(ctx, c, below),
-            ToolKind::Scale => self.scale_card(ctx, c, below),
+            ToolKind::Rotate | ToolKind::Scale => self.whole_or_face_card(ctx, c, below),
             ToolKind::Section if self.tools.section.is_some() => self.section_card(ctx, c, below),
             ToolKind::Templates => self.templates_card(ctx, c, below),
             _ => {}
@@ -700,28 +700,44 @@ impl CadgetApp {
             });
     }
 
-    /// Whether Scale works on whole things or on one Face.
-    fn scale_card(&mut self, ctx: &egui::Context, c: &Colors, top: f32) {
-        Area::new(Id::unique("cadget scale"))
+    /// Whether Scale or Rotate works on whole things or on one Face.
+    fn whole_or_face_card(&mut self, ctx: &egui::Context, c: &Colors, top: f32) {
+        let tool = self.tools.tool;
+        let (on, tips) = match tool {
+            ToolKind::Rotate => (
+                self.tools.rotate_faces,
+                [
+                    tr!("Rotate bodies and shapes[ ({rotate} switches)]"),
+                    tr!("Rotate one face of a body: slanted walls, wedges[ ({rotate} switches)]"),
+                ],
+            ),
+            _ => (
+                self.tools.scale_faces,
+                [
+                    tr!("Scale bodies and shapes[ ({scale} switches)]"),
+                    tr!(
+                        "Scale one face of a body: cones, pyramids, countersinks[ ({scale} switches)]"
+                    ),
+                ],
+            ),
+        };
+        Area::new(Id::unique("cadget whole or face"))
             .anchor(Align2::CENTER_TOP, vec2(0.0, top))
             .show(ctx, |ui| {
                 c.card().corner_radius(10).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        for (label, faces, tip) in [
-                            (tr!("Whole"), false, tr!("Scale bodies and shapes[ ({scale} switches)]")),
-                            (
-                                tr!("Face"),
-                                true,
-                                tr!("Scale one face of a body: cones, pyramids, countersinks[ ({scale} switches)]"),
-                            ),
-                        ] {
+                        let labels = [(tr!("Whole"), false), (tr!("Face"), true)];
+                        for ((label, faces), tip) in labels.into_iter().zip(tips) {
                             if ui
-                                .selectable_label(self.tools.scale_faces == faces, label)
+                                .selectable_label(on == faces, label)
                                 .on_hover_text(self.hotkeys.fill(tip))
                                 .clicked()
                             {
-                                self.tools.scale_faces = faces;
-                                self.set_tool(ToolKind::Scale);
+                                match tool {
+                                    ToolKind::Rotate => self.tools.rotate_faces = faces,
+                                    _ => self.tools.scale_faces = faces,
+                                }
+                                self.set_tool(tool);
                             }
                         }
                     });

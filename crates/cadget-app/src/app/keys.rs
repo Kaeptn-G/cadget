@@ -309,6 +309,9 @@ impl CadgetApp {
                 ToolKind::Scale => {
                     self.tools.scale_faces = !self.tools.scale_faces && self.selection.is_empty()
                 }
+                ToolKind::Rotate => {
+                    self.tools.rotate_faces = !self.tools.rotate_faces && self.selection.is_empty()
+                }
                 _ => {}
             }
         }
@@ -729,6 +732,7 @@ mod tests {
             for a in Action::all().filter_map(tool_of) {
                 for faces in [false, true] {
                     h.app.tools.scale_faces = faces;
+                    h.app.tools.rotate_faces = faces;
                     h.app.set_tool(a);
                     let hint = h.app.hotkeys.fill(&h.app.status);
                     assert!(!hint.contains(['{', '}', '[', ']']), "{hint}");

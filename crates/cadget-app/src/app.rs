@@ -1337,7 +1337,12 @@ impl CadgetApp {
             }
             // The hidden Edges at the back of the Body lie behind the Face on
             // screen; snapping to them would hold the Face at its old size.
-            Some(Pending::ScaleFace { face, .. }) => {
+            Some(
+                Pending::ScaleFace { face, .. }
+                | Pending::Rotate {
+                    face: Some(face), ..
+                },
+            ) => {
                 let session = self.session();
                 let body = session.doc.scene().body_of_face(face).map(|b| b.id);
                 vec![body.unwrap_or(face)]

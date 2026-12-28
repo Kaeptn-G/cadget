@@ -28,6 +28,7 @@ pub enum Command {
     Rotate(Rotate),
     Scale(Scale),
     ScaleFace(ScaleFace),
+    RotateFace(RotateFace),
     ChamferEdges(ChamferEdges),
     RoundEdges(RoundEdges),
     PlaceOnPlane(PlaceOnPlane),
@@ -519,6 +520,26 @@ pub struct ScaleFace {
     pub center: Option<[f64; 3]>,
 }
 
+/// Rotate one Face of an Editable Body about an axis. The Face keeps its shape; the Faces around
+/// it keep their other corners and follow the Edges they share with it. This makes slanted walls
+/// and wedges: the top of a box about one of its Edges, or a wall about its lower Edge. A Face
+/// beside it that cannot stay flat, such as the sides of a cylinder under a tilted top, falls into
+/// flat pieces with new ids; only undo joins them again. The Face keeps its id. Fails if the Body
+/// would run into itself, and for a single strip of a rounding or a cylinder. For whole Bodies and
+/// Sketch Faces use rotate.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RotateFace {
+    /// Id of a Face of a Body.
+    pub face: EntityId,
+    /// A point on the rotation axis [x, y, z] in mm.
+    pub center: [f64; 3],
+    /// Direction of the rotation axis [x, y, z]; need not be normalized. In the plane of the Face
+    /// it tilts, along its normal it twists.
+    pub axis: [f64; 3],
+    /// Angle in degrees, counter-clockwise seen against the axis.
+    pub angle: f64,
+}
+
 /// Chamfer Edges of an Editable Body: a flat strip replaces each Edge, `size` away from it on
 /// both Faces. Outer Edges lose material, inner ones (between a wall and a floor) gain some.
 /// Name the Edges by `points` on them or by `faces` whose Edges are all meant; without either
@@ -623,6 +644,7 @@ impl Command {
             spec::<Rotate>("rotate"),
             spec::<Scale>("scale"),
             spec::<ScaleFace>("scale_face"),
+            spec::<RotateFace>("rotate_face"),
             spec::<ChamferEdges>("chamfer_edges"),
             spec::<RoundEdges>("round_edges"),
             spec::<PlaceOnPlane>("place_on_plane"),
@@ -674,6 +696,7 @@ impl Command {
             Command::Rotate(_) => "rotate",
             Command::Scale(_) => "scale",
             Command::ScaleFace(_) => "scale_face",
+            Command::RotateFace(_) => "rotate_face",
             Command::ChamferEdges(_) => "chamfer_edges",
             Command::RoundEdges(_) => "round_edges",
             Command::PlaceOnPlane(_) => "place_on_plane",

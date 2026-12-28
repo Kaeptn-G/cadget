@@ -44,6 +44,8 @@ pub(super) enum Item {
     Thread(bool),
     /// Whether it scales one Face instead of whole things.
     Scale(bool),
+    /// The same for Rotate.
+    Rotate(bool),
     Outline(Outline),
     /// One of the user's templates, by its name.
     Own(String),
@@ -86,6 +88,7 @@ impl Item {
             Item::Edges(_) => Action::Edges,
             Item::Thread(_) => Action::Thread,
             Item::Scale(_) => Action::Scale,
+            Item::Rotate(_) => Action::Rotate,
             Item::Outline(_) | Item::Own(_) => Action::Templates,
             _ => return None,
         })
@@ -110,6 +113,8 @@ impl Item {
             Item::Thread(true) => tr!("Hole").into(),
             Item::Scale(false) => tr!("Scale whole bodies").into(),
             Item::Scale(true) => tr!("Scale one face").into(),
+            Item::Rotate(false) => tr!("Rotate whole bodies").into(),
+            Item::Rotate(true) => tr!("Rotate one face").into(),
             Item::Outline(outline) => outline_name(outline).into(),
             Item::Own(name) => name.clone(),
         }
@@ -171,6 +176,8 @@ impl Item {
                 tr!("size, resize, bigger, smaller, enlarge, shrink, mirror, reflect")
             }
             Item::Scale(true) => tr!("cone, pyramid, taper, countersink, tip"),
+            Item::Rotate(false) => tr!("turn, spin, tip over, angle, copy"),
+            Item::Rotate(true) => tr!("tilt, slanted wall, slope, wedge, lean"),
             Item::Outline(outline) => match outline {
                 Outline::Hexagon { .. } => tr!("nut, screw head, six sides"),
                 Outline::Slot { .. } => tr!("long hole, screw, adjust, shift"),
@@ -547,6 +554,8 @@ impl CadgetApp {
             Item::Thread(true),
             Item::Scale(false),
             Item::Scale(true),
+            Item::Rotate(false),
+            Item::Rotate(true),
         ];
         all.extend(Outline::ALL.map(Item::Outline));
         let own = self.shelf.items.iter().map(|i| i.file.name.clone());
@@ -717,6 +726,10 @@ impl CadgetApp {
             Item::Scale(faces) => {
                 self.tools.scale_faces = faces;
                 self.set_tool(ToolKind::Scale);
+            }
+            Item::Rotate(faces) => {
+                self.tools.rotate_faces = faces;
+                self.set_tool(ToolKind::Rotate);
             }
             Item::Outline(outline) => self.take_template(Template::Outline(outline)),
             Item::Own(name) => {
@@ -1122,6 +1135,7 @@ mod tests {
             [
                 "Hole",
                 "Scale whole bodies",
+                "Rotate whole bodies",
                 "Keyhole",
                 "Push/Pull",
                 "Subtract",
@@ -1179,6 +1193,9 @@ mod tests {
             (Language::German, "abrunden", "Rundung"),
             (Language::German, "kanten abrunden", "Rundung"),
             (Language::German, "anfasen", "Fase"),
+            (Language::German, "neigen", "Eine Fläche drehen"),
+            (Language::German, "keil", "Eine Fläche drehen"),
+            (Language::English, "tilt", "Rotate one face"),
             // The tool itself, and what both of its options do.
             (Language::German, "kanten", "Kanten"),
             (Language::German, "schraube", "Gewinde"),
@@ -1526,6 +1543,11 @@ mod tests {
             take(&mut h, query);
             assert_eq!(h.app.tools.tool, ToolKind::Scale);
             assert_eq!(h.app.tools.scale_faces, face);
+        }
+        for (query, face) in [("wedge", true), ("rotate whole", false)] {
+            take(&mut h, query);
+            assert_eq!(h.app.tools.tool, ToolKind::Rotate);
+            assert_eq!(h.app.tools.rotate_faces, face);
         }
         take(&mut h, "chamfer");
         assert_eq!(h.app.tools.tool, ToolKind::Edges);

@@ -175,6 +175,66 @@ fn scale_a_face() {
 }
 
 #[test]
+fn rotate_a_face_about_the_point_clicked() {
+    let (mut h, id) = with_box(ToolKind::Rotate);
+    h.key(Key::Q);
+    assert!(h.app.tools.rotate_faces);
+    // About its left edge, which the mouse snaps to; the green axis is locked.
+    h.key(Key::ArrowLeft);
+    h.click(v(0.1, 10.0, 10.0));
+    let Some(Pending::Rotate { face, axis, .. }) = h.app.tools.pending else {
+        panic!("{:?}", h.app.tools.pending);
+    };
+    assert!(face.is_some() && axis == DVec3::Y, "{axis}");
+    h.enter("5mm");
+    assert!(h.app.status.starts_with("type the angle"));
+    h.key(Key::Escape);
+    h.key(Key::ArrowLeft);
+    h.click(v(0.1, 10.0, 10.0));
+    h.enter("-30");
+    let [lo, hi] = h.bounds(id);
+    assert!(lo == [0.0; 3] && (hi[2] - 20.0).abs() < 1e-9, "{hi:?}");
+    assert_eq!(h.scene().bodies.len(), 1);
+    h.key(Key::Q);
+    assert!(!h.app.tools.rotate_faces);
+}
+
+#[test]
+fn rotate_a_face_by_mouse_and_another_axis() {
+    let (mut h, id) = with_box(ToolKind::Rotate);
+    h.key(Key::Q);
+    let steps = undo_steps(&h);
+    h.click(v(10.0, 10.0, 10.0));
+    // Without a lock about red, for a level Face.
+    h.point(v(10.0, 30.0, 10.0));
+    assert!(h.app.tools.preview.is_none(), "this is 0°");
+    h.point(v(10.0, 30.0, 14.0));
+    let Some(Command::RotateFace(r)) = &h.app.tools.preview else {
+        panic!("{:?}", h.app.tools.preview);
+    };
+    assert!(
+        r.axis == [1.0, 0.0, 0.0] && r.angle > 5.0 && r.angle < 20.0,
+        "{r:?}"
+    );
+    // The arrow picks another one; 0° is where the mouse is then.
+    h.key(Key::ArrowLeft);
+    let mut angles = Vec::new();
+    for z in [10.0, 14.0] {
+        h.point(v(30.0, 10.0, z));
+        let Some(Command::RotateFace(r)) = &h.app.tools.preview else {
+            panic!("{:?}", h.app.tools.preview);
+        };
+        assert_eq!(r.axis, [0.0, 1.0, 0.0]);
+        angles.push(r.angle);
+    }
+    let turned = angles[1] - angles[0];
+    assert!((turned + 11.3).abs() < 1.0, "{angles:?}");
+    h.enter("-10");
+    assert_eq!(undo_steps(&h), steps + 1, "{}", h.app.status);
+    assert!(h.bounds(id)[1][2] > 11.0);
+}
+
+#[test]
 fn tape_makes_guides_or_only_measures() {
     let (mut h, _) = with_box(ToolKind::Tape);
     h.click(v(6.0, 0.0, 10.0));

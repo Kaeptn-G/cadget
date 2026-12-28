@@ -90,6 +90,9 @@
   "face {id} is degenerate": "die Fläche {id} ist entartet",
   "edge {a}-{b} is open or shared by more than two faces": "die Kante {a}-{b} ist offen oder hat mehr als zwei Flächen",
 
+  "a strip of a round surface cannot be rotated on its own": "ein Streifen einer runden Oberfläche lässt sich nicht allein drehen",
+  "only a face of a body can be rotated on its own": "nur eine Fläche eines Körpers lässt sich allein drehen",
+  "an edge would get too short": "eine Kante würde zu kurz",
   "an edge would get too short; use 0 for a tip": "eine Kante würde zu kurz; nimm 0 für eine Spitze",
   "the body would run into itself": "der Körper würde in sich selbst laufen",
   "the body would collapse": "der Körper würde in sich zusammenfallen",

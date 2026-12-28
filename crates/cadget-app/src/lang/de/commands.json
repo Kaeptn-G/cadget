@@ -13,6 +13,7 @@
   "rotate": "Drehen",
   "scale": "Skalieren",
   "scale_face": "Fläche skalieren",
+  "rotate_face": "Fläche drehen",
   "chamfer_edges": "Kanten fasen",
   "round_edges": "Kanten runden",
   "place_on_plane": "Absetzen",

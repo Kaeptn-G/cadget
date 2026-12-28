@@ -6,6 +6,8 @@
   "Language: {language}": "Sprache: {language}",
   "Scale whole bodies": "Ganze Körper skalieren",
   "Scale one face": "Eine Fläche skalieren",
+  "Rotate whole bodies": "Ganze Körper drehen",
+  "Rotate one face": "Eine Fläche drehen",
 
   "an operation is in progress": "eine Operation läuft",
   "no body selected": "kein Körper ausgewählt",
@@ -88,6 +90,8 @@
   "screw, bolt, threaded rod, outside": "schraube, bolzen, gewindestange, außengewinde",
   "nut, threaded hole, screw, drill, inside": "mutter, gewindeloch, schraube, bohren, innengewinde",
   "cone, pyramid, taper, countersink, tip": "kegel, pyramide, verjüngen, senkung, spitze",
+  "turn, spin, tip over, angle, copy": "rotieren, kippen, winkel, kopie",
+  "tilt, slanted wall, slope, wedge, lean": "neigen, schräge wand, keil, gefälle",
   "nut, screw head, six sides": "mutter, schraubenkopf, sechskant",
   "long hole, screw, adjust, shift": "schlitz, schraube, verstellen",
   "case, lid, box, round corners": "gehäuse, deckel, schachtel, runde ecken",

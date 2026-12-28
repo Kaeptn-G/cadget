@@ -306,7 +306,12 @@ uniform or along an arrow-key axis, typed factor or `x;y;z`, Alt tap toggles cop
 several Bodies and Sketch Faces (click, Ctrl adds, Shift toggles, Ctrl+Shift removes, window
 drag → / crossing drag ←, `Ctrl+A`, `Esc` clears) used by Move, Rotate, Scale and Delete; copies
 become the new selection; Scale one Face (`scale_face` Command, `cadget-core::taper`; Scale tool
-set to Face, `S` again: cones, pyramids, countersinks; 0 makes a tip); Scale to a target size (`cadget-core::measure`: typed lengths with a
+set to Face, `S` again: cones, pyramids, countersinks; 0 makes a tip); Rotate one Face (`rotate_face` Command, `cadget-core::tilt`;
+Rotate tool set to Face, `Q` again: slanted walls, wedges. The Face keeps its shape and turns about the point clicked;
+its neighbours keep their other corners and follow the shared Edges, because a Face is what its Edges enclose. One that
+cannot stay flat is folded into flat pieces, which only undo joins again. The axis is the locked one, else a level one in
+the Face, about which a positive angle tips a wall outwards. Refused: a Body that would run into itself, and a strip of a
+Rounding or a cylinder, recognised by going on smoothly on two sides in Faces of about its size); Scale to a target size (`cadget-core::measure`: typed lengths with a
 unit, `mm`/`cm`/`m`/`in`/`"`, set the bounding-box size: one value along the locked axis or
 uniformly, measured along the world axis nearest to the drag; `x;y;z` per axis, numbers and
 lengths mixed; units also work in every other measurement box); planar arrangement

@@ -30,7 +30,7 @@ use groups::{make_group, rename, set_group, set_visible, ungroup};
 pub(crate) use import::cleaned;
 use import::{convert_body, import_mesh, repair, separate};
 use place::place_on_plane;
-use solid::{boolean, delete, push_pull, scale_face};
+use solid::{boolean, delete, push_pull, rotate_face, scale_face};
 use template::place_template;
 use thread::thread;
 use transform::{move_entities, rotate_entities, scale_entities};
@@ -199,6 +199,7 @@ fn apply_command(scene: &mut Scene, cmd: &Command) -> Result<Outcome, CommandErr
         Command::Rotate(c) => rotate_entities(scene, c),
         Command::Scale(c) => scale_entities(scene, c),
         Command::ScaleFace(c) => scale_face(scene, c),
+        Command::RotateFace(c) => rotate_face(scene, c),
         Command::ChamferEdges(c) => chamfer_edges(scene, c),
         Command::RoundEdges(c) => round_edges(scene, c),
         Command::PlaceOnPlane(c) => place_on_plane(scene, c),

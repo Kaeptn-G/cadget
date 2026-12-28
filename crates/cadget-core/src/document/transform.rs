@@ -18,17 +18,7 @@ pub(super) fn move_entities(scene: &mut Scene, c: &Move) -> Result<Outcome, Comm
 }
 
 pub(super) fn rotate_entities(scene: &mut Scene, c: &Rotate) -> Result<Outcome, CommandError> {
-    finite(&[c.center[0], c.center[1], c.center[2], c.angle])?;
-    finite(&c.axis)?;
-    let axis = DVec3::from_array(c.axis)
-        .try_normalize()
-        .ok_or_else(|| CommandError::Invalid("axis must not be zero".into()))?;
-    let turns = c.angle / 360.0;
-    if !c.copy && (turns - turns.round()).abs() < 1e-12 {
-        return Err(CommandError::Invalid(
-            "angle must not be zero or a full turn".into(),
-        ));
-    }
+    let axis = turn_axis(c.center, c.axis, c.angle, c.copy)?;
     let r = rotation(axis, c.angle);
     let center = DVec3::from_array(c.center);
     transform_entities(
@@ -39,6 +29,28 @@ pub(super) fn rotate_entities(scene: &mut Scene, c: &Rotate) -> Result<Outcome, 
         |p| center + r * (p - center),
         |d| r * d,
     )
+}
+
+/// The unit vector along `axis`, if a rotation about it makes sense: by no
+/// `angle` only for a `copy`.
+pub(super) fn turn_axis(
+    center: [f64; 3],
+    axis: [f64; 3],
+    angle: f64,
+    copy: bool,
+) -> Result<DVec3, CommandError> {
+    finite(&center)?;
+    finite(&axis)?;
+    finite(&[angle])?;
+    let turns = angle / 360.0;
+    if !copy && (turns - turns.round()).abs() < 1e-12 {
+        return Err(CommandError::Invalid(
+            "angle must not be zero or a full turn".into(),
+        ));
+    }
+    DVec3::from_array(axis)
+        .try_normalize()
+        .ok_or_else(|| CommandError::Invalid("axis must not be zero".into()))
 }
 
 pub(super) fn scale_entities(scene: &mut Scene, c: &Scale) -> Result<Outcome, CommandError> {

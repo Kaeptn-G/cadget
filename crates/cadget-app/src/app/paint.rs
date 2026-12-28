@@ -24,6 +24,9 @@ impl CadgetApp {
             hovered: match self.tools.tool {
                 ToolKind::PushPull => self.hover.map(|h| h.face),
                 ToolKind::Scale if self.tools.scale_faces => self.hover.map(|h| h.face),
+                ToolKind::Rotate if self.tools.rotate_faces => {
+                    self.hover.filter(|h| h.body.is_some()).map(|h| h.face)
+                }
                 ToolKind::Edges if self.hover_sharp.is_none() && !self.takes_whole_body() => {
                     self.hover.filter(|h| h.body.is_some()).map(|h| h.face)
                 }
@@ -37,11 +40,12 @@ impl CadgetApp {
                 Some(Pending::PushPull { face, .. } | Pending::ScaleFace { face, .. }) => {
                     Some(face)
                 }
-                Some(Pending::Placed { face, .. }) => face,
+                Some(Pending::Placed { face, .. } | Pending::Rotate { face, .. }) => face,
                 _ => None,
             },
             hovered_entities: match (self.tools.tool, &self.tools.preview, self.tools.pending) {
                 (ToolKind::Scale, ..) if self.tools.scale_faces => Vec::new(),
+                (ToolKind::Rotate, ..) if self.tools.rotate_faces => Vec::new(),
                 (ToolKind::Edges, ..) => self.whole_body_to_pick().into_iter().collect(),
                 (ToolKind::Section, ..) if self.chooses_cut_body() => {
                     self.cut_body_at_cursor().into_iter().collect()
@@ -69,7 +73,7 @@ impl CadgetApp {
                 Some(Pending::Boolean { target }) if self.tools.preview.is_none() => vec![target],
                 Some(
                     Pending::Move { .. }
-                    | Pending::Rotate { .. }
+                    | Pending::Rotate { face: None, .. }
                     | Pending::Scale { .. }
                     | Pending::ScaleBy { .. }
                     | Pending::Placed { .. },
@@ -234,6 +238,12 @@ impl CadgetApp {
                 }),
                 _,
             ) => (center, axis, reference),
+            (None, _) if self.tools.tool == ToolKind::Rotate && self.tools.rotate_faces => {
+                let Some((_, center, normal)) = self.cursor(rect, None).turning_face() else {
+                    return;
+                };
+                (center, self.tools.tilt_axis(normal), None)
+            }
             (None, Some(i)) if self.tools.tool == ToolKind::Rotate => {
                 let (center, plane) = self.cursor(rect, None).drawing_start(&i);
                 (center, self.tools.rotate_axis(plane.normal), None)

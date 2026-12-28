@@ -1,8 +1,8 @@
-//! Commands that shape Bodies: booleans, push/pull, scaling a Face, and delete.
+//! Commands that shape Bodies: booleans, push/pull, scaling or rotating a Face, and delete.
 
 use super::finite;
-use super::transform::{RIGID, transform_entities};
-use crate::command::{Boolean, CommandError, Delete, Outcome, PushPull, ScaleFace};
+use super::transform::{RIGID, rotation, transform_entities, turn_axis};
+use crate::command::{Boolean, CommandError, Delete, Outcome, PushPull, RotateFace, ScaleFace};
 use crate::import::TriMesh;
 use crate::mesh::FaceMesh;
 use crate::scene::{Body, BodyKind, EntityId, Scene};
@@ -190,6 +190,42 @@ pub(super) fn scale_face(scene: &mut Scene, c: &ScaleFace) -> Result<Outcome, Co
     mesh.scale_face(fi, center, c.factor)
         .map_err(CommandError::Invalid)?;
     scene.bodies[bi].mesh = Arc::new(mesh);
+    Ok(Outcome {
+        modified: vec![scene.bodies[bi].id],
+        ..Default::default()
+    })
+}
+
+pub(super) fn rotate_face(scene: &mut Scene, c: &RotateFace) -> Result<Outcome, CommandError> {
+    let axis = turn_axis(c.center, c.axis, c.angle, false)?;
+    if scene.sketch.iter().any(|s| s.id == c.face) {
+        return Err(CommandError::Invalid(
+            "only a face of a body can be rotated on its own".into(),
+        ));
+    }
+    let bi = scene
+        .bodies
+        .iter()
+        .position(|b| b.mesh.face_index(c.face).is_some())
+        .ok_or(CommandError::NotFound(c.face))?;
+    editable(&scene.bodies[bi])?;
+    let crossed = scene.bodies[bi].cached().report().crossings;
+    let mut mesh = (*scene.bodies[bi].mesh).clone();
+    let fi = mesh.face_index(c.face).expect("found above");
+    let turn = rotation(axis, c.angle);
+    mesh.rotate_face(fi, DVec3::from_array(c.center), turn, || scene.alloc_id())
+        .map_err(CommandError::Invalid)?;
+    let body = Body {
+        mesh: Arc::new(mesh),
+        ..scene.bodies[bi].clone()
+    };
+    // Also where Faces with a common corner pass through each other.
+    if body.cached().report().crossings > crossed {
+        return Err(CommandError::Invalid(
+            "the body would run into itself".into(),
+        ));
+    }
+    scene.bodies[bi] = body;
     Ok(Outcome {
         modified: vec![scene.bodies[bi].id],
         ..Default::default()
