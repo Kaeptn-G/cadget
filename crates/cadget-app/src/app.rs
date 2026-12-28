@@ -476,6 +476,10 @@ impl CadgetApp {
         app.tools.edge_size = app.settings.edge_size;
         let theme = crate::devshot::theme_override().unwrap_or(app.settings.theme);
         theme::install(&cc.egui_ctx, theme);
+        if screenshot {
+            // The text cursor is in every picture.
+            (cc.egui_ctx).all_styles_mut(|s| s.visuals.text_cursor.blink = false);
+        }
         if let Some(path) = file {
             app.open_path(path);
         }
@@ -491,10 +495,13 @@ impl CadgetApp {
             app.start_section();
         }
         app.report_hotkeys();
-        if let Some(query) = crate::devshot::find() {
+        if let Some((query, take)) = crate::devshot::find() {
             app.open_palette(&cc.egui_ctx);
             if let Some(palette) = &mut app.palette {
                 palette.query = query;
+            }
+            if take {
+                app.palette_key(&cc.egui_ctx, Key::Enter, Modifiers::NONE, false);
             }
         }
         app
@@ -1497,6 +1504,13 @@ fn on_screen(p: Pos2) -> DVec2 {
 }
 
 impl eframe::App for CadgetApp {
+    fn raw_input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+        // Pictures look the same whether or not the desktop gave the window the focus.
+        if self.devshot.is_some() {
+            input.focused = true;
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.poll_dialog(ui.ctx(), frame);
         self.poll_drop(ui.ctx());

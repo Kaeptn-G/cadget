@@ -99,6 +99,11 @@ kbd {
 .chat img { display: block; width: 100%; height: auto; border-radius: 10px; }
 .chat figcaption { margin-top: .6rem; color: var(--muted); font-size: .9rem; }
 
+/* The search for a command at work. */
+.find { max-width: 40rem; margin: 1.5rem 0; }
+.find img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+.find figcaption { margin-top: .6rem; color: var(--muted); font-size: .9rem; }
+
 /* Pages to read. */
 .page { max-width: 64rem; margin: 0 auto; padding: 3rem 1rem 4rem; }
 .page > h2 { margin: 3rem 0 1rem; }

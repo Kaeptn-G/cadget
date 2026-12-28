@@ -41,7 +41,8 @@ const APP_ICON: &str = include_str!("../../cadget-app/assets/cadget.svg");
 /// becomes the list of tours, `<!-- tools -->` that of the tools (texts from
 /// `tools.json`), `<!-- stage NAME -->` a tour playing by itself,
 /// `<!-- agent example -->` what an agent does with a request
-/// (`agent-example.json`), `<!-- agent tools -->` all tools agents have and
+/// (`agent-example.json`), `<!-- agent tools -->` all tools agents have,
+/// `<!-- find picture -->` a moving picture of the search for a command and
 /// `<!-- releases -->` what is new in each version, from `CHANGELOG.md` in the
 /// top folder of the repository. Without an entry there for the version being
 /// built the site does not build.
@@ -125,6 +126,7 @@ fn build_language(
             .replace("<!-- tools -->", &tools)
             .replace("<!-- agent example -->", &example)
             .replace("<!-- agent tools -->", &agent_tools)
+            .replace("<!-- find picture -->", &find_picture(lang))
             .replace("<!-- releases -->", releases);
         let mut scripts = String::new();
         for (name, _) in tours {
@@ -371,6 +373,39 @@ fn agent_example(path: &Path, texts: &Path, lang: &Lang) -> Result<String, Strin
         size.y,
         size.z,
     ))
+}
+
+/// The search for a command at work, in the language and theme of the reader.
+/// It stands still for those who want nothing to move. The files are made by
+/// `scripts/find-pictures.py`.
+fn find_picture(lang: &Lang) -> String {
+    let file = |rest: &str| {
+        let (root, code) = lang.pick(("", "en"), ("../", "de"));
+        format!("{root}assets/find-{code}-{rest}.webp")
+    };
+    let source = |media: &str, rest: &str| {
+        let file = file(rest);
+        format!("<source media=\"{media}\" srcset=\"{file}\">\n")
+    };
+    let (dark, still) = (
+        "(prefers-color-scheme: dark)",
+        "(prefers-reduced-motion: reduce)",
+    );
+    format!(
+        "<figure class=\"find\">\n<picture>\n{}{}{}<img src=\"{}\" width=\"780\" height=\"480\" alt=\"{}\">\n</picture>\n<figcaption>{}</figcaption>\n</figure>",
+        source(&format!("{still} and {dark}"), "dark-still"),
+        source(still, "light-still"),
+        source(dark, "dark"),
+        file("light"),
+        lang.pick(
+            "The search for a command in Cadget: “round off” is typed and finds Rounding",
+            "Die Befehlssuche in Cadget: „verrunden“ wird eingetippt und findet Rundung"
+        ),
+        lang.pick(
+            "<kbd>Ctrl</kbd>+<kbd>F</kbd>, type <b>round off</b>, <kbd>Enter</kbd>: the tool is in your hand, set to rounding.",
+            "<kbd>Ctrl</kbd>+<kbd>F</kbd>, <b>verrunden</b> tippen, <kbd>Enter</kbd>: Du hast das Werkzeug in der Hand, auf Rundung gestellt."
+        ),
+    )
 }
 
 /// The tools agents have, each with its arguments, as the app describes them:
@@ -836,7 +871,7 @@ mod tests {
                     let link = format!("hreflang=\"{code}\" href=\"{ADDRESS}{at}{address}\"");
                     assert!(html.contains(&link), "{folder}{name}: {link}");
                 }
-                for attr in ["href=\"", "src=\""] {
+                for attr in ["href=\"", "src=\"", "srcset=\""] {
                     for rest in html.split(attr).skip(1) {
                         let link = rest.split('"').next().unwrap();
                         if link.starts_with("https://") {

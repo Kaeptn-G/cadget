@@ -598,7 +598,13 @@ impl CadgetApp {
     }
 
     /// Returns whether `key` is for the list and not for the field.
-    fn palette_key(&mut self, ctx: &egui::Context, key: Key, m: Modifiers, repeat: bool) -> bool {
+    pub(super) fn palette_key(
+        &mut self,
+        ctx: &egui::Context,
+        key: Key,
+        m: Modifiers,
+        repeat: bool,
+    ) -> bool {
         let Some(palette) = &self.palette else {
             return false;
         };

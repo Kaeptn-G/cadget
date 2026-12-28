@@ -215,3 +215,11 @@ the list is out of date.
 ```sh
 CADGET_THEME=light CADGET_SCREENSHOT=docs/images/app-light.png cargo run --release -p cadget-app -- part.cadget
 ```
+
+The moving pictures of the search for a command, `docs/site/assets/find-*.webp`, are put together from such pictures.
+Make them again when the search or the toolbar looks different (needs Python with Pillow):
+
+```sh
+cargo build --release -p cadget-app
+scripts/find-pictures.py part.cadget
+```
