@@ -360,7 +360,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cadget-agent"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "axum",
  "base64",
@@ -379,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "cadget-app"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "cadget-agent",
  "cadget-core",
@@ -411,7 +411,7 @@ dependencies = [
 
 [[package]]
 name = "cadget-core"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "earcut",
  "glam",
@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "cadget-docs"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "cadget-agent",
  "cadget-core",
@@ -441,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "cadget-io"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "cadget-core",
  "serde",
@@ -454,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "cadget-render"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "bytemuck",
  "cadget-core",

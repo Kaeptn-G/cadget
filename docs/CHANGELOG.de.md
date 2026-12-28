@@ -1,6 +1,6 @@
 # Neuigkeiten
 
-## Unveröffentlicht
+## 0.1.10 - 2026-12-28
 
 ### Neu
 
