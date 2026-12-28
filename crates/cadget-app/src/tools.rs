@@ -23,6 +23,7 @@ use glam::DVec2;
 
 use crate::input::{Typed, fmt_mm, parse_typed, round_angle, round_to_zoom, signed_angle};
 use crate::lang::{message, tr};
+use crate::slide::{self, Slide};
 use crate::templates::{Template, outline_error, outline_name, outline_sizes};
 
 /// Capture radius of Inference in screen points.
@@ -158,6 +159,8 @@ pub enum Pending {
     Move {
         /// The point picked up; it follows the cursor.
         base: DVec3,
+        /// Where it could as well have been picked up.
+        held: Slide,
     },
     Rotate {
         center: DVec3,
@@ -588,6 +591,7 @@ impl Tools {
             ToolKind::Move => (
                 Pending::Move {
                     base: underside(&at.scene, &at.selection)?,
+                    held: Slide::Fixed,
                 },
                 tr!(
                     "Move: move the mouse, or type a distance or x;y;z · click[, {!move}] or Enter: done · arrows lock an axis · Alt toggles copy · Esc: stop"
@@ -679,7 +683,10 @@ impl Tools {
             return tr!("nothing to paste");
         };
         self.targets = ids;
-        self.pending = Some(Pending::Move { base });
+        self.pending = Some(Pending::Move {
+            base,
+            held: Slide::Fixed,
+        });
         self.copy = true;
         self.pasting = true;
         tr!(
@@ -1593,7 +1600,10 @@ impl Tools {
                 self.targets = targets;
                 match self.tool {
                     ToolKind::Move => (
-                        Pending::Move { base: i.point },
+                        Pending::Move {
+                            base: i.point,
+                            held: Slide::of(&i),
+                        },
                         tr!(
                             "click the destination, or type a distance or x;y;z + Enter · arrows lock an axis · Alt toggles copy"
                         ),
@@ -2129,18 +2139,10 @@ impl Tools {
                     }
                 }
             }
-            Some(Pending::Move { base }) => {
+            Some(Pending::Move { base, held }) => {
                 if let Some(i) = inf {
-                    let offset = i.point - base;
-                    let offset = match (i.kind.is_exact(), self.constraint().0) {
-                        (true, _) => offset,
-                        // Along a locked line, round the distance so the point stays on it.
-                        (false, Constraint::Line { dir, .. }) => {
-                            let dir = dir.normalize();
-                            dir * round(offset.dot(dir), i.point, false)
-                        }
-                        (false, _) => offset.map(|c| round(c, i.point, false)),
-                    };
+                    let mm_per_px = view.mm_per_px(i.point);
+                    let offset = slide::offset(base, held, &i, self.constraint().0, mm_per_px);
                     self.preview = Some(self.move_command(offset));
                 }
             }

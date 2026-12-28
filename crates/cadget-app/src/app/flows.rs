@@ -1101,3 +1101,20 @@ fn edges_of_one_body_only_and_none_that_have_changed() {
     h.click(v(-20.0, 10.0, 10.0));
     assert!(h.app.status.contains("mesh body") && runs(&h) == 0);
 }
+
+#[test]
+fn a_box_moved_by_mouse_stays_in_line_or_is_visibly_off() {
+    let (mut h, id) = with_box(ToolKind::Move);
+    h.boxed(v(40.0, 0.0, 0.0), v(20.0, 20.0, 10.0));
+    // From somewhere on an edge to somewhere on that of the other box.
+    h.click(v(6.0321, 0.0, 10.0));
+    h.click(v(46.4567, 0.0, 10.0));
+    let [x, y, z] = h.bounds(id)[0];
+    assert!((x * 10.0 - (x * 10.0).round()).abs() < 1e-6, "{x}");
+    assert!((x - 40.4).abs() < 1.0, "{x}");
+    assert_eq!([y, z], [0.0, 0.0]);
+    // What is typed is exact.
+    h.click(v(x + 10.0, 10.0, 10.0));
+    h.enter("0;0;0.0032");
+    assert_eq!(h.bounds(id)[0][2], 0.0032);
+}

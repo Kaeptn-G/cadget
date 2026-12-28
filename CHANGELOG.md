@@ -20,6 +20,8 @@
   parts.
 - **Round edges that end at a wall can be chamfered and rounded in any size that fits**, such as the rim of a cylinder
   partly sunk into a block. Before, this was often refused as too large, even for small sizes.
+- **Moving by mouse goes in steps of 0.1 mm or more**, so nothing ends up out of line by less than you can see. Points,
+  edges and faces it snaps to are still met exactly. For finer steps, type the distance.
 
 ## 0.1.8 - 2026-12-27
 

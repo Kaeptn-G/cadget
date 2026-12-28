@@ -20,6 +20,7 @@ mod input;
 mod lang;
 mod outliner;
 mod recent;
+mod slide;
 mod templates;
 mod theme;
 mod tools;

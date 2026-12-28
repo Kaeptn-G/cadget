@@ -21,6 +21,8 @@
   noch nach seinen Teilen.
 - **Runde Kanten, die an einer Wand enden, kannst du mit jedem Maß abschrägen und runden, das hineinpasst**, etwa den
   Rand eines Zylinders, der zum Teil in einem Block steckt. Bisher war das oft angeblich zu groß, auch bei kleinen Maßen.
+- **Verschieben mit der Maus geht in Schritten von mindestens 0,1 mm**, damit nichts unsichtbar knapp danebenliegt.
+  Punkte, Kanten und Flächen, an denen es einrastet, trifft es weiter genau. Für feinere Schritte tippst du den Weg ein.
 
 ## 0.1.8 - 2026-12-27
 

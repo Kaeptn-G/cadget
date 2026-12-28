@@ -170,7 +170,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   intersections of guide lines with edges and other guide lines, faces and the X/Y/Z axes (through the origin and through the operation's start point), within a capture
   radius in screen pixels. `O` puts the next point at the origin (0,0,0). Auto-snap is toggled
   with `Shift+S` (status bar and View menu too, remembered in the config directory); holding
-  `Alt` held suspends it; a tap (let go within 0.4 s, no click or other key meanwhile) switches the option of the tool instead. Rounding to the Grid Step stays on either way; axis lock and typed values
+  `Alt` held suspends it; a tap (let go within 0.4 s, no click or other key meanwhile) switches the option of the tool instead. Rounding to the Grid Step stays on either way (a Move by mouse: 0.1 mm or more wherever its two points could have slid, `cadget-app/src/slide.rs`, so that nothing ends up out of line unseen); axis lock and typed values
   work without auto-snap.
 - What a Body, or the cut material of a Section, hides from the viewer does not attract the cursor,
   guides and loose Edges included, and a hidden loose Edge or guide cannot be clicked. The origin
