@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, SystemTime};
 
+use chrono::{DateTime, TimeZone};
 use semver::Version;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -19,8 +20,6 @@ use crate::lang::{message, tr};
 const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const LATEST: &str = "https://api.github.com/repos/Kaeptn-G/cadget/releases/latest";
 
-/// Seconds between two looks nobody asked for.
-const DAY: u64 = 24 * 60 * 60;
 /// The answer of GitHub has about 30 kB, a package 10 MB.
 const MAX_ANSWER: u64 = 2 << 20;
 const MAX_PACKAGE: u64 = 300 << 20;
@@ -363,19 +362,21 @@ impl Store {
     }
 
     /// Whether to look now without being asked. If so, no window does again
-    /// for a day, whatever comes of it.
-    pub fn claim(&self, now: u64) -> bool {
+    /// on this date, whatever comes of it. Not 24 hours: who worked late
+    /// would hear of a new version only the next evening.
+    pub fn claim<Z: TimeZone>(&self, now: DateTime<Z>) -> bool {
         if self.allowed() != Some(true) {
             return false;
         }
         let claimed = self.change(|kept| {
-            let last = kept["looked"].as_u64();
-            // A time to come is from a clock that was wrong.
-            let due = last.is_none_or(|t| now < t || now - t >= DAY);
+            let last = kept["looked"].as_i64();
+            let last = last.and_then(|t| now.timezone().timestamp_opt(t, 0).single());
+            // Also a date to come: it is from a clock that was wrong.
+            let due = last.is_none_or(|t| t.date_naive() != now.date_naive());
             // Turned off in another window meanwhile?
             let due = due && kept["look"] == true;
             if due {
-                kept["looked"] = now.into();
+                kept["looked"] = now.timestamp().into();
             }
             due
         });
@@ -960,10 +961,15 @@ mod tests {
         (Store::new(dir.path().join("cadget/updates.json")), dir)
     }
 
+    fn at(time: &str) -> DateTime<chrono::FixedOffset> {
+        DateTime::parse_from_rfc3339(time).unwrap()
+    }
+
     #[test]
     fn cadget_looks_once_a_day_and_only_after_a_yes() {
         let (store, _dir) = store();
-        let start = 1_800_000_000;
+        // 22:00, two hours ahead of UTC.
+        let start = at("2027-01-15T22:00:00+02:00");
         assert_eq!(store.allowed(), None);
         assert!(!store.claim(start));
         assert!(
@@ -977,16 +983,19 @@ mod tests {
         assert!(store.claim(start));
         // The same file, another window or a later start.
         let other = Store::new(store.path.clone());
-        assert!(!other.claim(start) && !other.claim(start + DAY - 1));
-        assert!(other.claim(start + DAY));
-        assert!(!store.claim(start + DAY));
+        assert!(!other.claim(start) && !other.claim(at("2027-01-15T23:59:59+02:00")));
+        // The next date where the user is, though not yet in UTC.
+        assert!(other.claim(at("2027-01-16T00:00:00+02:00")));
+        assert!(!store.claim(at("2027-01-16T23:00:00+02:00")));
         // The clock was a year ahead.
-        store.looked(start + 365 * DAY).unwrap();
-        assert!(store.claim(start + 2 * DAY));
-        assert!(!store.claim(start + 2 * DAY));
+        let looked = |time| store.looked(at(time).timestamp() as u64).unwrap();
+        looked("2028-01-17T08:00:00+02:00");
+        assert!(store.claim(at("2027-01-17T08:00:00+02:00")));
+        assert!(!store.claim(at("2027-01-17T08:00:00+02:00")));
         // Asked by hand.
-        store.looked(start + 3 * DAY).unwrap();
-        assert!(!store.claim(start + 3 * DAY + 5));
+        looked("2027-01-18T08:00:00+02:00");
+        assert!(!store.claim(at("2027-01-18T20:00:00+02:00")));
+        assert!(store.claim(at("2027-01-19T07:00:00+02:00")));
     }
 
     #[test]
@@ -995,7 +1004,7 @@ mod tests {
         store.allow(true).unwrap();
         let looks: usize = std::thread::scope(|s| {
             let windows: Vec<_> = (0..8)
-                .map(|_| s.spawn(|| usize::from(store.claim(1_800_000_000))))
+                .map(|_| s.spawn(|| usize::from(store.claim(at("2027-01-15T10:00:00+02:00")))))
                 .collect();
             windows.into_iter().map(|w| w.join().unwrap()).sum()
         });
@@ -1008,9 +1017,9 @@ mod tests {
         store.allow(true).unwrap();
         std::fs::write(&store.path, "{\"look\": tr").unwrap();
         assert_eq!(store.allowed(), None);
-        assert!(!store.claim(1_800_000_000));
+        assert!(!store.claim(at("2027-01-15T10:00:00+02:00")));
         std::fs::write(&store.path, "{\"look\": true, \"later\": [1]}").unwrap();
-        assert!(store.claim(1_800_000_000));
+        assert!(store.claim(at("2027-01-15T10:00:00+02:00")));
         let text = std::fs::read_to_string(&store.path).unwrap();
         assert!(text.contains("later") && text.contains("looked"), "{text}");
     }

@@ -197,14 +197,16 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Command palette: `Ctrl+F` or the top of the menu searches all tools, menu entries, options of the
   tools' cards and templates by parts of their names and by other words for what people want to
   do, in the language of the window. It shows their keys, what is switched on, and why something cannot
-  be done now. Without a search the last five used come first. An operation in progress waits behind it.
+  be done now. An option that is meant comes before its tool, so that “round off” does not take up Edges set
+  to chamfer. Without a search the last five used come first. An operation in progress waits behind it.
   Later also macros and scripts.
 - Z is up. A ground plane at z = 0 with grid.
 
 ### Updates
 - On the first start Cadget asks whether it may look for new versions. Without a yes nothing goes
-  online; closing the question asks again on the next start. After a yes it looks at most once a day,
-  counted over restarts and all open windows (`updates.json` in the config directory). Help → Look for
+  online; closing the question asks again on the next start. After a yes it looks once per date, where the
+  user is, counted over restarts and all open windows (`updates.json` in the config directory): the first start of a day
+  looks, also after a late evening. Help → Look for
   updates daily changes the answer, Help → Check for updates… looks at any time. `cadget mcp` never looks.
 - It asks GitHub for the latest release and sends nothing about the user, the computer or the model.
   Drafts, prereleases and versions that are not newer are passed over. Being offline is only told to

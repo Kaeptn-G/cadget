@@ -334,6 +334,32 @@ fn rank(words: &[&str], name: &str, other: &str) -> Option<(usize, usize)> {
     Some((*fits.iter().max()?, fits.iter().sum()))
 }
 
+/// Puts an option before its tool if no other option of the tool is meant as
+/// well: who looks for "round off" wants Edges to round, not to do what it did last.
+fn options_before_tools(found: &mut Vec<((usize, usize), Item)>) {
+    let tools: Vec<_> = (found.iter())
+        .filter_map(|(rank, item)| match item {
+            Item::Action(action) => Some((rank.0, *action)),
+            _ => None,
+        })
+        .collect();
+    for (worst, tool) in tools {
+        let mut meant = (found.iter().enumerate())
+            .filter(|(_, (rank, item))| item.option_of() == Some(tool) && rank.0 <= worst)
+            .map(|(i, _)| i);
+        let (Some(option), None) = (meant.next(), meant.next()) else {
+            continue;
+        };
+        let is_tool = |(_, item): &(_, Item)| *item == Item::Action(tool);
+        if let Some(at) = found.iter().position(is_tool)
+            && at < option
+        {
+            let row = found.remove(option);
+            found.insert(at, row);
+        }
+    }
+}
+
 impl CadgetApp {
     /// Opens the search, unless a dialog waits for an answer.
     pub(super) fn open_palette(&mut self, ctx: &egui::Context) {
@@ -556,6 +582,7 @@ impl CadgetApp {
             })
             .collect();
         found.sort_by_key(|(rank, _)| *rank); // stable
+        options_before_tools(&mut found);
         let row = |(_, item)| Row {
             item,
             heading: None,
@@ -1141,6 +1168,25 @@ mod tests {
                     assert!(found.iter().any(|f| f == name), "{query}: {found:?}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn an_option_that_is_meant_comes_before_its_tool() {
+        let cases = [
+            (Language::English, "round off", "Rounding"),
+            (Language::English, "bevel", "Chamfer"),
+            (Language::German, "abrunden", "Rundung"),
+            (Language::German, "kanten abrunden", "Rundung"),
+            (Language::German, "anfasen", "Fase"),
+            // The tool itself, and what both of its options do.
+            (Language::German, "kanten", "Kanten"),
+            (Language::German, "schraube", "Gewinde"),
+        ];
+        for (language, query, first) in cases {
+            lang::set(language);
+            let h = Harness::new();
+            assert_eq!(names(&h, query)[0], first, "{query}");
         }
     }
 

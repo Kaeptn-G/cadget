@@ -7,6 +7,10 @@
 - A distance you type while moving works again after moving the mouse only a tiny bit. Zoomed in far, Cadget asked to
   move the mouse first.
 - What you move onto the cut of a section view that is kept open lands exactly on it.
+- Cadget looks for a new version when you first start it on a day. Before, 24 hours had to pass, so after a late evening
+  it did not look the next morning.
+- Finding a command by what you want to do, such as “bevel”, now offers the matching option first, here Chamfer. Before,
+  you could get the tool as you used it last.
 
 ## 0.1.9 - 2026-12-28
 

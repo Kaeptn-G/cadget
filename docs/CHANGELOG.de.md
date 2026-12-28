@@ -7,6 +7,10 @@
 - Eine Distanz, die du beim Verschieben tippst, gilt wieder, auch wenn du die Maus vorher nur ein kleines Stück bewegt
   hast. Weit herangezoomt verlangte Cadget, erst die Maus zu bewegen.
 - Was du auf den Schnitt einer offen gehaltenen Schnittansicht verschiebst, liegt genau darauf.
+- Cadget sucht nach einer neuen Version, wenn du es an einem Tag zum ersten Mal startest. Bisher mussten 24 Stunden
+  vergehen. Nach einem langen Abend suchte es am nächsten Morgen also nicht.
+- Suchst du einen Befehl nach dem, was du tun willst, etwa „abrunden“, steht die passende Option jetzt ganz oben, hier
+  Rundung. Bisher konntest du das Werkzeug so bekommen, wie du es zuletzt benutzt hast.
 
 ## 0.1.9 - 2026-12-28
 

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::updates::{self, Installation, Package, Problem, Progress, Release, Store, World};
 
-/// How often an open window sees whether a day has passed.
+/// How often an open window sees whether a new day has begun.
 const TICK: Duration = Duration::from_secs(60 * 60);
 
 pub(super) struct Updates {
@@ -124,7 +124,7 @@ impl Updates {
         self.state = State::Idle;
     }
 
-    /// Once an hour: cleans up, and looks for a new version if a day has passed.
+    /// Once an hour: cleans up, and looks for a new version if none did today.
     fn tick(&mut self, ctx: &egui::Context) {
         let (Some(world), Some(store)) = (&self.world, &self.store) else {
             return;
@@ -138,7 +138,7 @@ impl Updates {
             let current = updates::current();
             store.clean_up(&current);
             // Being offline is no news.
-            (store.claim(updates::now()))
+            (store.claim(chrono::Local::now()))
                 .then(|| updates::look(&*world, &current).ok().flatten())
                 .flatten()
         }));
