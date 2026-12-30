@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use smallvec::SmallVec;
 
 use crate::boolean::{BooleanOp, boolean};
+use crate::color::Color;
 use crate::edges;
 use crate::scene::EntityId;
 use crate::tolerance::is_negligible;
@@ -24,6 +25,9 @@ pub struct Face {
     pub outer: Ring,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holes: Vec<Ring>,
+    /// `None` for that of the Body.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 impl Face {
@@ -32,7 +36,12 @@ impl Face {
             id,
             outer: outer.into(),
             holes: Vec::new(),
+            color: None,
         }
+    }
+
+    pub fn with_color(self, color: Option<Color>) -> Self {
+        Face { color, ..self }
     }
 
     /// The outer ring followed by every hole.
@@ -292,6 +301,7 @@ impl FaceMesh {
                 .iter()
                 .map(|r| orient(bottom(r), up).into())
                 .collect(),
+            color: None,
         };
         let cap = Face {
             id: next_id(),
@@ -300,6 +310,7 @@ impl FaceMesh {
                 .iter()
                 .map(|r| orient(top(r), !up).into())
                 .collect(),
+            color: None,
         };
         let mut faces = vec![base, cap];
         for &(s, n) in &rings {
@@ -315,6 +326,15 @@ impl FaceMesh {
             }
         }
         FaceMesh { vertices, faces }
+    }
+
+    /// Whether a Face has a color of its own.
+    pub fn has_face_colors(&self) -> bool {
+        self.faces.iter().any(|f| f.color.is_some())
+    }
+
+    pub(crate) fn set_face_colors(&mut self, color: Option<Color>) {
+        self.faces.iter_mut().for_each(|f| f.color = color);
     }
 
     pub fn face_index(&self, id: EntityId) -> Option<usize> {
@@ -551,6 +571,8 @@ impl FaceMesh {
         }
         let mut tool = FaceMesh::prism_with_holes(&outer, &holes, normal, sweep, &mut next_id);
         tool.faces[1].id = face.id; // the swept Face lives on as the cap
+        // Pulled out or pushed in, a coloured Face gets walls of its colour.
+        tool.set_face_colors(face.color);
         let op = if distance > 0.0 {
             BooleanOp::Union
         } else {

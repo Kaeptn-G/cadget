@@ -12,6 +12,7 @@ use std::collections::{HashMap, VecDeque};
 use glam::DVec3;
 
 use crate::boolean::{TaggedMesh, faces_from_tags};
+use crate::color::Color;
 use crate::edges::TriEdges;
 use crate::mesh::{Face, FaceMesh};
 use crate::scene::EntityId;
@@ -24,6 +25,9 @@ const GRID: f64 = 1e5;
 pub struct TriMesh {
     pub vertices: Vec<DVec3>,
     pub triangles: Vec<[u32; 3]>,
+    /// The colors of the triangles from the first on; those it does not reach,
+    /// such as patches added at the end, have none. Read it with [`Self::color`].
+    pub colors: Vec<Option<Color>>,
 }
 
 /// Rounds a coordinate to the grid. Dividing the integer by the grid gives
@@ -35,10 +39,35 @@ pub fn snap(x: f64) -> f64 {
 impl TriMesh {
     /// The triangles of every Face of `mesh`.
     pub fn from_faces(mesh: &FaceMesh) -> Self {
+        let triangles = mesh.triangles();
+        let mut colors = Vec::new();
+        if mesh.has_face_colors() {
+            // Triangles come Face by Face.
+            let mut faces = mesh.faces.iter().peekable();
+            colors.extend(triangles.iter().map(|t| {
+                while faces.next_if(|f| f.id != t.face).is_some() {}
+                faces.peek().expect("a triangle is of a Face").color
+            }));
+        }
         TriMesh {
             vertices: mesh.vertices.clone(),
-            triangles: mesh.triangles().into_iter().map(|t| t.v).collect(),
+            triangles: triangles.into_iter().map(|t| t.v).collect(),
+            colors,
         }
+    }
+
+    /// The color of triangle `t`; `None` for that of the Body.
+    pub fn color(&self, t: usize) -> Option<Color> {
+        self.colors.get(t).copied().flatten()
+    }
+
+    /// Adds a triangle.
+    pub(crate) fn push(&mut self, t: [u32; 3], color: Option<Color>) {
+        if color.is_some() {
+            self.colors.resize(self.triangles.len(), None);
+            self.colors.push(color);
+        }
+        self.triangles.push(t);
     }
 
     /// Merges vertices that round to the same grid point and drops unused ones.
@@ -63,6 +92,7 @@ impl TriMesh {
                 .iter()
                 .map(|t| t.map(|i| map[i as usize]))
                 .collect(),
+            colors: self.colors.clone(),
         };
         out.compact();
         out
@@ -173,12 +203,13 @@ impl TriMesh {
             faces: self
                 .triangles
                 .iter()
-                .map(|t| Face::new(next_id(), t.to_vec()))
+                .enumerate()
+                .map(|(i, t)| Face::new(next_id(), t.to_vec()).with_color(self.color(i)))
                 .collect(),
         }
     }
 
-    /// Groups adjacent coplanar triangles into regions; returns the region of
+    /// Groups adjacent coplanar triangles of one color into regions; returns the region of
     /// every triangle and the number of regions. Stops early once there are
     /// more than `limit` regions.
     fn coplanar_regions(&self, uses: &TriEdges, limit: u32) -> (Vec<u32>, u32) {
@@ -196,7 +227,7 @@ impl TriMesh {
             if count > limit {
                 break;
             }
-            let n = normals[seed];
+            let (n, color) = (normals[seed], self.color(seed));
             let d = n.dot(self.vertices[self.triangles[seed][0] as usize]);
             region[seed] = count;
             let mut queue = VecDeque::from([seed]);
@@ -210,7 +241,7 @@ impl TriMesh {
                         let flat = self.triangles[o]
                             .iter()
                             .all(|&i| (n.dot(self.vertices[i as usize]) - d).abs() < 1e-4);
-                        if on.dot(n) > 1.0 - 1e-6 && flat {
+                        if on.dot(n) > 1.0 - 1e-6 && flat && self.color(o) == color {
                             region[o] = count;
                             queue.push_back(o);
                         }
@@ -222,19 +253,23 @@ impl TriMesh {
         (region, count)
     }
 
-    /// An Editable Body's geometry: adjacent coplanar triangles merged into
+    /// An Editable Body's geometry: adjacent coplanar triangles of one color merged into
     /// polygon Faces. Fails unless the mesh is closed.
     pub fn polygon_faces(&self, next_id: impl FnMut() -> EntityId) -> Result<FaceMesh, String> {
         if !self.is_closed() {
             return Err("the mesh is not closed".into());
         }
         let (region, count) = self.coplanar_regions(&self.edge_uses(), u32::MAX);
+        let mut colors = vec![None; count as usize];
+        for (t, &r) in region.iter().enumerate() {
+            colors[r as usize] = self.color(t);
+        }
         let tagged = TaggedMesh {
             vertices: self.vertices.clone(),
             triangles: self.triangles.clone(),
             tags: region,
         };
-        let mesh = faces_from_tags(&tagged, count as usize, next_id)?;
+        let mesh = faces_from_tags(&tagged, &colors, next_id)?;
         mesh.check_manifold()?;
         Ok(mesh)
     }

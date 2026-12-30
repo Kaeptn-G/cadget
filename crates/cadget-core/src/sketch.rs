@@ -621,7 +621,12 @@ fn split_face(scene: &mut Scene, body: EntityId, face_id: EntityId) {
             .map(|h| h.iter().map(|q| index(*q)).collect())
             .collect();
         let id = if n == 0 { face_id } else { scene.alloc_id() };
-        new_faces.push(Face { id, outer, holes });
+        new_faces.push(Face {
+            id,
+            outer,
+            holes,
+            color: face.color,
+        });
     }
     let used: Vec<u32> = new_faces
         .iter()

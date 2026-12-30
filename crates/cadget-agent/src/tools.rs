@@ -541,7 +541,7 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
                 export_stl(doc.scene(), &path, ascii)
             }
             .map_err(|e| e.to_string())?;
-            if name == "export_stl" && doc.scene().visible_bodies().any(|b| b.color.is_some()) {
+            if name == "export_stl" && doc.scene().visible_bodies().any(|b| b.colors() != [None]) {
                 out["note"] = "STL has no colors; export_3mf keeps them".into();
             }
             if !problems.is_empty() {

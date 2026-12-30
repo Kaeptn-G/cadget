@@ -90,7 +90,7 @@ pub fn tree(scene: &Scene) -> Vec<Node> {
             is_group: false,
             is_mesh: b.kind == BodyKind::Mesh,
             issue: b.cached().report_so_far().and_then(|r| r.describe()),
-            colors: vec![b.color],
+            colors: b.colors(),
             parent,
             hidden: b.hidden,
             visible: scene.is_visible(id),

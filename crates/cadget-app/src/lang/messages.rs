@@ -154,6 +154,8 @@ mod tests {
 
     /// Not shown in the window, or a name that is stored in the project.
     const NOT_SHOWN: &[&str] = &[
+        "base displaycolor=",
+        "m:color color=",
         // Names.
         "Body {}",
         "Group {}",

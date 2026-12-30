@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use glam::DVec3;
 
+use crate::color::Color;
 use crate::crossings::crossings;
 use crate::mesh::{EdgeAnalysis, FaceMesh, ManifoldReport, Triangle, places_of};
 use crate::pick::Ray;
@@ -47,7 +48,10 @@ struct Crossings {
     places: usize,
 }
 
-type Cache = HashMap<usize, (Weak<FaceMesh>, Arc<Derived>)>;
+/// The different colors of the Faces.
+type Colors = Arc<OnceLock<Vec<Option<Color>>>>;
+
+type Cache = HashMap<usize, (Weak<FaceMesh>, Arc<Derived>, Colors)>;
 
 fn cache() -> &'static Mutex<Cache> {
     static CACHE: OnceLock<Mutex<Cache>> = OnceLock::new();
@@ -57,7 +61,7 @@ fn cache() -> &'static Mutex<Cache> {
 /// The derived data of `mesh` if any was made.
 fn existing(mesh: &Arc<FaceMesh>) -> Option<Arc<Derived>> {
     let c = cache().lock().unwrap_or_else(|e| e.into_inner());
-    let (weak, d) = c.get(&(Arc::as_ptr(mesh) as usize))?;
+    let (weak, d, _) = c.get(&(Arc::as_ptr(mesh) as usize))?;
     weak.upgrade()
         .is_some_and(|m| Arc::ptr_eq(&m, mesh))
         .then(|| d.clone())
@@ -83,18 +87,31 @@ pub(crate) fn without_crossings(mesh: &Arc<FaceMesh>) {
     let _ = derived(mesh).crossings.set(Crossings::default());
 }
 
+/// Lets `to`, which differs from `from` only in the colors of its Faces,
+/// share everything made from the mesh but those.
+pub(crate) fn recolored(from: &Arc<FaceMesh>, to: &Arc<FaceMesh>) {
+    let Some(d) = existing(from) else { return };
+    let mut c = cache().lock().unwrap_or_else(|e| e.into_inner());
+    let entry = (Arc::downgrade(to), d, Colors::default());
+    c.insert(Arc::as_ptr(to) as usize, entry);
+}
+
 fn derived(mesh: &Arc<FaceMesh>) -> Arc<Derived> {
+    entry(mesh).0
+}
+
+fn entry(mesh: &Arc<FaceMesh>) -> (Arc<Derived>, Colors) {
     let key = Arc::as_ptr(mesh) as usize;
     let mut c = cache().lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((weak, d)) = c.get(&key)
+    if let Some((weak, d, colors)) = c.get(&key)
         && weak.upgrade().is_some_and(|m| Arc::ptr_eq(&m, mesh))
     {
-        return d.clone();
+        return (d.clone(), colors.clone());
     }
-    c.retain(|_, (w, _)| w.strong_count() > 0);
-    let d = Arc::new(Derived::default());
-    c.insert(key, (Arc::downgrade(mesh), d.clone()));
-    d
+    c.retain(|_, (w, ..)| w.strong_count() > 0);
+    let (d, colors) = (Arc::new(Derived::default()), Colors::default());
+    c.insert(key, (Arc::downgrade(mesh), d.clone(), colors.clone()));
+    (d, colors)
 }
 
 /// Warms the caches of `bodies` ([`Cached::warm`]) on another thread, so
@@ -140,21 +157,48 @@ pub struct Cached<'a> {
     mesh: &'a Arc<FaceMesh>,
     kind: BodyKind,
     d: Arc<Derived>,
+    colors: Colors,
 }
 
 impl Body {
     pub fn cached(&self) -> Cached<'_> {
+        let (d, colors) = entry(&self.mesh);
         Cached {
             mesh: &self.mesh,
             kind: self.kind,
-            d: derived(&self.mesh),
+            d,
+            colors,
         }
+    }
+
+    /// The different colors to be seen on it, `None` first.
+    pub fn colors(&self) -> Vec<Option<Color>> {
+        let cached = self.cached();
+        let seen = cached.face_colors().iter().map(|c| c.or(self.color));
+        let mut seen: Vec<_> = seen.collect();
+        seen.sort_unstable();
+        seen.dedup();
+        seen
     }
 }
 
 impl Cached<'_> {
     pub(crate) fn vertices(&self) -> &[DVec3] {
         &self.mesh.vertices
+    }
+
+    /// The different colors of the Faces, `None` for that of the Body.
+    pub fn face_colors(&self) -> &[Option<Color>] {
+        self.colors.get_or_init(|| {
+            let mut seen: Vec<Option<Color>> = Vec::new();
+            for f in &self.mesh.faces {
+                if !seen.contains(&f.color) {
+                    seen.push(f.color);
+                }
+            }
+            seen.sort_unstable();
+            seen
+        })
     }
 
     /// Every Face's triangles, Face by Face.
@@ -202,7 +246,14 @@ impl Cached<'_> {
                     .name("cadget crossings".into())
                     .spawn(move || {
                         let mesh = &mesh;
-                        Cached { mesh, kind, d }.crossings();
+                        let colors = Colors::default();
+                        let cached = Cached {
+                            mesh,
+                            kind,
+                            d,
+                            colors,
+                        };
+                        cached.crossings();
                     })
                     .expect("spawn a thread");
             }

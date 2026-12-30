@@ -130,3 +130,166 @@ fn separated_parts_keep_the_color() {
     assert_eq!(parts.len(), 3);
     assert!(parts[1..].iter().all(|p| color(&doc, *p) == Some(RED)));
 }
+
+/// The Face of `id` that looks along `normal`.
+fn face(doc: &Document, id: EntityId, normal: [f64; 3]) -> EntityId {
+    let mesh = &doc.scene().body(id).unwrap().mesh;
+    let n = cadget_core::DVec3::from_array(normal);
+    let mut faces = mesh.faces.iter();
+    let found = faces.find(|f| mesh.face_normal(f).dot(n) > 0.999);
+    found.unwrap().id
+}
+
+const UP: [f64; 3] = [0.0, 0.0, 1.0];
+
+/// How many Faces have each color of their own.
+fn count(doc: &Document, id: EntityId, color: Option<Color>) -> usize {
+    let mesh = &doc.scene().body(id).unwrap().mesh;
+    mesh.faces.iter().filter(|f| f.color == color).count()
+}
+
+fn circle(doc: &mut Document, at: [f64; 3], radius: f64) -> EntityId {
+    let draw = Command::DrawCircle(cadget_core::command::DrawCircle {
+        center: at,
+        radius,
+        segments: Some(12),
+        ..Default::default()
+    });
+    doc.execute(&draw).unwrap().created[0]
+}
+
+fn boolean(doc: &mut Document, op: BooleanOp, target: EntityId, tool: EntityId) {
+    let (also, keep_tool) = (Vec::new(), false);
+    let c = Boolean {
+        op,
+        target,
+        tool,
+        also,
+        keep_tool,
+    };
+    doc.execute(&Command::Boolean(c)).unwrap();
+}
+
+#[test]
+fn a_pulled_or_pushed_circle_has_walls_of_its_color() {
+    for distance in [3.0, -3.0] {
+        let mut doc = Document::new();
+        let id = cube(&mut doc, 0.0);
+        let c = circle(&mut doc, [5.0, 5.0, 10.0], 2.0);
+        paint(&mut doc, c, Some(RED));
+        assert_eq!((count(&doc, id, Some(RED)), color(&doc, id)), (1, None));
+        let pull = PushPull { face: c, distance };
+        doc.execute(&Command::PushPull(pull)).unwrap();
+        assert_eq!(count(&doc, id, Some(RED)), 13, "{distance}");
+        assert_eq!(count(&doc, id, None), 6);
+        assert_eq!(
+            doc.scene().body(id).unwrap().colors(),
+            [None, Some(RED)],
+            "what is seen"
+        );
+    }
+}
+
+#[test]
+fn what_is_drawn_on_a_colored_face_starts_in_its_color() {
+    let mut doc = Document::new();
+    let id = cube(&mut doc, 0.0);
+    let top = face(&doc, id, UP);
+    paint(&mut doc, top, Some(RED));
+    circle(&mut doc, [5.0, 5.0, 10.0], 2.0);
+    assert_eq!(count(&doc, id, Some(RED)), 2);
+}
+
+#[test]
+fn a_whole_body_forgets_the_colors_of_its_faces() {
+    let mut doc = Document::new();
+    let id = cube(&mut doc, 0.0);
+    let top = face(&doc, id, UP);
+    paint(&mut doc, top, Some(RED));
+    assert_eq!(paint(&mut doc, id, Some(BLUE)), [id]);
+    assert_eq!(doc.scene().body(id).unwrap().colors(), [Some(BLUE)]);
+    // The color of the Body is no color of its own.
+    paint(&mut doc, top, Some(BLUE));
+    assert_eq!(count(&doc, id, None), 6);
+    // All Faces alike are the Body.
+    let ids: Vec<EntityId> = {
+        let mesh = &doc.scene().body(id).unwrap().mesh;
+        mesh.faces.iter().map(|f| f.id).collect()
+    };
+    let color = Some(RED);
+    doc.execute(&Command::SetColor(SetColor { ids, color }))
+        .unwrap();
+    let body = doc.scene().body(id).unwrap();
+    assert!(body.color == Some(RED) && !body.mesh.has_face_colors());
+}
+
+#[test]
+fn a_union_keeps_what_is_seen_and_flush_faces_stay_apart() {
+    // Colors of target and tool, and what the Body has then.
+    for (colors, seen) in [
+        ([Some(RED), Some(BLUE)], vec![Some(BLUE), Some(RED)]),
+        ([Some(RED), None], vec![None, Some(RED)]),
+        ([None, Some(BLUE)], vec![None, Some(BLUE)]),
+        ([Some(RED), Some(RED)], vec![Some(RED)]),
+    ] {
+        let mut doc = Document::new();
+        let ids = [0.0, 10.0].map(|x| cube(&mut doc, x));
+        for (id, c) in ids.iter().zip(colors) {
+            paint(&mut doc, *id, c);
+        }
+        boolean(&mut doc, BooleanOp::Union, ids[0], ids[1]);
+        let body = doc.scene().body(ids[0]).unwrap();
+        assert_eq!(body.colors(), seen);
+        let one_color = seen.len() == 1;
+        assert_eq!(body.mesh.faces.len(), if one_color { 6 } else { 10 });
+    }
+}
+
+#[test]
+fn a_hole_has_the_color_of_the_target() {
+    let mut doc = Document::new();
+    let (a, b) = (cube(&mut doc, 0.0), cube(&mut doc, 5.0));
+    paint(&mut doc, a, Some(RED));
+    let side = face(&doc, b, [-1.0, 0.0, 0.0]);
+    paint(&mut doc, side, Some(BLUE));
+    boolean(&mut doc, BooleanOp::Subtract, a, b);
+    assert_eq!(doc.scene().body(a).unwrap().colors(), [Some(RED)]);
+}
+
+#[test]
+fn colors_survive_conversion_and_rounding() {
+    use cadget_core::command::{ConvertBody, RoundEdges};
+    let mut doc = Document::new();
+    let id = cube(&mut doc, 0.0);
+    circle(&mut doc, [5.0, 5.0, 10.0], 2.0);
+    let top = face(&doc, id, UP);
+    let faces: Vec<EntityId> = {
+        let mesh = &doc.scene().body(id).unwrap().mesh;
+        let up = |f: &&cadget_core::Face| mesh.face_normal(f).z > 0.9;
+        mesh.faces.iter().filter(up).map(|f| f.id).collect()
+    };
+    let circle = *faces.iter().find(|f| **f != top).unwrap();
+    paint(&mut doc, circle, Some(RED));
+    for to in [cadget_core::BodyKind::Mesh, cadget_core::BodyKind::Editable] {
+        doc.execute(&Command::ConvertBody(ConvertBody { id, to }))
+            .unwrap();
+        assert_eq!(doc.scene().body(id).unwrap().colors(), [None, Some(RED)]);
+    }
+    assert_eq!(count(&doc, id, Some(RED)), 1, "not merged with the top");
+    // An Edge between two Faces of one color.
+    let sides = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]].map(|n| face(&doc, id, n));
+    let set = SetColor {
+        ids: sides.to_vec(),
+        color: Some(BLUE),
+    };
+    doc.execute(&Command::SetColor(set)).unwrap();
+    let round = RoundEdges {
+        body: id,
+        size: 1.0,
+        points: vec![[10.0, 10.0, 5.0], [0.0, 0.0, 5.0]],
+        ..Default::default()
+    };
+    doc.execute(&Command::RoundEdges(round)).unwrap();
+    let blue = count(&doc, id, Some(BLUE));
+    assert!(blue > 2 && count(&doc, id, None) > blue, "{blue}");
+}

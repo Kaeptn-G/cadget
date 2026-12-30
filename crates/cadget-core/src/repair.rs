@@ -368,7 +368,7 @@ impl TriMesh {
         self.triangles[t] = [a, on[0], c];
         for (i, &v) in on.iter().enumerate() {
             let to = on.get(i + 1).copied().unwrap_or(b);
-            self.triangles.push([v, to, c]);
+            self.push([v, to, c], self.color(t));
         }
     }
 

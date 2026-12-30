@@ -1,6 +1,7 @@
 //! 3MF export: a ZIP package with one XML model, as the 3MF core
 //! specification describes it.
 
+use std::collections::HashMap;
 use std::io::{self, BufWriter, Seek, Write};
 
 use cadget_core::{Body, Color, EntityId, Scene};
@@ -24,6 +25,9 @@ const RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 /// Above this the model may not fit into 4 GB, the limit of a plain ZIP entry.
 const LARGE: usize = 10_000_000;
 
+/// Stands for no color on a Body with colored Faces: about what is seen.
+const PLAIN: Color = Color([0xCE, 0xD2, 0xD9]);
+
 /// What a 3MF export wrote.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Written {
@@ -39,7 +43,9 @@ pub struct Written {
 /// vertex is where it is in the scene, so nothing needs a transform.
 ///
 /// The colors of Bodies are base materials; slicers offer to match them to
-/// filaments. A Body without a color refers to none.
+/// filaments. A Body without a color refers to none. Where Faces have colors of
+/// their own they are a color group instead, and each triangle names its color;
+/// what has none is then written as [`PLAIN`], as every triangle needs one.
 ///
 /// Refuses non-manifold Bodies like [`crate::scene_to_mesh`].
 pub fn write_3mf(
@@ -97,39 +103,57 @@ fn objects(scene: &Scene) -> Vec<(Option<&str>, Vec<&Body>)> {
 }
 
 fn write_model(objects: &[(Option<&str>, Vec<&Body>)], w: &mut impl Write) -> io::Result<Written> {
+    let bodies = || objects.iter().flat_map(|(_, bodies)| bodies);
+    let by_face = bodies().any(|b| b.mesh.has_face_colors());
+    let materials = match by_face {
+        true => r#" xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02""#,
+        false => "",
+    };
     writeln!(w, r#"<?xml version="1.0" encoding="UTF-8"?>"#)?;
     writeln!(
         w,
-        r#"<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">"#
+        r#"<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"{materials}>"#
     )?;
     writeln!(w, r#"<metadata name="Application">Cadget</metadata>"#)?;
     writeln!(w, "<resources>")?;
     let mut written = Written::default();
     let mut last_id = 0;
     let mut items = Vec::new();
-    let mut colors: Vec<Color> = (objects.iter())
-        .flat_map(|(_, bodies)| bodies.iter().filter_map(|b| b.color))
+    let mut colors: Vec<Color> = (bodies())
+        .flat_map(|b| match b.mesh.has_face_colors() {
+            true => (b.colors().iter().map(|c| c.unwrap_or(PLAIN))).collect(),
+            false => Vec::from_iter(b.color),
+        })
         .collect();
     colors.sort_unstable();
     colors.dedup();
     if !colors.is_empty() {
         last_id += 1;
-        writeln!(w, r#"<basematerials id="{last_id}">"#)?;
+        let (tag, entry) = match by_face {
+            true => ("m:colorgroup", "m:color color="),
+            false => ("basematerials", "base displaycolor="),
+        };
+        writeln!(w, r#"<{tag} id="{last_id}">"#)?;
         for c in &colors {
-            writeln!(w, r#"<base name="{c}" displaycolor="{c}"/>"#)?;
+            let name = if by_face {
+                ""
+            } else {
+                &format!(r#" name="{c}""#)
+            };
+            writeln!(w, r#"<{entry}"{c}"{name}/>"#)?;
         }
-        writeln!(w, "</basematerials>")?;
+        writeln!(w, "</{tag}>")?;
     }
-    let materials = last_id;
+    let palette = Palette {
+        id: last_id,
+        colors,
+        by_face,
+    };
     for (group, bodies) in objects {
         let first = last_id + 1;
         for body in bodies {
             last_id += 1;
-            let color = body.color.map(|c| {
-                let index = colors.binary_search(&c).expect("collected above");
-                (materials, index)
-            });
-            written.triangles += write_body(body, last_id, color, w)?;
+            written.triangles += write_body(body, last_id, &palette, w)?;
         }
         if let Some(name) = group {
             let parts = first..=last_id;
@@ -152,6 +176,21 @@ fn write_model(objects: &[(Option<&str>, Vec<&Body>)], w: &mut impl Write) -> io
     Ok(written)
 }
 
+/// The colors of the file, as one resource.
+struct Palette {
+    id: usize,
+    /// Sorted.
+    colors: Vec<Color>,
+    /// Whether triangles name their colors.
+    by_face: bool,
+}
+
+impl Palette {
+    fn index(&self, c: Color) -> usize {
+        self.colors.binary_search(&c).expect("collected before")
+    }
+}
+
 /// `color` is the id of the materials and which of them it is.
 fn write_object_tag(
     id: usize,
@@ -172,22 +211,26 @@ fn write_object_tag(
 /// Vertices keep the sharing they have in the Body. That is what makes it
 /// Manifold: merging all that are in the same place would join parts of a
 /// Body that only touch along an edge.
-fn write_body(
-    body: &Body,
-    id: usize,
-    color: Option<(usize, usize)>,
-    w: &mut impl Write,
-) -> io::Result<usize> {
-    write_object_tag(id, &body.name, color, w)?;
+fn write_body(body: &Body, id: usize, palette: &Palette, w: &mut impl Write) -> io::Result<usize> {
+    let own_faces = body.mesh.has_face_colors();
+    let color = body.color.or(own_faces.then_some(PLAIN));
+    let index = color.map(|c| palette.index(c));
+    write_object_tag(id, &body.name, index.map(|i| (palette.id, i)), w)?;
+    // The index of the color of each Face, if triangles name theirs.
+    let mut of_face: HashMap<EntityId, usize> = HashMap::new();
+    if let Some(i) = index.filter(|_| palette.by_face) {
+        let faces = body.mesh.faces.iter();
+        of_face.extend(faces.map(|f| (f.id, f.color.map_or(i, |c| palette.index(c)))));
+    }
     writeln!(w, "<mesh>\n<vertices>")?;
     let cached = body.cached();
     // Not allowed in the file; only a Body that is not Manifold has them.
     let proper = |t: &[u32; 3]| t[0] != t[1] && t[1] != t[2] && t[2] != t[0];
-    let triangles = || cached.triangles().iter().map(|t| t.v).filter(proper);
+    let triangles = || cached.triangles().iter().filter(|t| proper(&t.v));
     // The number of each vertex in the file; those no triangle uses are left out.
     let mut index = vec![u32::MAX; body.mesh.vertices.len()];
     let mut count = 0;
-    for i in triangles().flatten() {
+    for i in triangles().flat_map(|t| t.v) {
         let at = &mut index[i as usize];
         if *at == u32::MAX {
             *at = count;
@@ -200,8 +243,12 @@ fn write_body(
     writeln!(w, "</vertices>\n<triangles>")?;
     let mut n = 0;
     for t in triangles() {
-        let [a, b, c] = t.map(|i| index[i as usize]);
-        writeln!(w, r#"<triangle v1="{a}" v2="{b}" v3="{c}"/>"#)?;
+        let [a, b, c] = t.v.map(|i| index[i as usize]);
+        write!(w, r#"<triangle v1="{a}" v2="{b}" v3="{c}""#)?;
+        if let Some(color) = of_face.get(&t.face) {
+            write!(w, r#" pid="{}" p1="{color}""#, palette.id)?;
+        }
+        writeln!(w, "/>")?;
         n += 1;
     }
     writeln!(w, "</triangles>\n</mesh>\n</object>")?;
@@ -236,7 +283,6 @@ mod tests {
         SetVisible,
     };
     use cadget_core::{Command, DVec3, Document};
-    use std::collections::HashMap;
     use std::io::{Cursor, Read};
 
     /// An object as read back: its mesh, or the ids of its components.
@@ -246,6 +292,8 @@ mod tests {
         name: String,
         /// The color its `pid` and `pindex` lead to.
         color: Option<String>,
+        /// Those the triangles name.
+        triangle_colors: Vec<String>,
         mesh: TriangleMesh,
         components: Vec<usize>,
     }
@@ -309,8 +357,9 @@ mod tests {
             }
             let id = |k: &str| attr[k].parse::<usize>().unwrap();
             match kind {
-                "basematerials" => materials = id("id"),
+                "basematerials" | "m:colorgroup" => materials = id("id"),
                 "base" => colors.push(attr["displaycolor"].into()),
+                "m:color" => colors.push(attr["color"].into()),
                 "object" => objects.push(Object {
                     id: id("id"),
                     name: unescape(attr["name"]),
@@ -327,7 +376,12 @@ mod tests {
                 }
                 "triangle" => {
                     let t = ["v1", "v2", "v3"].map(|k| id(k) as u32);
-                    objects.last_mut().unwrap().mesh.triangles.push(t);
+                    let object = objects.last_mut().unwrap();
+                    object.mesh.triangles.push(t);
+                    if attr.contains_key("pid") {
+                        assert_eq!(id("pid"), materials);
+                        object.triangle_colors.push(colors[id("p1")].clone());
+                    }
                 }
                 "component" => {
                     let part = id("objectid");
@@ -456,6 +510,31 @@ mod tests {
             ]
         );
         assert_eq!(file.xml.matches("<base ").count(), 2, "each color once");
+    }
+
+    #[test]
+    fn colors_of_faces_are_named_by_the_triangles() {
+        let mut doc = Document::new();
+        let ids = [0.0, 20.0, 40.0].map(|x| add_box(&mut doc, x, &format!("{x}")));
+        let (red, blue) = (Color([217, 43, 43]), Color([43, 111, 217]));
+        let faces = [0, 1].map(|i| doc.scene().body(ids[i]).unwrap().mesh.faces[0].id);
+        for (id, color) in [(ids[1], blue), (faces[0], red), (faces[1], red)] {
+            let (ids, color) = (vec![id], Some(color));
+            run(&mut doc, Command::SetColor(SetColor { ids, color }));
+        }
+        let (_, file) = export(doc.scene(), false).unwrap();
+        assert!(file.xml.contains("xmlns:m=") && !file.xml.contains("basematerials"));
+        for (name, rest) in [("0", PLAIN), ("20", blue)] {
+            let o = file.objects.iter().find(|o| o.name == name).unwrap();
+            assert_eq!(o.color, Some(rest.to_string()));
+            let count = |c: Color| {
+                let c = c.to_string();
+                o.triangle_colors.iter().filter(|x| **x == c).count()
+            };
+            assert_eq!((count(red), count(rest)), (2, 10), "{name}");
+        }
+        let plain = file.objects.iter().find(|o| o.name == "40").unwrap();
+        assert!(plain.color.is_none() && plain.triangle_colors.is_empty());
     }
 
     #[test]

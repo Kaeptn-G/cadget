@@ -300,14 +300,16 @@ pub struct SetVisible {
     pub visible: bool,
 }
 
-/// Give Bodies a color, for prints in several colors. A Group passes it on to every Body in
-/// it. export_3mf writes the colors, STL has none. get_scene shows them as `color`. A union or
-/// a cut keeps the color of the target, copies and separated parts that of the original.
+/// Give Bodies or single Faces a color, for prints in several colors. A Group passes it on to
+/// every Body in it, and a whole Body forgets the colors its Faces had. export_3mf writes the
+/// colors, STL has none. get_scene shows them as `color`, on a Face only where it differs from
+/// its Body. push_pull gives new walls the color of the Face. A union keeps the colors of both
+/// Bodies; what subtract, intersect or cut lay open gets that of the target.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct SetColor {
-    /// Ids of Bodies and Groups.
+    /// Ids of Bodies, Groups and Faces of Bodies.
     pub ids: Vec<EntityId>,
-    /// The color as "#RRGGBB"; omit it to take the color away.
+    /// The color as "#RRGGBB"; omit it to take the color away (a Face then has that of its Body).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<Color>,
 }

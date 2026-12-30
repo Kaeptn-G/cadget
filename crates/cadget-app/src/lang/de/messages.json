@@ -221,5 +221,7 @@
   "the body has no sharp edge": "der Körper hat keine scharfe Kante",
   "no sharp edge at {x}, {y}, {z}: the nearest is {off} mm away": "keine scharfe Kante bei {x}, {y}, {z}: die nächste ist {off} mm entfernt",
   "face {id} has no sharp edge": "Fläche {id} hat keine scharfe Kante",
-  "'{name}' is not a color like #D92B2B": "„{name}“ ist keine Farbe wie #D92B2B"
+  "'{name}' is not a color like #D92B2B": "„{name}“ ist keine Farbe wie #D92B2B",
+  "a face is listed twice": "eine Fläche steht zweimal in der Liste",
+  "id {id} is not a Body, a Group or a Face of a Body": "ID {id} ist kein Körper, keine Gruppe und keine Fläche eines Körpers"
 }

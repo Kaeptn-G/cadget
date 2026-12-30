@@ -57,6 +57,12 @@ impl Lump {
         }
         let one = Lump::new(TriMesh {
             vertices: r.vertices,
+            colors: (r.tags.iter())
+                .map(|&tag| match (tag as usize).checked_sub(self.size()) {
+                    Some(t) => o.mesh.color(t),
+                    None => self.mesh.color(tag as usize),
+                })
+                .collect(),
             triangles: r.triangles,
         });
         // What both have in common, by its volume and its surface.
@@ -133,20 +139,21 @@ impl TriMesh {
         }
         let mut out = TriMesh {
             vertices: parts.mesh.vertices.clone(),
-            triangles: Vec::new(),
+            ..Default::default()
         };
         for (t, tri) in parts.mesh.triangles.iter().enumerate() {
             if !lumps.contains_key(&lump_of[part_of[t]]) {
-                out.triangles.push(*tri);
+                out.push(*tri, parts.mesh.color(t));
             }
         }
         let mut lumps: Vec<(usize, Lump)> = lumps.into_iter().collect();
         lumps.sort_unstable_by_key(|(l, _)| *l);
         for (_, l) in lumps {
             let first = out.vertices.len() as u32;
-            out.vertices.extend(l.mesh.vertices);
-            let tris = l.mesh.triangles.iter().map(|t| t.map(|i| i + first));
-            out.triangles.extend(tris);
+            out.vertices.extend_from_slice(&l.mesh.vertices);
+            for (t, tri) in l.mesh.triangles.iter().enumerate() {
+                out.push(tri.map(|i| i + first), l.mesh.color(t));
+            }
         }
         out.compact();
         *self = out;

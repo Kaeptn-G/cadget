@@ -11,6 +11,7 @@ use glam::{DVec2, DVec3};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::color::Color;
 use crate::mesh::{Face, FaceMesh};
 use crate::scene::EntityId;
 use crate::triangulate::{plane_basis, point_in_polygon, signed_area2};
@@ -91,6 +92,7 @@ impl BooleanKernel for ManifoldKernel {
 #[derive(Clone, Copy)]
 struct Source {
     face: EntityId,
+    color: Option<Color>,
     operand: u8,
 }
 
@@ -101,6 +103,7 @@ fn tagged(mesh: &FaceMesh, first_tag: u32, operand: u8, sources: &mut Vec<Source
     for (fi, f) in mesh.faces.iter().enumerate() {
         sources.push(Source {
             face: f.id,
+            color: f.color,
             operand,
         });
         for t in mesh.face_triangles(f) {
@@ -131,7 +134,8 @@ pub fn boolean(
 ///
 /// Faces keep their ids; a Face split into several pieces keeps its id on
 /// the first piece. Adjacent coplanar Faces that came from different
-/// operands are merged (two flush boxes get one top Face).
+/// operands are merged (two flush boxes get one top Face), unless their colors
+/// differ. Every Face keeps its color, also those of a tool that is cut away.
 pub fn boolean_with(
     kernel: &dyn BooleanKernel,
     a: &FaceMesh,
@@ -156,15 +160,16 @@ pub fn boolean_with(
 }
 
 /// Polygon Faces from triangles tagged `0..count` (each tag one planar
-/// region), with a new id per tag.
+/// region), with a new id per tag and the color `colors` has for it.
 pub(crate) fn faces_from_tags(
     r: &TaggedMesh,
-    count: usize,
+    colors: &[Option<Color>],
     mut next_id: impl FnMut() -> EntityId,
 ) -> Result<FaceMesh, String> {
-    let sources: Vec<Source> = (0..count)
-        .map(|_| Source {
+    let sources: Vec<Source> = (colors.iter())
+        .map(|&color| Source {
             face: next_id(),
+            color,
             operand: 0,
         })
         .collect();
@@ -215,7 +220,8 @@ fn rebuild_faces(
         let Some(&tb) = edge_tag.get(&(b, a)) else {
             return Err("kernel returned an open mesh".into());
         };
-        if ta == tb || sources[ta as usize].operand == sources[tb as usize].operand {
+        let (sa, sb) = (sources[ta as usize], sources[tb as usize]);
+        if ta == tb || sa.operand == sb.operand || sa.color != sb.color {
             continue;
         }
         let ((na, da), (nb, db)) = (planes[&ta], planes[&tb]);
@@ -240,8 +246,13 @@ fn rebuild_faces(
     };
     let mut used = std::collections::HashSet::new();
     let faces = polygon_faces(&grouped, |tag| {
-        let own = sources[tag as usize].face;
-        if used.insert(own) { own } else { next_id() }
+        let own = sources[tag as usize];
+        let id = if used.insert(own.face) {
+            own.face
+        } else {
+            next_id()
+        };
+        (id, own.color)
     })?;
     let mut mesh = FaceMesh {
         vertices: grouped.vertices,
@@ -253,10 +264,10 @@ fn rebuild_faces(
 
 /// The polygon Faces the triangles of each tag form together (each tag one
 /// planar region, perhaps in several pieces), over the same vertices.
-/// `id_of` names each Face, called with its tag, the largest piece first.
+/// `look_of` gives each Face its id and color, called with its tag, the largest piece first.
 pub(crate) fn polygon_faces(
     r: &TaggedMesh,
-    mut id_of: impl FnMut(u32) -> EntityId,
+    mut look_of: impl FnMut(u32) -> (EntityId, Option<Color>),
 ) -> Result<Vec<Face>, String> {
     let mut groups: HashMap<u32, Vec<[u32; 3]>> = HashMap::new();
     for (t, &tag) in r.triangles.iter().zip(&r.tags) {
@@ -281,10 +292,12 @@ pub(crate) fn polygon_faces(
         };
         let loops = boundary_loops(tris.iter().copied(), &p2)?;
         for (outer, holes) in nest_loops(loops, &p2)? {
+            let (id, color) = look_of(tag);
             faces.push(Face {
-                id: id_of(tag),
+                id,
                 outer: outer.into(),
                 holes: holes.into_iter().map(Into::into).collect(),
+                color,
             });
         }
     }

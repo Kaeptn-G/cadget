@@ -71,8 +71,10 @@ fn v(p: glam::DVec3, n: glam::DVec3, color: [f32; 4]) -> Vertex {
 #[derive(Default)]
 pub struct BodyGeometry {
     pub positions: Vec<[f32; 3]>,
-    /// Three per triangle, Face by Face.
+    /// Three per triangle, Face by Face, those of one colour together.
     pub indices: Vec<u32>,
+    /// The indices with each colour; `None` for that of the Body.
+    pub runs: Vec<(Option<Color>, Range<u32>)>,
     pub lines: Vec<Vertex>,
     /// The indices of each Face within `indices`.
     pub faces: FaceRanges,
@@ -154,12 +156,23 @@ pub fn body_geometry(b: &Body, palette: &Palette) -> BodyGeometry {
         indices: Vec::with_capacity(tris.len() * 3),
         ..Default::default()
     };
-    // Triangles come Face by Face.
+    let own: HashMap<EntityId, Color> = match m.has_face_colors() {
+        true => (m.faces.iter().filter_map(|f| Some((f.id, f.color?)))).collect(),
+        false => HashMap::new(),
+    };
     let mut faces = Vec::with_capacity(m.faces.len());
-    for run in tris.chunk_by(|a, b| a.face == b.face) {
-        let start = g.indices.len() as u32;
-        g.indices.extend(run.iter().flat_map(|t| t.v));
-        faces.push((run[0].face, start..g.indices.len() as u32));
+    for &color in cached.face_colors() {
+        let first = g.indices.len() as u32;
+        // Triangles come Face by Face.
+        for run in tris.chunk_by(|a, b| a.face == b.face) {
+            if !own.is_empty() && own.get(&run[0].face).copied() != color {
+                continue;
+            }
+            let start = g.indices.len() as u32;
+            g.indices.extend(run.iter().flat_map(|t| t.v));
+            faces.push((run[0].face, start..g.indices.len() as u32));
+        }
+        g.runs.push((color, first..g.indices.len() as u32));
     }
     faces.sort_unstable_by_key(|(f, _)| *f);
     g.faces = FaceRanges(faces);

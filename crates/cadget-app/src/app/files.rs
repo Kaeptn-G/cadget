@@ -487,7 +487,7 @@ impl CadgetApp {
             return;
         }
         let loses_colors =
-            format == ExportFormat::Stl && scene.visible_bodies().any(|b| b.color.is_some());
+            format == ExportFormat::Stl && scene.visible_bodies().any(|b| b.colors() != [None]);
         self.status = match loses_colors {
             true => tr!(
                 "exported {n} triangles to {file} · STL has no colors, 3MF keeps them",

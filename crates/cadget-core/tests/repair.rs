@@ -1061,6 +1061,7 @@ fn a_mesh_alone_can_be_repaired() {
     let mesh = TriMesh {
         vertices: vec![DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z],
         triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3]],
+        colors: Vec::new(),
     };
     assert!(mesh.repaired().is_closed());
 }

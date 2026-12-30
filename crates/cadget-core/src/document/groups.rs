@@ -3,7 +3,10 @@
 use crate::command::{
     CommandError, MakeGroup, Outcome, Rename, SetColor, SetGroup, SetVisible, Ungroup,
 };
+use crate::mesh::Face;
 use crate::scene::{EntityId, Group, Scene};
+use std::collections::HashSet;
+use std::sync::Arc;
 
 /// Checks that `ids` is a non-empty list of distinct Bodies and Groups.
 pub(super) fn bodies_or_groups(scene: &Scene, ids: &[EntityId]) -> Result<(), CommandError> {
@@ -190,13 +193,57 @@ pub(super) fn set_visible(scene: &mut Scene, c: &SetVisible) -> Result<Outcome, 
 }
 
 pub(super) fn set_color(scene: &mut Scene, c: &SetColor) -> Result<Outcome, CommandError> {
-    bodies_or_groups(scene, &c.ids)?;
-    let modified = scene.bodies_in(&c.ids);
-    for b in scene.bodies.iter_mut().filter(|b| modified.contains(&b.id)) {
-        b.color = c.color;
+    let whole = |id: &EntityId| scene.body(*id).is_some() || scene.group(*id).is_some();
+    let (bodies, faces): (Vec<EntityId>, Vec<EntityId>) = c.ids.iter().partition(|id| whole(id));
+    if !bodies.is_empty() || faces.is_empty() {
+        bodies_or_groups(scene, &bodies)?;
     }
-    Ok(Outcome {
-        modified,
-        ..Default::default()
-    })
+    let mut left: HashSet<EntityId> = faces.iter().copied().collect();
+    if left.len() < faces.len() {
+        return Err(CommandError::Invalid("a face is listed twice".into()));
+    }
+    let bodies = scene.bodies_in(&bodies);
+    let mut modified = Vec::new();
+    for b in &mut scene.bodies {
+        let all = bodies.contains(&b.id);
+        if all {
+            b.color = c.color;
+        }
+        let on_it = |f: &Face| left.contains(&f.id);
+        let some = !left.is_empty() && b.mesh.faces.iter().any(on_it);
+        if some || all && b.mesh.has_face_colors() {
+            let mut mesh = (*b.mesh).clone();
+            for f in &mut mesh.faces {
+                if all {
+                    f.color = None;
+                }
+                if left.remove(&f.id) {
+                    f.color = c.color.filter(|c| Some(*c) != b.color);
+                }
+            }
+            // All alike, it is the color of the Body.
+            let first = mesh.faces[0].color;
+            if first.is_some() && mesh.faces.iter().all(|f| f.color == first) {
+                b.color = first;
+                mesh.set_face_colors(None);
+            }
+            let mesh = Arc::new(mesh);
+            crate::cache::recolored(&b.mesh, &mesh);
+            b.mesh = mesh;
+        }
+        if some || all {
+            modified.push(b.id);
+        }
+    }
+    match faces.iter().find(|id| left.contains(id)) {
+        Some(id) if scene.contains(*id) => Err(CommandError::Invalid(format!(
+            "id {} is not a Body, a Group or a Face of a Body",
+            id.0
+        ))),
+        Some(id) => Err(CommandError::NotFound(*id)),
+        None => Ok(Outcome {
+            modified,
+            ..Default::default()
+        }),
+    }
 }

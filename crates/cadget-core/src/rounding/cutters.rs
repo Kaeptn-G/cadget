@@ -44,8 +44,13 @@ impl Work<'_> {
         }
         let mut ours: HashSet<EntityId> = self.mesh.faces.iter().map(|f| f.id).collect();
         let mut mesh = self.mesh.clone();
+        let colors = self.strip_colors();
         for run in runs(&ends) {
-            let (tool, strips) = self.cutter(&run, &ends, &mut next_id);
+            let (mut tool, strips) = self.cutter(&run, &ends, &mut next_id);
+            // A run goes around Faces, mostly of one color.
+            let color = colors[run[0].0];
+            let common = color.filter(|c| run.iter().all(|(i, _)| colors[*i] == Some(*c)));
+            tool.set_face_colors(common);
             ours.extend(strips);
             let op = match self.strips[run[0].0].outer {
                 true => BooleanOp::Subtract,

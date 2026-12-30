@@ -2,6 +2,7 @@
 
 use super::finite;
 use super::transform::{RIGID, rotation, transform_entities, turn_axis};
+use crate::boolean::BooleanOp;
 use crate::command::{Boolean, CommandError, Delete, Outcome, PushPull, RotateFace, ScaleFace};
 use crate::import::TriMesh;
 use crate::mesh::FaceMesh;
@@ -38,7 +39,17 @@ fn apply_tool(scene: &mut Scene, c: &Boolean, tool_id: EntityId) -> Result<(), C
         .position(|b| b.id == c.target)
         .ok_or(CommandError::NotFound(c.target))?;
     let tool = scene.body(tool_id).ok_or(CommandError::NotFound(tool_id))?;
-    let (a, b) = (scene.bodies[ti].mesh.clone(), tool.mesh.clone());
+    let (mut target, mut tool) = (scene.bodies[ti].clone(), tool.clone());
+    match c.op {
+        BooleanOp::Union => keep_colors(&mut target, &mut tool),
+        // The new surface has the color of the target.
+        BooleanOp::Subtract | BooleanOp::Intersect if tool.mesh.has_face_colors() => {
+            Arc::make_mut(&mut tool.mesh).set_face_colors(None);
+        }
+        BooleanOp::Subtract | BooleanOp::Intersect => {}
+    }
+    scene.bodies[ti].color = target.color;
+    let (a, b) = (target.mesh, tool.mesh);
     let mut mesh = crate::boolean::boolean(&a, &b, c.op, || scene.alloc_id())
         .map_err(CommandError::Invalid)?;
     if scene.bodies[ti].kind == BodyKind::Mesh {
@@ -55,6 +66,25 @@ fn apply_tool(scene: &mut Scene, c: &Boolean, tool_id: EntityId) -> Result<(), C
         scene.bodies.retain(|b| b.id != tool_id);
     }
     Ok(())
+}
+
+/// Before both become one Body in the color of `target`: gives the Faces that
+/// look different in it a color of their own.
+fn keep_colors(target: &mut Body, tool: &mut Body) {
+    let plain = |b: &Body| b.color.is_none() && b.cached().face_colors().contains(&None);
+    if target.color.is_some() && plain(tool) {
+        // A Face cannot have less color than its Body.
+        for f in &mut Arc::make_mut(&mut target.mesh).faces {
+            f.color = f.color.or(target.color);
+        }
+        target.color = None;
+    }
+    if tool.color == target.color && !tool.mesh.has_face_colors() {
+        return;
+    }
+    for f in &mut Arc::make_mut(&mut tool.mesh).faces {
+        f.color = f.color.or(tool.color).filter(|c| Some(*c) != target.color);
+    }
 }
 
 pub(super) fn push_pull(scene: &mut Scene, c: &PushPull) -> Result<Outcome, CommandError> {

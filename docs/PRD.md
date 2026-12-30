@@ -94,8 +94,10 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   Body in it (Bodies of nested Groups too, because slicers know no parts of parts), so its
   Bodies keep their places relative to each other; any other Body is an object of its own.
   Hidden Bodies, Sketches and Guides are left out.
-- Colors: a Body has a color or none (the usual look). 3MF holds them as base materials, which slicers offer to
-  match to filaments; a Body without one refers to none. Cadget knows no filaments, because which of them are
+- Colors: a Body has a color or none (the usual look), and single Faces can differ from it. 3MF holds them as base
+  materials, or as a color group that each triangle refers to if Faces have colors of their own; slicers offer to
+  match them to filaments. A Body without any color refers to none; the plain Faces of a Body with colored ones are
+  written in light gray, as the format wants a color for all of its triangles then. Cadget knows no filaments, because which of them are
   loaded is up to the slicer. STL has no colors: the status line says so when some are lost.
 - 3MF import is not supported yet.
 - Performance target: a 1-million-triangle STL renders smoothly.
@@ -199,7 +201,12 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   hides or shows; hidden Bodies are not drawn, picked, snapped to or exported. The dot shows the color, two
   halves for a Group with different ones; a click on it offers twelve colors, any other and none. It colors all
   selected entries if the clicked one is among them, and every Body in a Group: a Group has no color of its own.
-- What is made of a Body keeps its color: copies, separated and cut parts, the target of a boolean. Pins have none.
+- What is made of a Body keeps its color: copies, separated and cut parts. Pins have none. A union keeps every
+  color that is seen, so flush Faces of different colors stay apart; what subtract, intersect or a cut lays open has
+  the color of the target. Push/Pull gives new walls the color of the Face, so a colored circle pulled out is a
+  colored cylinder. A chamfer or rounding takes the color of the Faces beside it if they have the same, else that of
+  the Body. Faces drawn on a Face start in its color. Coloring a whole Body or Group forgets the colors of its Faces.
+  So far only agents color single Faces; a tool for it is to come (#23).
 - Command palette: `Ctrl+F` or the top of the menu searches all tools, menu entries, options of the
   tools' cards and templates by parts of their names and by other words for what people want to
   do, in the language of the window. It shows their keys, what is switched on, and why something cannot

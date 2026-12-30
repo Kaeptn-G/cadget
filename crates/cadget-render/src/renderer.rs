@@ -10,7 +10,7 @@ use std::ops::Range;
 use std::sync::{Arc, Weak};
 
 use cadget_core::section::{Section, SectionView};
-use cadget_core::{Body, EntityId, FaceMesh, Scene};
+use cadget_core::{Body, Color, EntityId, FaceMesh, Scene};
 use egui_wgpu::wgpu;
 use wgpu::util::DeviceExt;
 
@@ -123,7 +123,8 @@ struct Uniforms {
 struct BodyGpu {
     /// Vertex positions and triangle indices; `None` without triangles.
     faces_buf: Option<(wgpu::Buffer, wgpu::Buffer)>,
-    index_len: u32,
+    /// The indices with each colour; `None` for that of the Body.
+    runs: Vec<(Option<Color>, Range<u32>)>,
     lines: Option<(wgpu::Buffer, u32)>,
     faces: FaceRanges,
 }
@@ -476,7 +477,7 @@ impl Renderer {
                             ),
                         )
                     }),
-                    index_len: g.indices.len() as u32,
+                    runs: g.runs,
                     lines: upload(device, &g.lines, "cadget body lines"),
                     faces: g.faces,
                 }
@@ -495,19 +496,26 @@ impl Renderer {
             let Some(gpu) = self.bodies.get(d.body) else {
                 continue;
             };
-            let indices = match d.face {
-                Some(f) => gpu.faces.get(f).unwrap_or(0..0),
-                None => 0..gpu.index_len,
-            };
-            self.draws.push(Draw {
-                body: d.body,
-                indices,
-                lines: d.face.is_none(),
-                offset: uniforms.len() as u32 * self.draw_stride,
-            });
             let section = section.as_ref().and_then(|s| s.of_body(d.body));
             let color = scene.body(d.body).and_then(|b| b.color);
-            uniforms.push(DrawUniform::of(d).colored(color).cut_by(section));
+            let runs: Vec<(Option<Color>, Range<u32>)> = match d.face {
+                Some(f) => {
+                    let of_face = gpu.faces.get(f).unwrap_or(0..0);
+                    let run = gpu.runs.iter().find(|(_, r)| r.contains(&of_face.start));
+                    vec![(run.and_then(|(c, _)| *c), of_face)]
+                }
+                None => gpu.runs.clone(),
+            };
+            for (i, (own, indices)) in runs.into_iter().enumerate() {
+                self.draws.push(Draw {
+                    body: d.body,
+                    indices,
+                    lines: d.face.is_none() && i == 0,
+                    offset: uniforms.len() as u32 * self.draw_stride,
+                });
+                let uniform = DrawUniform::of(d).colored(own.or(color));
+                uniforms.push(uniform.cut_by(section));
+            }
             if d.face.is_none()
                 && let Some(s) = section
                 && let Some(s) = section_before(s, d.model)

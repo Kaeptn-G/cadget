@@ -194,20 +194,23 @@ impl Section {
             };
             match kind {
                 BodyKind::Editable => {
-                    out_mesh.faces = polygon_faces(&tagged, |tag| id_of(tag, &mut next_id))?;
+                    out_mesh.faces = polygon_faces(&tagged, |tag| {
+                        (id_of(tag, &mut next_id), mesh.faces[tag as usize].color)
+                    })?;
                     for (outer, holes) in caps {
                         out_mesh.faces.push(Face {
                             id: next_id(),
                             outer: outer.into(),
                             holes: holes.into_iter().map(Into::into).collect(),
+                            color: None,
                         });
                     }
                 }
                 BodyKind::Mesh => {
                     for (t, &tag) in tagged.triangles.iter().zip(&tagged.tags) {
-                        out_mesh
-                            .faces
-                            .push(Face::new(id_of(tag, &mut next_id), t.to_vec()));
+                        let face = Face::new(id_of(tag, &mut next_id), t.to_vec());
+                        let color = mesh.faces[tag as usize].color;
+                        out_mesh.faces.push(face.with_color(color));
                     }
                     for (outer, holes) in &caps {
                         let index: Vec<u32> = outer

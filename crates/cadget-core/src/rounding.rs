@@ -22,6 +22,7 @@ use std::f64::consts::TAU;
 use glam::{DMat3, DVec3};
 
 use crate::cache::SHARP_DEGREES;
+use crate::color::Color;
 use crate::draw::default_circle_segments;
 use crate::edges;
 use crate::mesh::{Face, FaceMesh, Ring};
@@ -372,21 +373,24 @@ impl<'a> Work<'a> {
             }
             faces.push(f);
         }
-        let mut rings: Vec<Vec<u32>> = Vec::new();
+        let colors = self.strip_colors();
+        let mut rings: Vec<(Vec<u32>, Option<Color>)> = Vec::new();
         for (i, s) in self.strips.iter().enumerate() {
             let [from, to] = [false, true].map(|end| &out.ends[&(i, end)]);
             for k in 0..s.normals.len() {
                 let ring = from[k].iter().chain(to[k].iter().rev()).copied();
-                rings.push(ring.collect());
+                rings.push((ring.collect(), colors[i]));
             }
         }
-        rings.append(&mut out.patches);
-        for patch in rings {
+        // Corners, unless the strips differ.
+        let common = colors[0].filter(|c| colors.iter().all(|o| *o == Some(*c)));
+        rings.extend(out.patches.drain(..).map(|patch| (patch, common)));
+        for (patch, color) in rings {
             let mut ring: Ring = patch.into_iter().collect();
             drop_repeats(&mut ring);
             // At a wall a strip can end before it is one.
             if ring.len() > 2 {
-                faces.push(Face::new(next_id(), ring));
+                faces.push(Face::new(next_id(), ring).with_color(color));
             }
         }
         let mesh = FaceMesh {
@@ -413,6 +417,25 @@ impl<'a> Work<'a> {
             .collect();
         left.extend(out.around);
         Ok((mesh, left))
+    }
+
+    /// The color of each strip: that of the Faces on both sides if they have
+    /// the same, else that of the Body.
+    fn strip_colors(&self) -> Vec<Option<Color>> {
+        if !self.mesh.has_face_colors() {
+            return vec![None; self.strips.len()];
+        }
+        let mut left_of: HashMap<(u32, u32), Option<Color>> = HashMap::new();
+        for f in &self.mesh.faces {
+            for ring in f.loops() {
+                let next = ring.iter().cycle().skip(1);
+                left_of.extend(ring.iter().zip(next).map(|(a, b)| ((*a, *b), f.color)));
+            }
+        }
+        let of = |a, b| left_of.get(&(a, b)).copied().flatten();
+        (self.strips.iter())
+            .map(|s| of(s.u, s.v).filter(|c| of(s.v, s.u) == Some(*c)))
+            .collect()
     }
 
     fn picked_at(&self, v: u32) -> Vec<u64> {

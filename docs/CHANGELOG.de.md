@@ -6,7 +6,7 @@
 
 - **Farben für Körper.** Klicke in der Gliederung auf den Punkt neben einem Körper oder einer Gruppe und wähle eine
   Farbe. Eine 3MF-Datei behält die Farben, und dein Slicer fragt, welches Filament er für jede nehmen soll.
-  STL-Dateien kennen keine Farben. Agenten haben dafür `set_color`.
+  STL-Dateien kennen keine Farben. Agenten haben dafür `set_color`, auch für einzelne Flächen.
 
 ## 0.1.10 - 2026-12-28
 

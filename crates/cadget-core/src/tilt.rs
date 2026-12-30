@@ -99,6 +99,7 @@ impl FaceMesh {
         let mut id = Some(f.id);
         let named = pieces.into_iter().map(|piece| Face {
             id: id.take().unwrap_or_else(&mut *next_id),
+            color: f.color,
             ..piece
         });
         Ok(named.collect())
@@ -215,6 +216,7 @@ impl FaceMesh {
             id: EntityId(0),
             outer: outer?,
             holes,
+            color: None,
         })
     }
 

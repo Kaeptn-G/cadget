@@ -39,6 +39,7 @@ pub(crate) fn cleaned(
     let mut mesh = TriMesh {
         vertices: vertices.iter().map(|v| DVec3::from_array(*v)).collect(),
         triangles: triangles.to_vec(),
+        colors: Vec::new(),
     }
     .weld();
     mesh.drop_bad_triangles();

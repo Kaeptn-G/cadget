@@ -503,7 +503,7 @@ impl TriMesh {
             let mut of = Vec::new();
             let mut some = TriMesh {
                 vertices: self.vertices.clone(),
-                triangles: Vec::new(),
+                ..Default::default()
             };
             for (k, &i) in near.iter().enumerate() {
                 of.resize(of.len() + shells[i].tris.len(), k as u32);
@@ -819,6 +819,7 @@ impl TriMesh {
                 let mut one = TriMesh {
                     vertices: self.vertices.clone(),
                     triangles: patch.iter().map(|&t| self.triangles[t]).collect(),
+                    colors: Vec::new(),
                 };
                 one.orient();
                 let p = one.point_inside(&one.shell((0..patch.len()).collect(), true));
@@ -836,11 +837,13 @@ impl TriMesh {
     }
 
     pub(crate) fn drop_triangles(&mut self, drop: &[bool]) {
-        let mut i = 0;
-        self.triangles.retain(|_| {
-            i += 1;
-            !drop[i - 1]
-        });
+        let kept = |i: &mut usize| {
+            *i += 1;
+            !drop[*i - 1]
+        };
+        let (mut i, mut j) = (0, 0);
+        self.triangles.retain(|_| kept(&mut i));
+        self.colors.retain(|_| kept(&mut j));
         self.compact();
     }
 }
@@ -871,7 +874,7 @@ impl Parts {
                     }
                     m.1
                 });
-                out.triangles.push(tri);
+                out.push(tri, self.mesh.color(t));
             }
             out
         })

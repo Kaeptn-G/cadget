@@ -313,6 +313,12 @@ impl Scene {
                     // A Mesh Body may have millions of triangles: no Face list.
                     body["kind"] = "mesh".into();
                     body["triangles"] = b.mesh.faces.len().into();
+                    let own: Vec<String> = (cached.face_colors().iter().flatten())
+                        .map(|c| c.to_string())
+                        .collect();
+                    if !own.is_empty() {
+                        body["face_colors"] = own.into();
+                    }
                 } else {
                     body["faces"] = b.mesh.faces.iter().map(|f| {
                         let mut face = serde_json::json!({
@@ -323,6 +329,9 @@ impl Scene {
                             face["holes"] = f.holes.iter()
                                 .map(|h| b.mesh.loop_points(h).into_iter().map(p).collect::<Vec<_>>())
                                 .collect();
+                        }
+                        if let Some(c) = f.color {
+                            face["color"] = c.to_string().into();
                         }
                         face
                     }).collect::<Vec<_>>().into();

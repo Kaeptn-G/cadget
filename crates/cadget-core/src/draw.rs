@@ -69,6 +69,7 @@ pub fn place_outline(scene: &mut Scene, outline: Vec<DVec3>, normal: DVec3) -> O
             id,
             outer: ring.into(),
             holes: inner,
+            color: mesh.faces[fi].color,
         });
         return Outcome {
             created: vec![id],
