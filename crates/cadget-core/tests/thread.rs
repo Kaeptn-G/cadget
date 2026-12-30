@@ -60,6 +60,7 @@ fn shared(doc: &Document, a: EntityId, b: EntityId) -> f64 {
         tool: b,
         also: Vec::new(),
         keep_tool: false,
+        colors: Default::default(),
     });
     match doc.execute(&both) {
         Ok(_) => volume(&doc, a),
@@ -278,6 +279,7 @@ fn a_hole_through_one_wall_leaves_the_next_alone() {
             tool,
             also: Vec::new(),
             keep_tool: false,
+            colors: Default::default(),
         };
         doc.execute(&Command::Boolean(join)).unwrap();
     }
@@ -322,6 +324,7 @@ fn a_thread_can_be_joined_to_a_head() {
         tool,
         also: Vec::new(),
         keep_tool: false,
+        colors: Default::default(),
     };
     doc.execute(&Command::Boolean(join)).unwrap();
     assert!((volume(&doc, head) - sum).abs() < 1e-3);

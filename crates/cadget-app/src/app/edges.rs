@@ -22,9 +22,14 @@ impl CadgetApp {
         sharp_edge_near(scene, &ray, &project, cursor, SNAP_RADIUS, section, &sees)
     }
 
-    /// Whether a click of the Edges tool takes all Edges of a Body.
+    /// Whether a click takes all of a Body: all its Edges with the Edges
+    /// tool, all its Faces with the Color tool.
     pub(super) fn takes_whole_body(&self) -> bool {
-        self.tools.tool == ToolKind::Edges && (self.tools.edge_whole || self.modifiers.command)
+        match self.tools.tool {
+            ToolKind::Edges => self.tools.edge_whole || self.modifiers.command,
+            ToolKind::Color => self.modifiers.shift,
+            _ => false,
+        }
     }
 
     /// The Body all of whose Edges a click takes.

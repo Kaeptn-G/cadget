@@ -46,6 +46,7 @@ fn subtract(doc: &mut Document, target: EntityId, tool: EntityId) {
         tool,
         also: vec![],
         keep_tool: false,
+        colors: Default::default(),
     }))
     .unwrap();
 }

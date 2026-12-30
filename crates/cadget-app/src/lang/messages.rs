@@ -426,6 +426,7 @@ mod tests {
             tool: EntityId(1),
             also: Vec::new(),
             keep_tool: false,
+            colors: Default::default(),
         }));
         let cut = fail(Command::Cut(Cut {
             ids: Vec::new(),

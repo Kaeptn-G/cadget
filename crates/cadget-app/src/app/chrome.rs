@@ -43,6 +43,7 @@ fn tool_of(icon: Icon) -> ToolKind {
         Icon::Tape => ToolKind::Tape,
         Icon::Boolean => ToolKind::Boolean,
         Icon::Section => ToolKind::Section,
+        Icon::Color => ToolKind::Color,
         Icon::Templates => ToolKind::Templates,
         _ => ToolKind::Select,
     }
@@ -503,16 +504,21 @@ impl CadgetApp {
             }
             _ => 0.0,
         };
+        // The window can only be narrower than its minimum on a small screen.
+        let side = match ctx.content_rect().width() < MIN_WINDOW[0] {
+            true => 36.0,
+            false => 39.0,
+        };
         let r = Area::new(Id::unique("cadget tools"))
             .anchor(Align2::CENTER_TOP, vec2(aside, INSET))
             .show(ctx, |ui| {
                 c.card().show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
+                        ui.spacing_mut().item_spacing.x = 1.0;
                         for t in TOOLS {
                             let (icon, tool) = (t.icon, tool_of(t.icon));
                             if t.divide {
-                                divider(ui, c, 40.0);
+                                divider(ui, c, side);
                             }
                             let active = self.tools.tool == tool;
                             let (fg, bg) = if active {
@@ -520,7 +526,7 @@ impl CadgetApp {
                             } else {
                                 (c.icon, None)
                             };
-                            let button = icons::button(ui, icon, 40.0, 20.0, fg, bg);
+                            let button = icons::button(ui, icon, side, 20.0, fg, bg);
                             let action = Action::all().find(|a| a.name() == t.name);
                             let action = action.expect("every tool is an action");
                             let key = ui.painter().layout_no_wrap(
@@ -549,6 +555,7 @@ impl CadgetApp {
         let below = r.response.rect.bottom() + 8.0;
         match self.tools.tool {
             ToolKind::Boolean => self.boolean_card(ctx, c, below),
+            ToolKind::Color => self.color_card(ctx, c, below),
             ToolKind::Thread => self.thread_card(ctx, c, below),
             ToolKind::Edges => self.edges_card(ctx, c, below),
             ToolKind::Rotate | ToolKind::Scale => self.whole_or_face_card(ctx, c, below),
@@ -696,6 +703,10 @@ impl CadgetApp {
                             }
                         }
                     });
+                    if self.boolean_colors_differ() {
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| self.boolean_colors(ui));
+                    }
                 });
             });
     }

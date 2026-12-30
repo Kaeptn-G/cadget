@@ -19,6 +19,7 @@ pub enum Icon {
     Drop,
     LayFlat,
     Section,
+    Color,
     Templates,
     Group,
     Body,
@@ -36,7 +37,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 30] = [
+    pub const ALL: [Icon; 31] = [
         Icon::Select,
         Icon::Line,
         Icon::Rectangle,
@@ -53,6 +54,7 @@ impl Icon {
         Icon::Drop,
         Icon::LayFlat,
         Icon::Section,
+        Icon::Color,
         Icon::Templates,
         Icon::Group,
         Icon::Body,
@@ -114,6 +116,12 @@ impl Icon {
                 "M4 13 V20.5 H20 V13 Z M3.4 3.5 h1.2 M8.73 3.5 h1.2 M14.07 3.5 h1.2 \
                  M19.4 3.5 h1.2 M3.4 8.2 h1.2 M19.4 8.2 h1.2"
             }
+            // A painter's palette with three colors on it.
+            Icon::Color => {
+                "M12 3.5 A8.5 8.5 0 0 0 12 20.5 C13.6 20.5 14.2 19.2 13.6 18 \
+                 C12.8 16.4 13.8 15 15.5 15 H17.5 A3 3 0 0 0 20.5 12 \
+                 C20.5 7 16.7 3.5 12 3.5 Z M7 12.5 h1.2 M9 8 h1.2 M14 7.6 h1.2"
+            }
             // A hexagon, a slot, a rounded rectangle and a drop.
             Icon::Templates => {
                 "M4.8 3.5 H9.2 L11.4 7.3 L9.2 11 H4.8 L2.6 7.3 Z \
@@ -172,7 +180,7 @@ const fn tool(icon: Icon, name: &'static str, key: &'static str, divide: bool) -
 }
 
 /// The tools in toolbar order.
-pub const TOOLS: [Tool; 17] = [
+pub const TOOLS: [Tool; 18] = [
     tool(Icon::Select, "Select", "Space", false),
     tool(Icon::Line, "Line", "L", true),
     tool(Icon::Rectangle, "Rectangle", "R", false),
@@ -189,5 +197,6 @@ pub const TOOLS: [Tool; 17] = [
     tool(Icon::Tape, "Tape measure", "T", true),
     tool(Icon::Boolean, "Boolean", "B", false),
     tool(Icon::Section, "Section", "X", false),
+    tool(Icon::Color, "Color", "I", false),
     tool(Icon::Templates, "Templates", "E", true),
 ];

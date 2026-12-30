@@ -55,6 +55,7 @@ fn subtract(doc: &mut Document, target: EntityId, tool: EntityId) {
         tool,
         also: Vec::new(),
         keep_tool: false,
+        colors: Default::default(),
     };
     doc.execute(&Command::Boolean(subtract)).unwrap();
 }

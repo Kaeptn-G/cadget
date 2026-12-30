@@ -1282,3 +1282,110 @@ fn an_stl_file_says_that_it_has_no_colors() {
     assert!(export(&mut h, "part.stl"));
     assert!(!export(&mut h, "part.3mf"));
 }
+
+const RED: Option<cadget_core::Color> = Some(cadget_core::Color([0xD9, 0x2B, 0x2B]));
+const BLUE: Option<cadget_core::Color> = Some(cadget_core::Color([0x2B, 0x6F, 0xD9]));
+
+fn paint(h: &mut Harness, id: EntityId, color: Option<cadget_core::Color>) {
+    let ids = vec![id];
+    h.app.execute(Command::SetColor(SetColor { ids, color }));
+}
+
+/// The color of a Body and those its Faces have of their own.
+fn colors_of(h: &Harness, id: EntityId) -> (Option<cadget_core::Color>, Vec<cadget_core::Color>) {
+    let scene = h.scene();
+    let body = scene.body(id).unwrap();
+    let own = body.mesh.faces.iter().filter_map(|f| f.color).collect();
+    (body.color, own)
+}
+
+#[test]
+fn the_color_tool_colors_a_face_a_body_and_takes_up_a_color() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    let other = h.boxed(v(40.0, 0.0, 0.0), v(20.0, 20.0, 10.0));
+    paint(&mut h, other, BLUE);
+    let (top, other_top) = (v(10.0, 10.0, 10.0), v(50.0, 10.0, 10.0));
+    let red = RED.unwrap();
+    h.key(Key::I);
+    assert_eq!(h.app.tools.tool, ToolKind::Color);
+    let before = undo_steps(&h);
+    h.click(top);
+    assert_eq!(colors_of(&h, id), (None, vec![red]));
+    // The same once more changes nothing.
+    h.click(top);
+    assert_eq!(undo_steps(&h), before + 1);
+    h.modifiers = Modifiers::SHIFT;
+    h.click(top);
+    assert_eq!(colors_of(&h, id), (RED, Vec::new()));
+    h.modifiers = Modifiers::ALT;
+    h.click(other_top);
+    assert_eq!(undo_steps(&h), before + 2, "nothing colored");
+    assert_eq!(h.app.tools.color, BLUE);
+    h.modifiers = Modifiers::NONE;
+    h.run(Vec::new());
+    h.click(top);
+    assert_eq!(colors_of(&h, id), (RED, vec![BLUE.unwrap()]));
+    // Without a color of its own a face has that of its body.
+    h.press("No color");
+    h.click(top);
+    assert_eq!(colors_of(&h, id), (RED, Vec::new()));
+    h.click(top);
+    assert!(
+        h.app
+            .status
+            .starts_with("this face has the color of its body")
+    );
+}
+
+#[test]
+fn choosing_a_color_colors_the_selection_at_once() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    paint(&mut h, id, BLUE);
+    h.draw(40.0);
+    let sketch = h.scene().sketch[0].id;
+    h.app.selection = vec![id, sketch];
+    h.app.set_tool(ToolKind::Color);
+    (0..3).for_each(|_| h.run(Vec::new()));
+    h.press("No color");
+    assert_eq!(colors_of(&h, id).0, None);
+    // Once more it changes nothing, so what was undone can still come back.
+    let before = undo_steps(&h);
+    h.press("No color");
+    assert_eq!(undo_steps(&h), before);
+    h.app.selection = vec![sketch];
+    pick_other(&mut h);
+    assert_eq!((h.app.tools.color, undo_steps(&h)), (RED, before));
+    h.click(v(45.0, 5.0, 0.0));
+    assert!(h.app.status.starts_with("only bodies have colors"));
+}
+
+#[test]
+fn a_click_colors_all_of_a_mesh_body() {
+    let (mut h, id) = with_box(ToolKind::Color);
+    let to = BodyKind::Mesh;
+    h.app.execute(Command::ConvertBody(ConvertBody { id, to }));
+    h.click(v(10.0, 10.0, 10.0));
+    assert_eq!(colors_of(&h, id), (RED, Vec::new()));
+}
+
+#[test]
+fn boolean_offers_one_color_only_if_they_differ() {
+    let (mut h, target) = with_box(ToolKind::Select);
+    let tool = h.boxed(v(10.0, 10.0, 5.0), v(20.0, 20.0, 10.0));
+    h.app.tools.boolean_op = BooleanOp::Union;
+    h.app.set_tool(ToolKind::Boolean);
+    let settle = |h: &mut Harness| (0..3).for_each(|_| h.run(Vec::new()));
+    h.click(v(3.0, 3.0, 10.0));
+    settle(&mut h);
+    assert!(!h.shows("Keep colors"));
+    paint(&mut h, tool, BLUE);
+    settle(&mut h);
+    h.press("All like the other");
+    h.click(v(25.0, 25.0, 15.0));
+    assert_eq!(colors_of(&h, target), (BLUE, Vec::new()));
+    settle(&mut h);
+    assert!(!h.shows("Keep colors"));
+    // The next time they are kept again.
+    h.app.set_tool(ToolKind::Boolean);
+    assert!(h.app.tools.boolean_colors == cadget_core::boolean::BooleanColors::Keep);
+}

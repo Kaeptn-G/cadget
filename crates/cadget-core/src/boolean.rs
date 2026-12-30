@@ -27,6 +27,19 @@ pub enum BooleanOp {
     Intersect,
 }
 
+/// The colors of the result.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum BooleanColors {
+    /// Those of both Bodies; what is laid open gets that of the target.
+    #[default]
+    Keep,
+    /// All of it in the color of the target Body.
+    Target,
+    /// All of it in the color of the (first) tool Body.
+    Tool,
+}
+
 /// Triangles with one tag each (the Face they lie on).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TaggedMesh {

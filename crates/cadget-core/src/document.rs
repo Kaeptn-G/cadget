@@ -177,6 +177,7 @@ impl Drop for OpenTransaction<'_> {
 fn apply(scene: &mut Scene, cmd: &Command) -> Result<Outcome, CommandError> {
     let outcome = apply_command(scene, cmd)?;
     scene.prune_groups();
+    scene.bodies.iter_mut().for_each(groups::settle_color);
     scene
         .validate()
         .unwrap_or_else(|e| panic!("VALIDATE {cmd:?}: {e}"));

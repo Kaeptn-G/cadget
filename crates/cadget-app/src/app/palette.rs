@@ -240,6 +240,7 @@ fn words_of(action: Action) -> &'static str {
         Action::Tape => tr!("measure, distance, length, ruler, dimension, guide line"),
         Action::Boolean => tr!("combine, join, merge, unite, cut out, difference"),
         Action::Section => tr!("section view, slice, look inside, cut, split, pins"),
+        Action::Color => tr!("paint, dye, red, blue, multicolor, filament, face"),
         Action::SectionFlip => tr!("flip, turn around"),
         Action::SectionCut => tr!("divide, split, slice, saw, in two, halves"),
         Action::Templates => tr!("shapes, outlines, library, reuse"),

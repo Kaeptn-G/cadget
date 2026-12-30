@@ -118,7 +118,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   too, and hidden loose Edges and guides can be clicked; of Faces picking still takes the
   frontmost. Agents pass `transparent` to `render_view`.
 - Tools: `L` line, `R` rectangle, `C` circle, `K` sphere, `H` thread, `P` push/pull, `U` edges, `M` move (Alt tap = copy),
-  `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `G` drop, `D` lay flat,
+  `Q` rotate, `S` scale, `T` tape measure, `B` boolean, `X` section, `I` color, `G` drop, `D` lay flat,
   `E` templates, `Space` select,
   `Esc` cancel.
 - Drop `G`: a selection goes straight onto the ground at once, keeping its orientation; without
@@ -206,7 +206,12 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   the color of the target. Push/Pull gives new walls the color of the Face, so a colored circle pulled out is a
   colored cylinder. A chamfer or rounding takes the color of the Faces beside it if they have the same, else that of
   the Body. Faces drawn on a Face start in its color. Coloring a whole Body or Group forgets the colors of its Faces.
-  So far only agents color single Faces; a tool for it is to come (#23).
+- Color `I`: a card offers the same colors as the dot in the outliner. A click colors a Face, `Shift` + click its
+  whole Body, `Alt` + click takes up the color that is there. Choosing a color with Bodies or Groups selected colors
+  them at once. In a Mesh Body every triangle is a Face, so a click always colors the whole Body.
+- Boolean and colors: while the Bodies at hand differ in color, the card also offers to give all of the result the
+  color of the base or of the other Body (only the base if three or more are selected). Flush Faces then become one.
+  Taking up a tool goes back to keeping the colors, so that none get lost unasked.
 - Command palette: `Ctrl+F` or the top of the menu searches all tools, menu entries, options of the
   tools' cards and templates by parts of their names and by other words for what people want to
   do, in the language of the window. It shows their keys, what is switched on, and why something cannot

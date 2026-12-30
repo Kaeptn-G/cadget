@@ -62,6 +62,7 @@ fn combine(doc: &mut Document, op: BooleanOp, target: EntityId, tool: EntityId) 
         tool,
         also: Vec::new(),
         keep_tool: false,
+        colors: Default::default(),
     });
     doc.execute(&c).unwrap();
 }

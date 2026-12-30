@@ -192,6 +192,21 @@ pub(super) fn set_visible(scene: &mut Scene, c: &SetVisible) -> Result<Outcome, 
     })
 }
 
+/// If all Faces have the same color of their own, it is that of the Body: what
+/// opens it next then has that color too, and no color is left that nobody sees.
+pub(super) fn settle_color(b: &mut crate::scene::Body) {
+    let first = b.mesh.faces.first().and_then(|f| f.color);
+    if first.is_none() || b.mesh.faces.iter().any(|f| f.color != first) {
+        return;
+    }
+    let mut mesh = (*b.mesh).clone();
+    mesh.set_face_colors(None);
+    let mesh = Arc::new(mesh);
+    crate::cache::recolored(&b.mesh, &mesh);
+    b.mesh = mesh;
+    b.color = first;
+}
+
 pub(super) fn set_color(scene: &mut Scene, c: &SetColor) -> Result<Outcome, CommandError> {
     let whole = |id: &EntityId| scene.body(*id).is_some() || scene.group(*id).is_some();
     let (bodies, faces): (Vec<EntityId>, Vec<EntityId>) = c.ids.iter().partition(|id| whole(id));
@@ -220,12 +235,6 @@ pub(super) fn set_color(scene: &mut Scene, c: &SetColor) -> Result<Outcome, Comm
                 if left.remove(&f.id) {
                     f.color = c.color.filter(|c| Some(*c) != b.color);
                 }
-            }
-            // All alike, it is the color of the Body.
-            let first = mesh.faces[0].color;
-            if first.is_some() && mesh.faces.iter().all(|f| f.color == first) {
-                b.color = first;
-                mesh.set_face_colors(None);
             }
             let mesh = Arc::new(mesh);
             crate::cache::recolored(&b.mesh, &mesh);

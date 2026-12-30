@@ -270,6 +270,7 @@ fn boolean_command_subtracts_and_removes_the_tool() {
             tool: b,
             also: vec![],
             keep_tool: false,
+            colors: Default::default(),
         }))
         .unwrap();
     assert_eq!((out.modified, out.removed), (vec![a], vec![b]));
@@ -297,6 +298,7 @@ fn boolean_applies_several_tools_in_one_step_or_none() {
             tool: b,
             also,
             keep_tool: false,
+            colors: Default::default(),
         })
     };
     for wrong in [a, b, EntityId(999)] {
@@ -324,6 +326,7 @@ fn boolean_rejects_empty_results_and_bad_ids() {
             tool,
             also: vec![],
             keep_tool: true,
+            colors: Default::default(),
         })
     };
     assert!(doc.execute(&op(BooleanOp::Intersect, a, b)).is_err());
@@ -361,7 +364,7 @@ proptest! {
             BooleanOp::Subtract => va - inter,
             BooleanOp::Intersect => inter,
         };
-        let res = doc.execute(&Command::Boolean(Boolean { op, target: ia, tool: ib, also: vec![], keep_tool: false }));
+        let res = doc.execute(&Command::Boolean(Boolean { op, target: ia, tool: ib, also: vec![], keep_tool: false, colors: Default::default() }));
         if expected < 1e-9 {
             prop_assert!(res.is_err());
         } else {
@@ -752,6 +755,7 @@ fn a_kept_tool_shares_no_faces_with_the_result() {
         tool,
         also: vec![],
         keep_tool: true,
+        colors: Default::default(),
     }))
     .unwrap();
     let kept = body_mesh(&doc, tool).clone();

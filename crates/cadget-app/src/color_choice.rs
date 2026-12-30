@@ -1,4 +1,4 @@
-//! Choosing a color for Bodies: the dot that shows it and what opens on a click.
+//! Choosing a color: the dot that shows that of an entry, and the colors to pick from.
 
 use cadget_core::Color;
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, vec2};
@@ -89,8 +89,9 @@ pub fn choice(ui: &mut egui::Ui, colors: &[Option<Color>]) -> Option<Option<Colo
     // Every other color, taken over only on a click: else each move of the
     // mouse in it would be an undo step.
     ui.collapsing(tr!("Other color"), |ui| {
-        let id = ui.scope_id().with("other");
         let start = colors.iter().flatten().next().copied();
+        // Another color in hand, another start.
+        let id = ui.scope_id().with(("other", start));
         let mut other = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| {
             let first = start.unwrap_or(Color([0xD9, 0x2B, 0x2B]));
             shown(first)

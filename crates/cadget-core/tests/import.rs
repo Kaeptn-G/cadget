@@ -297,6 +297,7 @@ fn booleans_keep_the_target_kind() {
         tool: cutter,
         also: vec![],
         keep_tool: false,
+        colors: Default::default(),
     }))
     .unwrap();
     let b = doc.scene().body(mesh).unwrap();

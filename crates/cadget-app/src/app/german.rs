@@ -120,7 +120,7 @@ fn crowded_anywhere(size: Vec2) -> Vec<String> {
     use ToolKind::*;
     for tool in [
         Select, Line, Rectangle, Circle, Sphere, Thread, PushPull, Edges, Move, Rotate, Scale,
-        Tape, Boolean, Drop, LayFlat, Templates,
+        Tape, Boolean, Color, Drop, LayFlat, Templates,
     ] {
         h.app.selection.clear();
         h.app.set_tool(tool);
@@ -136,6 +136,18 @@ fn crowded_anywhere(size: Vec2) -> Vec<String> {
             h.run(vec![egui::Event::PointerGone]);
         }
     }
+    let other = h.boxed(v(40.0, 0.0, 0.0), v(20.0, 20.0, 10.0));
+    let set = SetColor {
+        ids: vec![other],
+        color: Some(cadget_core::Color([0, 0, 0])),
+    };
+    h.app.execute(Command::SetColor(set));
+    h.app.selection = vec![id, other];
+    h.app.set_tool(Boolean);
+    look(&mut h, "bodies in different colors");
+    h.app.session().doc.undo();
+    h.app.session().doc.undo();
+    h.app.session().doc.undo();
     h.app.selection.clear();
     h.app.start_section();
     look(&mut h, "a section without a body");

@@ -98,6 +98,7 @@ fn what_is_made_of_a_body_keeps_its_color() {
         tool: b,
         also: Vec::new(),
         keep_tool: false,
+        colors: Default::default(),
     });
     doc.execute(&subtract).unwrap();
     assert_eq!(color(&doc, a), Some(RED));
@@ -166,6 +167,7 @@ fn boolean(doc: &mut Document, op: BooleanOp, target: EntityId, tool: EntityId) 
         tool,
         also,
         keep_tool,
+        colors: Default::default(),
     };
     doc.execute(&Command::Boolean(c)).unwrap();
 }
@@ -292,4 +294,83 @@ fn colors_survive_conversion_and_rounding() {
     doc.execute(&Command::RoundEdges(round)).unwrap();
     let blue = count(&doc, id, Some(BLUE));
     assert!(blue > 2 && count(&doc, id, None) > blue, "{blue}");
+}
+
+#[test]
+fn a_boolean_can_give_all_of_it_one_color() {
+    use cadget_core::boolean::BooleanColors;
+    let ops = [BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect];
+    for op in ops {
+        for (colors, all) in [(BooleanColors::Target, RED), (BooleanColors::Tool, BLUE)] {
+            let mut doc = Document::new();
+            let (a, b) = (cube(&mut doc, 0.0), cube(&mut doc, 5.0));
+            let face = doc.scene().body(a).unwrap().mesh.faces[0].id;
+            paint(&mut doc, a, Some(RED));
+            paint(&mut doc, b, Some(BLUE));
+            paint(&mut doc, face, Some(BLUE));
+            let c = Boolean {
+                op,
+                target: a,
+                tool: b,
+                also: Vec::new(),
+                keep_tool: false,
+                colors,
+            };
+            doc.execute(&Command::Boolean(c)).unwrap();
+            let body = doc.scene().body(a).unwrap();
+            assert_eq!(body.color, Some(all), "{op:?}");
+            assert!(!body.mesh.has_face_colors(), "{op:?}");
+            // Nothing keeps flush Faces apart.
+            assert_eq!(body.mesh.faces.len(), 6, "{op:?}");
+        }
+    }
+}
+
+#[test]
+fn a_body_that_ends_up_in_one_color_has_it_as_its_own() {
+    // The smaller Body is inside the other: only the colors of one are left.
+    for (scale, seen) in [(0.5, RED), (2.0, BLUE)] {
+        let mut doc = Document::new();
+        let (a, b) = (cube(&mut doc, 0.0), cube(&mut doc, 0.0));
+        let resize = Command::Scale(cadget_core::command::Scale {
+            ids: vec![b],
+            center: [5.0; 3],
+            factors: [scale; 3],
+            copy: false,
+        });
+        doc.execute(&resize).unwrap();
+        paint(&mut doc, a, Some(RED));
+        paint(&mut doc, b, Some(BLUE));
+        boolean(&mut doc, BooleanOp::Union, a, b);
+        let body = doc.scene().body(a).unwrap();
+        assert_eq!(body.color, Some(seen));
+        assert!(!body.mesh.has_face_colors());
+    }
+}
+
+#[test]
+fn a_rounded_corner_goes_by_the_edges_that_meet_there() {
+    use cadget_core::command::RoundEdges;
+    let rounded = |points: Vec<[f64; 3]>| {
+        let mut doc = Document::new();
+        let id = cube(&mut doc, 0.0);
+        let at_corner = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], UP].map(|n| face(&doc, id, n));
+        let set = SetColor {
+            ids: at_corner.to_vec(),
+            color: Some(RED),
+        };
+        doc.execute(&Command::SetColor(set)).unwrap();
+        let round = RoundEdges {
+            body: id,
+            size: 1.0,
+            points,
+            ..Default::default()
+        };
+        doc.execute(&Command::RoundEdges(round)).unwrap();
+        count(&doc, id, Some(RED))
+    };
+    let corner = vec![[10.0, 10.0, 5.0], [10.0, 5.0, 10.0], [5.0, 10.0, 10.0]];
+    let mut and_another = corner.clone();
+    and_another.push([0.0, 0.0, 5.0]);
+    assert_eq!(rounded(corner), rounded(and_another));
 }

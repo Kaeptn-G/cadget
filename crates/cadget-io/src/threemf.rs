@@ -213,7 +213,15 @@ fn write_object_tag(
 /// Body that only touch along an edge.
 fn write_body(body: &Body, id: usize, palette: &Palette, w: &mut impl Write) -> io::Result<usize> {
     let own_faces = body.mesh.has_face_colors();
-    let color = body.color.or(own_faces.then_some(PLAIN));
+    let color = match own_faces {
+        // Not the color of the Body if every Face has another: the file would name one too many.
+        true => {
+            let seen = body.colors();
+            let own = seen.contains(&body.color).then_some(body.color);
+            own.or(seen.first().copied()).map(|c| c.unwrap_or(PLAIN))
+        }
+        false => body.color,
+    };
     let index = color.map(|c| palette.index(c));
     write_object_tag(id, &body.name, index.map(|i| (palette.id, i)), w)?;
     // The index of the color of each Face, if triangles name theirs.
@@ -510,6 +518,28 @@ mod tests {
             ]
         );
         assert_eq!(file.xml.matches("<base ").count(), 2, "each color once");
+    }
+
+    #[test]
+    fn a_color_no_face_shows_is_not_in_the_file() {
+        for of_body in [None, Some("#112233")] {
+            let mut doc = Document::new();
+            let id = add_box(&mut doc, 0.0, "Box");
+            let mut paint = |ids: Vec<EntityId>, color: Option<&str>| {
+                let color = color.map(|c| c.parse().unwrap());
+                let set = Command::SetColor(SetColor { ids, color });
+                doc.execute(&set).unwrap();
+                doc.scene().body(id).unwrap().mesh.clone()
+            };
+            let mesh = paint(vec![id], of_body);
+            let faces: Vec<EntityId> = mesh.faces.iter().map(|f| f.id).collect();
+            paint(faces[..3].to_vec(), Some("#D92B2B"));
+            paint(faces[3..].to_vec(), Some("#2B6FD9"));
+            let (_, package) = export(doc.scene(), false).unwrap();
+            assert_eq!(package.xml.matches("<m:color ").count(), 2, "{of_body:?}");
+            let object = &package.objects[0];
+            assert_eq!(object.triangle_colors.len(), 12);
+        }
     }
 
     #[test]

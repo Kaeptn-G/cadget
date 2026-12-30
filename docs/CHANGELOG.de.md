@@ -4,9 +4,12 @@
 
 ### Neu
 
-- **Farben für Körper.** Klicke in der Gliederung auf den Punkt neben einem Körper oder einer Gruppe und wähle eine
-  Farbe. Eine 3MF-Datei behält die Farben, und dein Slicer fragt, welches Filament er für jede nehmen soll.
-  STL-Dateien kennen keine Farben. Agenten haben dafür `set_color`, auch für einzelne Flächen.
+- **Farben.** Drücke `I`, wähle eine Farbe und klicke eine Fläche an. `Shift` + Klick färbt den ganzen Körper,
+  `Alt` + Klick nimmt eine Farbe auf, die schon da ist. Auch der Punkt neben einem Körper oder einer Gruppe in der
+  Gliederung färbt. Eine 3MF-Datei behält die Farben, und dein Slicer fragt, welches Filament er für jede nehmen
+  soll. STL-Dateien kennen keine Farben. Agenten haben dafür `set_color`.
+- **Boolesch behält die Farben.** Haben die Körper verschiedene, bietet die Karte auch an, dem ganzen Ergebnis die
+  Farbe von einem davon zu geben.
 
 ## 0.1.10 - 2026-12-28
 

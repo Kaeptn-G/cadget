@@ -346,6 +346,7 @@ fn deleting_empties_and_removes_groups() {
         tool: y,
         also: vec![],
         keep_tool: false,
+        colors: Default::default(),
     }))
     .unwrap();
     assert!(doc.scene().group(g).is_none());

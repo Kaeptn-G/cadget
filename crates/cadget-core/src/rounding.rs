@@ -321,6 +321,9 @@ impl<'a> Work<'a> {
         };
         let mut corners: Vec<u32> = self.fans.keys().copied().collect();
         corners.sort_unstable();
+        let colors = self.strip_colors();
+        // One for each of the patches: that of the strips at the corner, unless they differ.
+        let mut patch_colors = Vec::new();
         for v in corners {
             let fan = &self.fans[&v];
             let slots: Vec<Option<usize>> = (fan.out.iter())
@@ -344,6 +347,10 @@ impl<'a> Work<'a> {
                 _ => Err(MANY),
             };
             made.map_err(|e| (e, self.picked_at(v)))?;
+            let mut around = slots.iter().flatten().map(|&s| colors[s]);
+            let first = around.next().flatten();
+            let color = first.filter(|_| around.all(|c| c == first));
+            patch_colors.resize(out.patches.len(), color);
         }
         self.end_at_walls(&mut out)?;
         self.check_lengths(&out)?;
@@ -373,7 +380,6 @@ impl<'a> Work<'a> {
             }
             faces.push(f);
         }
-        let colors = self.strip_colors();
         let mut rings: Vec<(Vec<u32>, Option<Color>)> = Vec::new();
         for (i, s) in self.strips.iter().enumerate() {
             let [from, to] = [false, true].map(|end| &out.ends[&(i, end)]);
@@ -382,9 +388,8 @@ impl<'a> Work<'a> {
                 rings.push((ring.collect(), colors[i]));
             }
         }
-        // Corners, unless the strips differ.
-        let common = colors[0].filter(|c| colors.iter().all(|o| *o == Some(*c)));
-        rings.extend(out.patches.drain(..).map(|patch| (patch, common)));
+        patch_colors.resize(out.patches.len(), None);
+        rings.extend(out.patches.drain(..).zip(patch_colors));
         for (patch, color) in rings {
             let mut ring: Ring = patch.into_iter().collect();
             drop_repeats(&mut ring);

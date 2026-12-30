@@ -288,6 +288,7 @@ impl CadgetApp {
             | Action::LayFlat
             | Action::Tape
             | Action::Boolean
+            | Action::Color
             | Action::Templates => {}
         }
     }
@@ -539,6 +540,7 @@ pub(super) fn tool_of(action: Action) -> Option<ToolKind> {
         Action::LayFlat => ToolKind::LayFlat,
         Action::Tape => ToolKind::Tape,
         Action::Boolean => ToolKind::Boolean,
+        Action::Color => ToolKind::Color,
         Action::Templates => ToolKind::Templates,
         _ => return None,
     })

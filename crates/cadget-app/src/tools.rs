@@ -5,10 +5,11 @@
 
 use std::sync::Arc;
 
-use cadget_core::boolean::BooleanOp;
+use cadget_core::boolean::{BooleanColors, BooleanOp};
 use cadget_core::command::{
     AddGuide, Boolean, ChamferEdges, DrawCircle, DrawLine, DrawOutline, DrawRectangle, DrawSphere,
-    Move, PlaceTemplate, PushPull, Rotate, RotateFace, RoundEdges, Scale, ScaleFace, Thread,
+    Move, PlaceTemplate, PushPull, Rotate, RotateFace, RoundEdges, Scale, ScaleFace, SetColor,
+    Thread,
 };
 use cadget_core::draw::drawing_axes;
 use cadget_core::inference::{Axis, Constraint, Inference, InferenceKind};
@@ -17,7 +18,7 @@ use cadget_core::outline::Outline;
 use cadget_core::rounding::{EdgeShape, SharpEdges};
 use cadget_core::section::{Section, SectionView};
 use cadget_core::thread::ThreadSize;
-use cadget_core::{Body, BodyKind, Command, DVec3, EntityId, FaceMesh, Hit, Ray, Scene};
+use cadget_core::{Body, BodyKind, Color, Command, DVec3, EntityId, FaceMesh, Hit, Ray, Scene};
 use cadget_render::Camera;
 use glam::DVec2;
 
@@ -58,6 +59,7 @@ pub enum ToolKind {
     Drop,
     LayFlat,
     Section,
+    Color,
     Templates,
 }
 
@@ -300,6 +302,10 @@ pub struct Tools {
     /// Direction locked by holding Shift.
     pub shift_lock: Option<DVec3>,
     pub boolean_op: BooleanOp,
+    /// Boolean: the colors of the result, until a tool is taken up again.
+    pub boolean_colors: BooleanColors,
+    /// Color: what a click gives; `None` takes the color away.
+    pub color: Option<Color>,
     /// Edges: what is made of them, and its size in mm.
     pub edge_shape: EdgeShape,
     pub edge_size: f64,
@@ -357,6 +363,8 @@ impl Default for Tools {
             axis_lock: None,
             shift_lock: None,
             boolean_op: BooleanOp::Subtract,
+            boolean_colors: BooleanColors::Keep,
+            color: Some(Color([0xD9, 0x2B, 0x2B])),
             edge_shape: EdgeShape::Chamfer,
             edge_size: 1.0,
             edge_whole: false,
@@ -464,8 +472,10 @@ pub struct Cursor {
     pub body: Option<EntityId>,
     /// The sharp Edge under it: its Body and its number there.
     pub edge: Option<(EntityId, usize)>,
-    /// Edges: a click takes all of the Body.
+    /// Edges and Color: a click takes all of the Body.
     pub whole: bool,
+    /// Color: a click takes up the color that is there.
+    pub picks_color: bool,
     /// What a click there selects.
     pub entity: Option<EntityId>,
     pub selection: Vec<EntityId>,
@@ -596,6 +606,7 @@ impl Tools {
         self.copy = false;
         self.place_back = false;
         self.edge_whole = false;
+        self.boolean_colors = BooleanColors::Keep;
         self.hint()
     }
 
@@ -771,6 +782,9 @@ impl Tools {
                 tr!("Push/Pull: click a face, move the mouse, click or type a distance + Enter").into()
             }
             ToolKind::Edges => self.edges_hint(),
+            ToolKind::Color => {
+                tr!("Color: click a face · Shift+click: the whole body · Alt+click: take up its color · with a selection, choosing a color in the card colors it").into()
+            }
             ToolKind::Move => {
                 tr!("Move: click a point on a body or sketch face to pick it up · Alt toggles copy").into()
             }
@@ -1460,6 +1474,7 @@ impl Tools {
             ToolKind::Select => return Step::Select,
             ToolKind::Drop | ToolKind::LayFlat => return self.place_click(at),
             ToolKind::Edges => return self.pick_edges(at),
+            ToolKind::Color => return self.color_click(at),
             ToolKind::Section if self.section_mode == SectionMode::Pins => return Step::Pin,
             ToolKind::Rectangle => {
                 let Some(i) = at.inference else {
@@ -1701,6 +1716,47 @@ impl Tools {
         };
         self.pending = Some(pending);
         say(hint)
+    }
+
+    /// Colors the Face under the cursor or its whole Body, or takes up the
+    /// color there. In a Mesh Body each triangle is a Face, so it is always
+    /// the whole Body.
+    fn color_click(&mut self, at: &Cursor) -> Step {
+        let Some(hit) = at.hover else {
+            return Step::Wait;
+        };
+        let Some(body) = hit.body.and_then(|b| at.scene.body(b)) else {
+            return say(tr!(
+                "only bodies have colors: pull this face into a body first"
+            ));
+        };
+        let face = body.mesh.face_index(hit.face);
+        let own = face.and_then(|i| body.mesh.faces[i].color);
+        if at.picks_color {
+            self.color = own.or(body.color);
+            return match self.color {
+                Some(color) => Step::Say(tr!("took up {color}", color = color)),
+                None => say(tr!("took up: no color")),
+            };
+        }
+        let whole = at.whole || body.kind == BodyKind::Mesh;
+        let done = if whole {
+            body.color == self.color && !body.mesh.has_face_colors()
+        } else {
+            own.or(body.color) == self.color
+        };
+        if done {
+            return Step::Wait;
+        }
+        if !whole && self.color.is_none() && own.is_none() {
+            return say(tr!(
+                "this face has the color of its body · Shift+click takes that away"
+            ));
+        }
+        self.run(Command::SetColor(SetColor {
+            ids: vec![if whole { body.id } else { hit.face }],
+            color: self.color,
+        }))
     }
 
     /// Goes on with the `pending` operation, or ends it.
@@ -2141,6 +2197,7 @@ impl Tools {
                         tool,
                         also: Vec::new(),
                         keep_tool: false,
+                        colors: self.boolean_colors,
                     }));
                 }
             }
@@ -2154,6 +2211,7 @@ impl Tools {
                             tool,
                             also: others.collect(),
                             keep_tool: false,
+                            colors: self.boolean_colors,
                         })
                     });
                 }
@@ -2719,6 +2777,7 @@ mod tests {
             body: None,
             edge: None,
             whole: false,
+            picks_color: false,
             entity: None,
             selection: Vec::new(),
         }
@@ -2783,6 +2842,7 @@ mod tests {
             ToolKind::Boolean,
             ToolKind::PushPull,
             ToolKind::Section,
+            ToolKind::Color,
         ] {
             let mut tools = Tools::default();
             tools.set_tool(tool);

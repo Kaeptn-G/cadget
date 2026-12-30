@@ -15,5 +15,16 @@
   "Blue": "Blau",
   "Purple": "Lila",
   "Pink": "Rosa",
+  "Color: click a face · Shift+click: the whole body · Alt+click: take up its color · with a selection, choosing a color in the card colors it": "Farbe: Fläche anklicken · Shift+Klick: der ganze Körper · Alt+Klick: Farbe aufnehmen · mit einer Auswahl färbt die Wahl in der Karte sie gleich",
+  "only bodies have colors: pull this face into a body first": "nur Körper haben Farben: Zieh diese Fläche erst zu einem Körper auf",
+  "took up {color}": "{color} aufgenommen",
+  "took up: no color": "aufgenommen: keine Farbe",
+  "this face has the color of its body · Shift+click takes that away": "diese Fläche hat die Farbe ihres Körpers · Shift+Klick nimmt sie weg",
+  "Keep colors": "Farben behalten",
+  "Each part keeps its color, cut faces get that of the base": "Jeder Teil behält seine Farbe, Schnittflächen bekommen die des Grundkörpers",
+  "All like the base": "Alles wie der Grundkörper",
+  "The whole result in the color of the base": "Das ganze Ergebnis in der Farbe des Grundkörpers",
+  "All like the other": "Alles wie der andere",
+  "The whole result in the color of the other body": "Das ganze Ergebnis in der Farbe des anderen Körpers",
   "exported {n} triangles to {file} · STL has no colors, 3MF keeps them": "{n} Dreiecke nach {file} exportiert · STL kennt keine Farben, 3MF behält sie"
 }

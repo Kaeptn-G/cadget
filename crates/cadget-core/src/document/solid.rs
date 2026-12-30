@@ -2,7 +2,8 @@
 
 use super::finite;
 use super::transform::{RIGID, rotation, transform_entities, turn_axis};
-use crate::boolean::BooleanOp;
+use crate::boolean::{BooleanColors, BooleanOp};
+use crate::color::Color;
 use crate::command::{Boolean, CommandError, Delete, Outcome, PushPull, RotateFace, ScaleFace};
 use crate::import::TriMesh;
 use crate::mesh::FaceMesh;
@@ -17,8 +18,15 @@ pub(super) fn boolean(scene: &mut Scene, c: &Boolean) -> Result<Outcome, Command
         modified: vec![c.target],
         ..Default::default()
     };
+    // The one color of all, taken before the first Body is gone.
+    let of = |id| (scene.body(id).map(|b| b.color)).ok_or(CommandError::NotFound(id));
+    let single = match c.colors {
+        BooleanColors::Keep => None,
+        BooleanColors::Target => Some(of(c.target)?),
+        BooleanColors::Tool => Some(of(c.tool)?),
+    };
     for &tool in std::iter::once(&c.tool).chain(&c.also) {
-        apply_tool(scene, c, tool)?;
+        apply_tool(scene, c, tool, single)?;
         if !c.keep_tool {
             outcome.removed.push(tool);
         }
@@ -26,8 +34,14 @@ pub(super) fn boolean(scene: &mut Scene, c: &Boolean) -> Result<Outcome, Command
     Ok(outcome)
 }
 
-/// One step of a Boolean: `tool` applied to the target.
-fn apply_tool(scene: &mut Scene, c: &Boolean, tool_id: EntityId) -> Result<(), CommandError> {
+/// One step of a Boolean: `tool` applied to the target. With `single` both
+/// are in that color, so flush Faces become one.
+fn apply_tool(
+    scene: &mut Scene,
+    c: &Boolean,
+    tool_id: EntityId,
+    single: Option<Option<Color>>,
+) -> Result<(), CommandError> {
     if c.target == tool_id {
         return Err(CommandError::Invalid(
             "target and tool must be different Bodies".into(),
@@ -40,6 +54,14 @@ fn apply_tool(scene: &mut Scene, c: &Boolean, tool_id: EntityId) -> Result<(), C
         .ok_or(CommandError::NotFound(c.target))?;
     let tool = scene.body(tool_id).ok_or(CommandError::NotFound(tool_id))?;
     let (mut target, mut tool) = (scene.bodies[ti].clone(), tool.clone());
+    if let Some(color) = single {
+        for b in [&mut target, &mut tool] {
+            b.color = color;
+            if b.mesh.has_face_colors() {
+                Arc::make_mut(&mut b.mesh).set_face_colors(None);
+            }
+        }
+    }
     match c.op {
         BooleanOp::Union => keep_colors(&mut target, &mut tool),
         // The new surface has the color of the target.

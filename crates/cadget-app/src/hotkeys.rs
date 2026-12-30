@@ -95,6 +95,7 @@ actions! {
         Tape "tape", of(Icon::Tape).name, [of(Icon::Tape).key];
         Boolean "boolean", of(Icon::Boolean).name, [of(Icon::Boolean).key];
         Section "section", of(Icon::Section).name, [of(Icon::Section).key];
+        Color "color", of(Icon::Color).name, [of(Icon::Color).key];
         SectionFlip "section_flip", "Section: show the other side", [];
         SectionCut "section_cut", "Section: cut", [];
         Templates "templates", of(Icon::Templates).name, [of(Icon::Templates).key];

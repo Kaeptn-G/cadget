@@ -289,6 +289,7 @@ fn a_repaired_body_with_touching_parts_goes_on_working() {
         tool,
         also: vec![],
         keep_tool: false,
+        colors: Default::default(),
     }))
     .unwrap();
     assert!(body(&doc, id).mesh.check_manifold().is_ok());
@@ -808,6 +809,7 @@ fn what_booleans_make_does_not_cross_itself() {
             tool,
             also: vec![],
             keep_tool: false,
+            colors: Default::default(),
         });
         doc.execute(&cmd).unwrap();
         let report = body(&doc, target).cached().report();

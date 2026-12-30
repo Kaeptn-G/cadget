@@ -98,6 +98,7 @@ fn a_sphere_can_be_subtracted_from_a_box() {
         tool: ball,
         also: vec![],
         keep_tool: false,
+        colors: Default::default(),
     }))
     .unwrap();
     let mesh = &doc.scene().body(block).unwrap().mesh;

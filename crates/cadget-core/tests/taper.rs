@@ -231,6 +231,7 @@ fn cones_work_in_booleans() {
         tool: plate,
         also: vec![],
         keep_tool: false,
+        colors: Default::default(),
     }))
     .unwrap();
     assert!(near(body(&doc).mesh.volume(), PI * 25.0 * 10.0 / 3.0));

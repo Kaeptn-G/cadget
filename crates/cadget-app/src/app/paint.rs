@@ -30,6 +30,9 @@ impl CadgetApp {
                 ToolKind::Edges if self.hover_sharp.is_none() && !self.takes_whole_body() => {
                     self.hover.filter(|h| h.body.is_some()).map(|h| h.face)
                 }
+                ToolKind::Color if self.body_to_color().is_none() => {
+                    self.hover.filter(|h| h.body.is_some()).map(|h| h.face)
+                }
                 ToolKind::LayFlat => self.hover.filter(|h| h.body.is_some()).map(|h| h.face),
                 ToolKind::Drop if self.tools.pending.is_some() => {
                     self.hover.filter(|h| h.body.is_some()).map(|h| h.face)
@@ -50,6 +53,7 @@ impl CadgetApp {
                 (ToolKind::Section, ..) if self.chooses_cut_body() => {
                     self.cut_body_at_cursor().into_iter().collect()
                 }
+                (ToolKind::Color, ..) => self.body_to_color().into_iter().collect(),
                 (ToolKind::Boolean, None, _) => self.hovered_body().into_iter().collect(),
                 (
                     ToolKind::Select

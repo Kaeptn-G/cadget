@@ -191,6 +191,7 @@ impl CadgetApp {
         let tool_card = match self.tools.tool {
             ToolKind::Boolean => Some("cadget boolean ops"),
             ToolKind::Scale => Some("cadget scale"),
+            ToolKind::Color => Some("cadget color"),
             ToolKind::Section if self.tools.section.is_some() => Some("cadget section"),
             ToolKind::Templates if self.tools.template.is_some() => Some("cadget template in hand"),
             ToolKind::Templates => Some("cadget templates"),

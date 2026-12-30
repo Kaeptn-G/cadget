@@ -185,6 +185,10 @@ pub struct Boolean {
     /// Keep the tool Bodies (default false).
     #[serde(default)]
     pub keep_tool: bool,
+    /// keep (default) the colors of the Bodies, or give all of the result the color of the
+    /// target or of the tool Body, also where Faces had one of their own.
+    #[serde(default)]
+    pub colors: crate::boolean::BooleanColors,
 }
 
 /// Cut Bodies in two along the plane through `point` with `normal`. The part behind the

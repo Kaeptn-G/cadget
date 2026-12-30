@@ -94,6 +94,20 @@ same; for another size do the other edges after them.</td></tr>
 <tr><th>Later</th><td>The size cannot be changed afterwards, only undone. So round the edges last.</td></tr>
 </table>
 
+<h2 id="color">Colors</h2>
+<p>Press <kbd>I</kbd>, choose a color in the card and click a face. A 3MF file keeps the colors, and your slicer asks
+which filament to use for each. An STL file has none.</p>
+<table>
+<tr><th><kbd>Shift</kbd> + click</th><td>Color the whole body. Its faces lose the colors they had.</td></tr>
+<tr><th><kbd>Alt</kbd> + click</th><td>Take up the color that is there, to use it elsewhere.</td></tr>
+<tr><th>With a selection</th><td>All selected bodies and groups get the color as soon as you choose it.</td></tr>
+<tr><th>No color</th><td>A face gets the color of its body again, a body looks as it did at first.</td></tr>
+<tr><th>Imported meshes</th><td>A body made of triangles only takes a color as a whole.</td></tr>
+<tr><th>Outliner</th><td>The dot beside a body or a group shows its color. Click it to choose another; if several are selected, all of them get it.</td></tr>
+<tr><th>Boolean</th><td>Every part keeps its color, and a hole gets that of the base. If the colors differ, the card also offers
+<b>All like the base</b> and <b>All like the other</b>.</td></tr>
+</table>
+
 <h2 id="view">View</h2>
 <table>
 <tr><th>Wheel</th><td>Zoom towards the cursor.</td></tr>
@@ -117,8 +131,6 @@ same; for another size do the other edges after them.</td></tr>
 <tr><th><kbd>Delete</kbd></th><td>Delete what is selected.</td></tr>
 <tr><th><kbd>Ctrl</kbd>+<kbd>G</kbd></th><td>Make a group; with <kbd>Shift</kbd>, take it apart.</td></tr>
 <tr><th>Double click</th><td>Open a group to work inside it.</td></tr>
-<tr><th>Color</th><td>Click the dot beside a body or a group in the <b>Outliner</b>. If several are selected, all of them get the color.
-A 3MF file keeps it, an STL file does not.</td></tr>
 <tr><th><kbd>Ctrl</kbd>+<kbd>Z</kbd></th><td>Undo; with <kbd>Shift</kbd>, redo.</td></tr>
 </table>
 

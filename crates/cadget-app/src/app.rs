@@ -49,6 +49,7 @@ use crate::tools::{
 };
 
 mod chrome;
+mod color;
 mod edges;
 mod files;
 mod keys;
@@ -688,6 +689,7 @@ impl CadgetApp {
             body: self.hovered_body(),
             edge: self.hover_sharp,
             whole: self.takes_whole_body(),
+            picks_color: self.modifiers.alt,
             entity: self.hovered_entity(),
             selection: self.selection.clone(),
         }
@@ -1011,7 +1013,7 @@ impl CadgetApp {
             }
             A::SetColor(id, color) => {
                 let ids = self.with_selection(id);
-                self.execute(Command::SetColor(SetColor { ids, color }));
+                self.color_all(ids, color);
             }
             A::Repair(id) => self.repair(id),
             A::Separate(id) if self.selection.contains(&id) => self.separate_selection(),
