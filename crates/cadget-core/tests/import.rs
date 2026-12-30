@@ -112,6 +112,7 @@ fn import(
         keep_position,
         kind,
         separate: false,
+        ..Default::default()
     }))
     .map(|o| o.created[0])
 }

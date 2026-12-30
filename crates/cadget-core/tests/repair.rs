@@ -132,6 +132,7 @@ impl Soup {
             keep_position: true,
             kind: ImportKind::Auto,
             separate,
+            ..Default::default()
         })
     }
 }

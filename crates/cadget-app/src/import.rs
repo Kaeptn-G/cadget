@@ -322,6 +322,7 @@ mod tests {
             keep_position: false,
             kind: ImportKind::Auto,
             separate: false,
+            ..Default::default()
         });
         (name.into(), Ok(command))
     }

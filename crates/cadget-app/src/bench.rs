@@ -95,6 +95,7 @@ fn a_million_triangles() {
             keep_position: false,
             kind: ImportKind::Auto,
             separate: false,
+            ..Default::default()
         }))
         .unwrap()
         .created[0]
@@ -201,6 +202,7 @@ fn repairing_a_million_triangles() {
         keep_position: true,
         kind: ImportKind::Auto,
         separate: false,
+        ..Default::default()
     };
     time("count the parts, before an import asks", || {
         mesh.part_count()
@@ -244,6 +246,7 @@ fn repairing_a_million_triangles() {
         keep_position: true,
         kind: ImportKind::Mesh,
         separate: false,
+        ..Default::default()
     };
     let id = doc.execute(&Command::ImportMesh(cup)).unwrap().created[0];
     let body = doc.scene().body(id).unwrap().clone();
@@ -274,6 +277,7 @@ fn repairing_a_million_triangles() {
         keep_position: true,
         kind: ImportKind::Auto,
         separate: false,
+        ..Default::default()
     };
     let id = doc.execute(&Command::ImportMesh(both)).unwrap().created[0];
     let body = doc.scene().body(id).unwrap().clone();
@@ -313,6 +317,7 @@ fn hidden_edges_behind_a_million_triangles() {
         keep_position: true,
         kind: ImportKind::Auto,
         separate: false,
+        ..Default::default()
     }))
     .unwrap();
     let scene = doc.scene();

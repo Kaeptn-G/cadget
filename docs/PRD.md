@@ -99,7 +99,7 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   match them to filaments. A Body without any color refers to none; the plain Faces of a Body with colored ones are
   written in light gray, as the format wants a color for all of its triangles then. Cadget knows no filaments, because which of them are
   loaded is up to the slicer. STL has no colors: the status line says so when some are lost.
-- 3MF import is not supported yet.
+- 3MF import is not supported yet (#25). `import_mesh` already takes a color for the Body and one for each triangle.
 - Performance target: a 1-million-triangle STL renders smoothly.
 
 ### Navigation and hotkeys

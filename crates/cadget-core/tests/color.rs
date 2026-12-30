@@ -123,6 +123,7 @@ fn separated_parts_keep_the_color() {
         keep_position: true,
         kind: Default::default(),
         separate: false,
+        ..Default::default()
     });
     let id = doc.execute(&import).unwrap().created[0];
     paint(&mut doc, id, Some(RED));
@@ -373,4 +374,31 @@ fn a_rounded_corner_goes_by_the_edges_that_meet_there() {
     let mut and_another = corner.clone();
     and_another.push([0.0, 0.0, 5.0]);
     assert_eq!(rounded(corner), rounded(and_another));
+}
+
+#[test]
+fn an_imported_mesh_brings_its_colors() {
+    let mut from = Document::new();
+    let id = cube(&mut from, 0.0);
+    let mesh = &from.scene().body(id).unwrap().mesh;
+    let triangles: Vec<[u32; 3]> = mesh.triangles().iter().map(|t| t.v).collect();
+    let up = |t: &[u32; 3]| t.iter().all(|i| mesh.vertices[*i as usize].z == 10.0);
+    let mut import = ImportMesh {
+        vertices: mesh.vertices.iter().map(|v| v.to_array()).collect(),
+        colors: triangles.iter().map(|t| up(t).then_some(BLUE)).collect(),
+        triangles,
+        color: Some(RED),
+        ..Default::default()
+    };
+    let mut doc = Document::new();
+    let id = doc
+        .execute(&Command::ImportMesh(import.clone()))
+        .unwrap()
+        .created[0];
+    let body = doc.scene().body(id).unwrap();
+    assert_eq!((body.color, body.mesh.faces.len()), (Some(RED), 6));
+    assert_eq!(count(&doc, id, Some(BLUE)), 1);
+    import.colors.pop();
+    let e = doc.execute(&Command::ImportMesh(import)).unwrap_err();
+    assert!(e.to_string().contains("one entry for each triangle"));
 }

@@ -18,12 +18,15 @@ use std::sync::Arc;
 const NOT_SEVERAL: &str = "no Body here holds several closed parts (repair parts with holes first)";
 
 /// The welded, cleaned and oriented mesh, with its Edges.
-pub(crate) fn cleaned(
-    vertices: &[[f64; 3]],
-    triangles: &[[u32; 3]],
-) -> Result<(TriMesh, TriEdges), CommandError> {
+pub(crate) fn cleaned(c: &ImportMesh) -> Result<(TriMesh, TriEdges), CommandError> {
+    let (vertices, triangles) = (&c.vertices, &c.triangles);
     if triangles.is_empty() {
         return Err(CommandError::Invalid("the mesh has no triangles".into()));
+    }
+    if !c.colors.is_empty() && c.colors.len() != triangles.len() {
+        return Err(CommandError::Invalid(
+            "colors must have one entry for each triangle, or none at all".into(),
+        ));
     }
     for v in vertices {
         finite(v)?;
@@ -39,7 +42,7 @@ pub(crate) fn cleaned(
     let mut mesh = TriMesh {
         vertices: vertices.iter().map(|v| DVec3::from_array(*v)).collect(),
         triangles: triangles.to_vec(),
-        colors: Vec::new(),
+        colors: c.colors.clone(),
     }
     .weld();
     mesh.drop_bad_triangles();
@@ -70,7 +73,7 @@ pub(super) fn import_mesh(scene: &mut Scene, c: &ImportMesh) -> Result<Outcome, 
         Some(n) => name_arg(n)?,
         None => "Imported body".into(),
     };
-    let (mut mesh, edges) = cleaned(&c.vertices, &c.triangles)?;
+    let (mut mesh, edges) = cleaned(c)?;
     if !c.keep_position {
         let (mut lo, mut hi) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
         for v in &mesh.vertices {
@@ -85,7 +88,8 @@ pub(super) fn import_mesh(scene: &mut Scene, c: &ImportMesh) -> Result<Outcome, 
     if c.separate {
         let parts = mesh.clone().parts();
         if parts.parts.len() > 1 {
-            let bodies = part_bodies(scene, &parts, &name, c.kind)?;
+            let mut bodies = part_bodies(scene, &parts, &name, c.kind)?;
+            bodies.iter_mut().for_each(|b| b.color = c.color);
             return Ok(Outcome {
                 created: add_parts(scene, bodies, name, None),
                 ..Default::default()
@@ -100,7 +104,7 @@ pub(super) fn import_mesh(scene: &mut Scene, c: &ImportMesh) -> Result<Outcome, 
         kind,
         mesh: Arc::new(faces),
         hidden: false,
-        color: None,
+        color: c.color,
     });
     Ok(Outcome {
         created: vec![id],

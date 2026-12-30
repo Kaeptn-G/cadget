@@ -154,6 +154,7 @@
   "invalid file: {error}": "ungültige Datei: {error}",
   "scene has nothing to export": "es gibt nichts zu exportieren",
   "body '{name}' is not manifold: {error}": "der Körper „{name}“ ist nicht manifold: {error}",
+  "colors must have one entry for each triangle, or none at all": "colors braucht einen Eintrag für jedes Dreieck oder gar keinen",
   "the STL file has no triangles": "die STL-Datei enthält keine Dreiecke",
   "unsupported project: {format} v{version} (this build reads up to v{known})": "dieses Projekt kann diese Version nicht lesen: {format} v{version} (lesbar bis v{known})",
   "body '{name}': {error}": "Körper „{name}“: {error}",

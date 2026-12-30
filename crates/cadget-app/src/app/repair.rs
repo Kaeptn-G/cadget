@@ -315,6 +315,7 @@ mod tests {
             keep_position: true,
             kind: ImportKind::Auto,
             separate: false,
+            ..Default::default()
         });
         h.app.session().doc.execute(&cmd).unwrap().created[0]
     }

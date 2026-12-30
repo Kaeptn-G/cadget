@@ -658,6 +658,7 @@ mod tests {
                 keep_position: true,
                 kind: ImportKind::Auto,
                 separate: false,
+                ..Default::default()
             }),
         );
         let refused = export(doc.scene(), false);

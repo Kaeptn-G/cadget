@@ -196,6 +196,7 @@ fn waves(doc: &mut Document, n: u32) -> EntityId {
         keep_position: true,
         kind: ImportKind::Mesh,
         separate: false,
+        ..Default::default()
     };
     doc.execute(&Command::ImportMesh(import)).unwrap().created[0]
 }

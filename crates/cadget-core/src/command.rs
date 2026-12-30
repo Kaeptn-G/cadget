@@ -339,7 +339,7 @@ pub enum ImportKind {
 /// its lowest point at z = 0 and centred on the origin in x and y. An Editable Body can
 /// be push/pulled and drawn on; a Mesh Body (kind "mesh" in get_scene) can be moved,
 /// rotated, scaled, deleted and used in booleans. Use repair for meshes with holes.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ImportMesh {
     /// Name of the Body; default "Imported body".
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -358,13 +358,19 @@ pub struct ImportMesh {
     /// `name`, as separate does; `created` then lists the Group first. Default false: one Body.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub separate: bool,
+    /// The color of the Body as "#RRGGBB"; default none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
+    /// Colors of single triangles, one entry for each, null for that of the Body; omit it if
+    /// none differs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<Option<Color>>,
 }
 
 impl ImportMesh {
     /// How many closed parts the mesh holds; 1 if it is one Body in any case.
     pub fn part_count(&self) -> usize {
-        crate::document::cleaned(&self.vertices, &self.triangles)
-            .map_or(1, |(mesh, _)| mesh.parts().closed.max(1))
+        crate::document::cleaned(self).map_or(1, |(mesh, _)| mesh.parts().closed.max(1))
     }
 }
 

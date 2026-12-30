@@ -151,6 +151,7 @@ pub fn import_command(r: impl Read + Seek, name: &str) -> Result<Command, IoErro
         keep_position: false,
         kind: ImportKind::Auto,
         separate: false,
+        ..Default::default()
     }))
 }
 
@@ -274,6 +275,7 @@ mod tests {
             keep_position: true,
             kind: ImportKind::Auto,
             separate: false,
+            ..Default::default()
         }))
         .unwrap();
         assert_eq!(
