@@ -1,6 +1,8 @@
-//! Commands on Groups, names and visibility.
+//! Commands on Groups, names, visibility and colors.
 
-use crate::command::{CommandError, MakeGroup, Outcome, Rename, SetGroup, SetVisible, Ungroup};
+use crate::command::{
+    CommandError, MakeGroup, Outcome, Rename, SetColor, SetGroup, SetVisible, Ungroup,
+};
 use crate::scene::{EntityId, Group, Scene};
 
 /// Checks that `ids` is a non-empty list of distinct Bodies and Groups.
@@ -183,6 +185,18 @@ pub(super) fn set_visible(scene: &mut Scene, c: &SetVisible) -> Result<Outcome, 
     }
     Ok(Outcome {
         modified: c.ids.clone(),
+        ..Default::default()
+    })
+}
+
+pub(super) fn set_color(scene: &mut Scene, c: &SetColor) -> Result<Outcome, CommandError> {
+    bodies_or_groups(scene, &c.ids)?;
+    let modified = scene.bodies_in(&c.ids);
+    for b in scene.bodies.iter_mut().filter(|b| modified.contains(&b.id)) {
+        b.color = c.color;
+    }
+    Ok(Outcome {
+        modified,
         ..Default::default()
     })
 }

@@ -100,6 +100,7 @@ pub(super) fn draw_sphere(scene: &mut Scene, c: &DrawSphere) -> Result<Outcome, 
         kind: BodyKind::Editable,
         mesh: Arc::new(mesh),
         hidden: false,
+        color: None,
     });
     Ok(Outcome {
         created: vec![id],

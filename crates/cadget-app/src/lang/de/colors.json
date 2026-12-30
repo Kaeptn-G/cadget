@@ -1,0 +1,19 @@
+{
+  "Color": "Farbe",
+  "No color": "Keine Farbe",
+  "Other color": "Andere Farbe",
+  "Use this color": "Diese Farbe nehmen",
+  "White": "Weiß",
+  "Gray": "Grau",
+  "Black": "Schwarz",
+  "Brown": "Braun",
+  "Red": "Rot",
+  "Orange": "Orange",
+  "Yellow": "Gelb",
+  "Green": "Grün",
+  "Turquoise": "Türkis",
+  "Blue": "Blau",
+  "Purple": "Lila",
+  "Pink": "Rosa",
+  "exported {n} triangles to {file} · STL has no colors, 3MF keeps them": "{n} Dreiecke nach {file} exportiert · STL kennt keine Farben, 3MF behält sie"
+}

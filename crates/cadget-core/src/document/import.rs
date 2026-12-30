@@ -99,6 +99,7 @@ pub(super) fn import_mesh(scene: &mut Scene, c: &ImportMesh) -> Result<Outcome, 
         kind,
         mesh: Arc::new(faces),
         hidden: false,
+        color: None,
     });
     Ok(Outcome {
         created: vec![id],
@@ -146,6 +147,7 @@ fn part_bodies(
     Ok(out)
 }
 
+/// The Body of part `i`, without a color.
 fn part_body(scene: &mut Scene, name: &str, i: usize, kind: BodyKind, mesh: FaceMesh) -> Body {
     Body {
         id: scene.alloc_id(),
@@ -153,6 +155,7 @@ fn part_body(scene: &mut Scene, name: &str, i: usize, kind: BodyKind, mesh: Face
         kind,
         mesh: Arc::new(mesh),
         hidden: false,
+        color: None,
     }
 }
 
@@ -194,7 +197,7 @@ pub(super) fn separate(scene: &mut Scene, c: &Separate) -> Result<Outcome, Comma
         let body = scene.bodies[body_index(scene, id)?].clone();
         let whole = body.cached().is_closed();
         let mesh = TriMesh::from_faces(&body.mesh);
-        let bodies = if whole {
+        let mut bodies: Vec<Body> = if whole {
             // Its vertices tell already which parts only touch.
             let parts = mesh.parts();
             if parts.parts.len() < 2 {
@@ -221,6 +224,9 @@ pub(super) fn separate(scene: &mut Scene, c: &Separate) -> Result<Outcome, Comma
             }
             part_bodies(scene, &parts, &body.name, ImportKind::Auto)?
         };
+        for b in &mut bodies {
+            b.color = body.color;
+        }
         let created = add_parts(scene, bodies, body.name, Some(id));
         outcome.created.extend(created);
         outcome.removed.push(id);

@@ -152,9 +152,9 @@ fn render_draws(
 mod tests {
     use super::*;
     use cadget_core::EntityId;
-    use cadget_core::command::{DrawRectangle, PushPull};
+    use cadget_core::command::{DrawRectangle, PushPull, SetColor};
     use cadget_core::section::Section;
-    use cadget_core::{Command, Document};
+    use cadget_core::{Color, Command, Document};
 
     fn add_box(doc: &mut Document, lo: [f64; 3], size: f64) {
         let face = doc
@@ -231,6 +231,26 @@ mod tests {
         for (shown, wanted) in rgba.iter().zip(Palette::light().background) {
             assert!((f32::from(*shown) - wanted * 255.0).abs() <= 1.5);
         }
+    }
+
+    #[test]
+    fn a_body_shows_its_own_color() {
+        let mut doc = Document::new();
+        add_box(&mut doc, [0.0; 3], 20.0);
+        let Some(plain) = pixels(doc.scene(), false) else {
+            return;
+        };
+        let red = |rgba: &[u8]| {
+            let is_red = |p: &&[u8]| p[0] > 60 && u32::from(p[0]) > 3 * u32::from(p[1]);
+            rgba.chunks(4).filter(is_red).count()
+        };
+        assert_eq!(red(&plain), 0);
+        let ids = vec![doc.scene().bodies[0].id];
+        let color = Some(Color([255, 0, 0]));
+        doc.execute(&Command::SetColor(SetColor { ids, color }))
+            .unwrap();
+        let colored = pixels(doc.scene(), false).unwrap();
+        assert!(red(&colored) > 1000, "{} pixels", red(&colored));
     }
 
     #[test]

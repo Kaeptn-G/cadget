@@ -31,7 +31,9 @@ const SHADER: &str = r#"
 struct Uniforms { view_proj: mat4x4<f32>, light_dir: vec4<f32>, body_color: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 
-struct Draw { model: mat4x4<f32>, tint: vec4<f32>, section: vec4<f32>, nearer: vec4<f32> };
+struct Draw {
+    model: mat4x4<f32>, tint: vec4<f32>, section: vec4<f32>, nearer: vec4<f32>, color: vec4<f32>,
+};
 @group(1) @binding(0) var<uniform> d: Draw;
 
 // Height above the section plane; 0 without one. What lies within SECTION_EPS
@@ -94,7 +96,8 @@ struct BOut { @builtin(position) clip: vec4<f32>, @location(0) world: vec3<f32> 
     if (h > SECTION_EPS || (away && h > -SECTION_EPS)) { discard; }
     let n = c * inverseSqrt(max(dot(c, c), 1e-30));
     let light = 0.38 + 0.62 * abs(dot(n, u.light_dir.xyz));
-    let rgb = mix(u.body_color.rgb, d.tint.rgb, d.tint.a);
+    let own = mix(u.body_color.rgb, d.color.rgb, d.color.a);
+    let rgb = mix(own, d.tint.rgb, d.tint.a);
     // Opacity in body_color.a: 1 normally, less when seeing through Bodies,
     // where highlighted Faces stay denser than the rest.
     let alpha = mix(u.body_color.a, 1.0, 0.5 * d.tint.a);
@@ -410,7 +413,7 @@ impl Renderer {
         if on != self.transparent {
             self.transparent = on;
             // Body edges carry their colour.
-            if self.palette.edge != self.palette.glass_edge {
+            if self.palette.edge != self.palette.glass_edge || self.bodies.any_dark() {
                 self.bodies = BodyCache::default();
             }
         }
@@ -445,6 +448,7 @@ impl Renderer {
         let mut palette = self.palette;
         if self.transparent {
             palette.edge = palette.glass_edge;
+            palette.edge_on_dark = palette.glass_edge;
         }
         let built = self
             .bodies
@@ -502,7 +506,8 @@ impl Renderer {
                 offset: uniforms.len() as u32 * self.draw_stride,
             });
             let section = section.as_ref().and_then(|s| s.of_body(d.body));
-            uniforms.push(DrawUniform::of(d).cut_by(section));
+            let color = scene.body(d.body).and_then(|b| b.color);
+            uniforms.push(DrawUniform::of(d).colored(color).cut_by(section));
             if d.face.is_none()
                 && let Some(s) = section
                 && let Some(s) = section_before(s, d.model)

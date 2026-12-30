@@ -32,6 +32,7 @@ fn every_tool_has_an_object_schema_and_description() {
         "set_group",
         "rename",
         "set_visible",
+        "set_color",
         "import_mesh",
         "convert_body",
         "repair",

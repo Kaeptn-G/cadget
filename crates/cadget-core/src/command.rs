@@ -8,6 +8,7 @@ use std::sync::Arc;
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 
+use crate::color::Color;
 use crate::outline::Outline;
 use crate::scene::{EntityId, Scene};
 
@@ -38,6 +39,7 @@ pub enum Command {
     SetGroup(SetGroup),
     Rename(Rename),
     SetVisible(SetVisible),
+    SetColor(SetColor),
     ImportMesh(ImportMesh),
     ConvertBody(ConvertBody),
     Repair(Repair),
@@ -296,6 +298,18 @@ pub struct SetVisible {
     /// Ids of Bodies and Groups.
     pub ids: Vec<EntityId>,
     pub visible: bool,
+}
+
+/// Give Bodies a color, for prints in several colors. A Group passes it on to every Body in
+/// it. export_3mf writes the colors, STL has none. get_scene shows them as `color`. A union or
+/// a cut keeps the color of the target, copies and separated parts that of the original.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SetColor {
+    /// Ids of Bodies and Groups.
+    pub ids: Vec<EntityId>,
+    /// The color as "#RRGGBB"; omit it to take the color away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 /// Which kind of Body an import becomes.
@@ -654,6 +668,7 @@ impl Command {
             spec::<SetGroup>("set_group"),
             spec::<Rename>("rename"),
             spec::<SetVisible>("set_visible"),
+            spec::<SetColor>("set_color"),
             spec::<ImportMesh>("import_mesh"),
             spec::<ConvertBody>("convert_body"),
             spec::<Repair>("repair"),
@@ -706,6 +721,7 @@ impl Command {
             Command::SetGroup(_) => "set_group",
             Command::Rename(_) => "rename",
             Command::SetVisible(_) => "set_visible",
+            Command::SetColor(_) => "set_color",
             Command::ImportMesh(_) => "import_mesh",
             Command::ConvertBody(_) => "convert_body",
             Command::Repair(_) => "repair",

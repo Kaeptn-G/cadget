@@ -132,6 +132,7 @@ const GERMAN: &[(&str, &str)] = &[
     ("thread.json", include_str!("lang/de/thread.json")),
     ("edges.json", include_str!("lang/de/edges.json")),
     ("palette.json", include_str!("lang/de/palette.json")),
+    ("colors.json", include_str!("lang/de/colors.json")),
 ];
 
 /// What the German files say, for a test of the fonts.

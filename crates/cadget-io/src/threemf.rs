@@ -3,7 +3,7 @@
 
 use std::io::{self, BufWriter, Seek, Write};
 
-use cadget_core::{Body, EntityId, Scene};
+use cadget_core::{Body, Color, EntityId, Scene};
 
 use crate::project::zip_err;
 use crate::{IoError, refuse_non_manifold};
@@ -37,6 +37,9 @@ pub struct Written {
 /// for those in Groups inside it: slicers know objects and their parts, but
 /// no parts of parts. Any other Body becomes an object of its own. Every
 /// vertex is where it is in the scene, so nothing needs a transform.
+///
+/// The colors of Bodies are base materials; slicers offer to match them to
+/// filaments. A Body without a color refers to none.
 ///
 /// Refuses non-manifold Bodies like [`crate::scene_to_mesh`].
 pub fn write_3mf(
@@ -104,16 +107,34 @@ fn write_model(objects: &[(Option<&str>, Vec<&Body>)], w: &mut impl Write) -> io
     let mut written = Written::default();
     let mut last_id = 0;
     let mut items = Vec::new();
+    let mut colors: Vec<Color> = (objects.iter())
+        .flat_map(|(_, bodies)| bodies.iter().filter_map(|b| b.color))
+        .collect();
+    colors.sort_unstable();
+    colors.dedup();
+    if !colors.is_empty() {
+        last_id += 1;
+        writeln!(w, r#"<basematerials id="{last_id}">"#)?;
+        for c in &colors {
+            writeln!(w, r#"<base name="{c}" displaycolor="{c}"/>"#)?;
+        }
+        writeln!(w, "</basematerials>")?;
+    }
+    let materials = last_id;
     for (group, bodies) in objects {
         let first = last_id + 1;
         for body in bodies {
             last_id += 1;
-            written.triangles += write_body(body, last_id, w)?;
+            let color = body.color.map(|c| {
+                let index = colors.binary_search(&c).expect("collected above");
+                (materials, index)
+            });
+            written.triangles += write_body(body, last_id, color, w)?;
         }
         if let Some(name) = group {
             let parts = first..=last_id;
             last_id += 1;
-            write_object_tag(last_id, name, w)?;
+            write_object_tag(last_id, name, None, w)?;
             writeln!(w, "<components>")?;
             for part in parts {
                 writeln!(w, r#"<component objectid="{part}"/>"#)?;
@@ -131,9 +152,19 @@ fn write_model(objects: &[(Option<&str>, Vec<&Body>)], w: &mut impl Write) -> io
     Ok(written)
 }
 
-fn write_object_tag(id: usize, name: &str, w: &mut impl Write) -> io::Result<()> {
+/// `color` is the id of the materials and which of them it is.
+fn write_object_tag(
+    id: usize,
+    name: &str,
+    color: Option<(usize, usize)>,
+    w: &mut impl Write,
+) -> io::Result<()> {
     let name = escape(name);
-    writeln!(w, r#"<object id="{id}" type="model" name="{name}">"#)
+    write!(w, r#"<object id="{id}" type="model" name="{name}""#)?;
+    if let Some((materials, index)) = color {
+        write!(w, r#" pid="{materials}" pindex="{index}""#)?;
+    }
+    writeln!(w, ">")
 }
 
 /// Writes the Body as a mesh object and returns how many triangles it has.
@@ -141,8 +172,13 @@ fn write_object_tag(id: usize, name: &str, w: &mut impl Write) -> io::Result<()>
 /// Vertices keep the sharing they have in the Body. That is what makes it
 /// Manifold: merging all that are in the same place would join parts of a
 /// Body that only touch along an edge.
-fn write_body(body: &Body, id: usize, w: &mut impl Write) -> io::Result<usize> {
-    write_object_tag(id, &body.name, w)?;
+fn write_body(
+    body: &Body,
+    id: usize,
+    color: Option<(usize, usize)>,
+    w: &mut impl Write,
+) -> io::Result<usize> {
+    write_object_tag(id, &body.name, color, w)?;
     writeln!(w, "<mesh>\n<vertices>")?;
     let cached = body.cached();
     // Not allowed in the file; only a Body that is not Manifold has them.
@@ -196,7 +232,8 @@ mod tests {
     use super::*;
     use crate::TriangleMesh;
     use cadget_core::command::{
-        DrawCircle, DrawRectangle, ImportKind, ImportMesh, MakeGroup, PushPull, Rename, SetVisible,
+        DrawCircle, DrawRectangle, ImportKind, ImportMesh, MakeGroup, PushPull, Rename, SetColor,
+        SetVisible,
     };
     use cadget_core::{Command, DVec3, Document};
     use std::collections::HashMap;
@@ -207,6 +244,8 @@ mod tests {
     struct Object {
         id: usize,
         name: String,
+        /// The color its `pid` and `pindex` lead to.
+        color: Option<String>,
         mesh: TriangleMesh,
         components: Vec<usize>,
     }
@@ -259,6 +298,7 @@ mod tests {
         assert!(part("_rels/.rels").contains(r#"Target="/3D/3dmodel.model""#));
         let xml = part("3D/3dmodel.model");
         let (mut objects, mut items) = (Vec::<Object>::new(), Vec::new());
+        let (mut materials, mut colors) = (0, Vec::<String>::new());
         for tag in xml.split('<').skip(1) {
             let tag = tag.trim_end().trim_end_matches('>').trim_end_matches('/');
             let (kind, rest) = tag.split_once(' ').unwrap_or((tag, ""));
@@ -269,9 +309,15 @@ mod tests {
             }
             let id = |k: &str| attr[k].parse::<usize>().unwrap();
             match kind {
+                "basematerials" => materials = id("id"),
+                "base" => colors.push(attr["displaycolor"].into()),
                 "object" => objects.push(Object {
                     id: id("id"),
                     name: unescape(attr["name"]),
+                    color: attr.contains_key("pid").then(|| {
+                        assert_eq!(id("pid"), materials);
+                        colors[id("pindex")].clone()
+                    }),
                     ..Default::default()
                 }),
                 "vertex" => {
@@ -294,6 +340,7 @@ mod tests {
         }
         let mut ids: Vec<usize> = objects.iter().map(|o| o.id).collect();
         ids.dedup();
+        assert!(!ids.contains(&materials), "unique ids");
         assert!(ids.is_sorted() && ids.len() == objects.len(), "unique ids");
         Package {
             xml,
@@ -379,6 +426,36 @@ mod tests {
             );
             assert!((o.mesh.volume() - 500.0).abs() < 1e-9 && is_manifold(&o.mesh));
         }
+    }
+
+    #[test]
+    fn colors_are_materials_of_the_objects() {
+        let mut doc = Document::new();
+        let ids = [0.0, 20.0, 40.0, 60.0].map(|x| add_box(&mut doc, x, &format!("{x}")));
+        let (_, file) = export(doc.scene(), false).unwrap();
+        assert!(!file.xml.contains("basematerials"), "no colors, as before");
+        group(&mut doc, vec![ids[0], ids[1]], "Both");
+        let (red, blue) = (Color([217, 43, 43]), Color([43, 111, 217]));
+        for (id, color) in [(ids[0], red), (ids[1], blue), (ids[2], red)] {
+            let (ids, color) = (vec![id], Some(color));
+            run(&mut doc, Command::SetColor(SetColor { ids, color }));
+        }
+        let (_, file) = export(doc.scene(), false).unwrap();
+        let color = |name: &str| {
+            let o = file.objects.iter().find(|o| o.name == name).unwrap();
+            o.color.as_deref()
+        };
+        assert_eq!(
+            ["0", "20", "40", "60", "Both"].map(color),
+            [
+                Some("#D92B2B"),
+                Some("#2B6FD9"),
+                Some("#D92B2B"),
+                None,
+                None
+            ]
+        );
+        assert_eq!(file.xml.matches("<base ").count(), 2, "each color once");
     }
 
     #[test]

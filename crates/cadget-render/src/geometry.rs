@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::sync::{Arc, Weak};
 
 use cadget_core::section::Section;
-use cadget_core::{Body, BodyKind, EntityId, FaceMesh, Scene};
+use cadget_core::{Body, BodyKind, Color, EntityId, FaceMesh, Scene};
 
 use crate::Palette;
 
@@ -168,16 +168,20 @@ pub fn body_geometry(b: &Body, palette: &Palette) -> BodyGeometry {
         g.lines.push(v(a, glam::DVec3::ZERO, color));
         g.lines.push(v(c, glam::DVec3::ZERO, color));
     };
+    let edge = match b.color {
+        Some(c) if c.is_dark() => palette.edge_on_dark,
+        _ => palette.edge,
+    };
     let (sharp, problems) = cached.feature_edges();
     match b.kind {
         BodyKind::Editable => {
             for [a, c] in visible_edges(m) {
-                line(p(a), p(c), palette.edge);
+                line(p(a), p(c), edge);
             }
         }
         BodyKind::Mesh => {
             for [a, c] in sharp {
-                line(p(*a), p(*c), palette.edge);
+                line(p(*a), p(*c), edge);
             }
         }
     }
@@ -308,6 +312,8 @@ pub struct DrawUniform {
     pub section: [f32; 4],
     /// The first value brings the draw this much nearer in the depth buffer.
     pub nearer: [f32; 4],
+    /// The Body's own colour; all zero for the usual one.
+    pub color: [f32; 4],
 }
 
 impl DrawUniform {
@@ -322,6 +328,7 @@ impl DrawUniform {
         tint: [0.0; 4],
         section: [0.0; 4],
         nearer: [0.0; 4],
+        color: [0.0; 4],
     };
 
     pub fn of(d: &BodyDraw) -> Self {
@@ -333,6 +340,12 @@ impl DrawUniform {
             u.tint = t;
         }
         u
+    }
+
+    /// The same draw of a Body that has `color`.
+    pub fn colored(self, color: Option<Color>) -> Self {
+        let color = color.map_or([0.0; 4], crate::palette::rgba);
+        DrawUniform { color, ..self }
     }
 
     /// The same draw without what `section` hides.
@@ -357,6 +370,8 @@ struct Entry<T> {
     kind: BodyKind,
     /// Whether lines were known where its surface passes through itself.
     crossed: bool,
+    /// Whether its edges are drawn as on a dark Body.
+    dark: bool,
     built: T,
 }
 
@@ -384,16 +399,19 @@ impl<T> BodyCache<T> {
             let cached = b.cached();
             cached.report_so_far();
             let crossed = !cached.crossing_lines().is_empty();
+            let dark = b.color.is_some_and(Color::is_dark);
             let fresh = self.entries.get(&b.id).is_some_and(|e| {
                 std::ptr::eq(e.mesh.as_ptr(), Arc::as_ptr(&b.mesh))
                     && e.kind == b.kind
                     && e.crossed == crossed
+                    && e.dark == dark
             });
             if !fresh {
                 let entry = Entry {
                     mesh: Arc::downgrade(&b.mesh),
                     kind: b.kind,
                     crossed,
+                    dark,
                     built: build(b),
                 };
                 self.entries.insert(b.id, entry);
@@ -406,6 +424,11 @@ impl<T> BodyCache<T> {
 
     pub fn get(&self, id: EntityId) -> Option<&T> {
         self.entries.get(&id).map(|e| &e.built)
+    }
+
+    /// Whether a Body has its edges drawn as on a dark one.
+    pub fn any_dark(&self) -> bool {
+        self.entries.values().any(|e| e.dark)
     }
 
     pub fn len(&self) -> usize {

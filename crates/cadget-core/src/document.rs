@@ -26,7 +26,7 @@ use crate::scene::{EntityId, Scene};
 use cut::cut;
 use draw::{add_guide, draw_circle, draw_line, draw_outline, draw_rectangle, draw_sphere};
 use edges::{chamfer_edges, round_edges};
-use groups::{make_group, rename, set_group, set_visible, ungroup};
+use groups::{make_group, rename, set_color, set_group, set_visible, ungroup};
 pub(crate) use import::cleaned;
 use import::{convert_body, import_mesh, repair, separate};
 use place::place_on_plane;
@@ -209,6 +209,7 @@ fn apply_command(scene: &mut Scene, cmd: &Command) -> Result<Outcome, CommandErr
         Command::SetGroup(c) => set_group(scene, c),
         Command::Rename(c) => rename(scene, c),
         Command::SetVisible(c) => set_visible(scene, c),
+        Command::SetColor(c) => set_color(scene, c),
         Command::ImportMesh(c) => import_mesh(scene, c),
         Command::ConvertBody(c) => convert_body(scene, c),
         Command::Repair(c) => repair(scene, c),

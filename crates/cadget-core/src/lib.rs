@@ -6,6 +6,7 @@
 pub mod arrange;
 pub mod boolean;
 pub mod cache;
+pub mod color;
 pub mod command;
 mod crossings;
 pub mod document;
@@ -34,6 +35,7 @@ pub mod triangulate;
 mod unite;
 mod validate;
 
+pub use color::Color;
 pub use command::{Command, CommandError, CommandSpec, Outcome};
 pub use document::{Document, Transform, template_of};
 pub use glam;

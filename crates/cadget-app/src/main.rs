@@ -9,6 +9,7 @@
 mod app;
 #[cfg(test)]
 mod bench;
+mod color_choice;
 mod config;
 mod console;
 mod devshot;

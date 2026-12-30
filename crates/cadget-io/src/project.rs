@@ -139,6 +139,18 @@ mod tests {
     }
 
     #[test]
+    fn colors_are_saved() {
+        assert_eq!(scene()["bodies"][0].get("color"), None);
+        let mut colored = scene();
+        colored["bodies"][0]["color"] = json!("#D92B2B");
+        let mut file = Cursor::new(Vec::new());
+        save_project(&load(&colored).unwrap(), &mut file).unwrap();
+        let loaded = load_project(file).unwrap();
+        let colors: Vec<_> = loaded.bodies.iter().map(|b| b.color).collect();
+        assert_eq!(colors, [Some(cadget_core::Color([217, 43, 43])), None]);
+    }
+
+    #[test]
     fn faces_that_share_an_id_get_new_ones() {
         let mut old = scene();
         old["bodies"][1]["mesh"]["faces"][2]["id"] =

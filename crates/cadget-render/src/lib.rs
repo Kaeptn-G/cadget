@@ -16,5 +16,5 @@ pub use geometry::{
 };
 pub use headless::{ViewOptions, render_png};
 pub use icon::{Icon, TOOLS, Tool};
-pub use palette::{Palette, hex};
+pub use palette::{Palette, hex, rgba};
 pub use renderer::{COLOR_FORMAT, Renderer};

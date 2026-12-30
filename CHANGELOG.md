@@ -1,5 +1,13 @@
 # What's new
 
+## Unreleased
+
+### New
+
+- **Colors for bodies.** Click the dot beside a body or group in the outliner and choose a color. A 3MF file keeps
+  the colors, and your slicer asks which filament to use for each. STL files have no colors. Agents have `set_color`
+  for it.
+
 ## 0.1.10 - 2026-12-28
 
 ### New

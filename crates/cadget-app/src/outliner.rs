@@ -4,9 +4,10 @@
 //! as [`Action`]s; the app turns them into Commands, so the outliner never
 //! changes the scene itself.
 
-use cadget_core::{BodyKind, EntityId, Scene};
+use cadget_core::{BodyKind, Color, EntityId, Scene};
 use eframe::egui::{self, Key, RichText, Sense};
 
+use crate::color_choice;
 use crate::icons::{self, Icon, PaintIcon};
 use crate::lang::{message, tr};
 use crate::theme::Colors;
@@ -20,6 +21,8 @@ pub struct Node {
     pub is_mesh: bool,
     /// Why a Body is not Manifold.
     pub issue: Option<String>,
+    /// The different colors of the Body, or of those in the Group.
+    pub colors: Vec<Option<Color>>,
     /// The Group it is in.
     pub parent: Option<EntityId>,
     /// Its own hidden flag.
@@ -39,6 +42,7 @@ pub enum Action {
     Ungroup(EntityId),
     SetVisible(EntityId, bool),
     Rename(EntityId, String),
+    SetColor(EntityId, Option<Color>),
     Repair(EntityId),
     /// Make a Body of each part.
     Separate(EntityId),
@@ -55,7 +59,7 @@ pub enum Action {
 pub fn tree(scene: &Scene) -> Vec<Node> {
     fn node(scene: &Scene, id: EntityId, parent: Option<EntityId>, depth: usize) -> Option<Node> {
         if let Some(g) = scene.group(id) {
-            let children = if depth < 64 {
+            let children: Vec<Node> = if depth < 64 {
                 g.children
                     .iter()
                     .filter_map(|c| node(scene, *c, Some(id), depth + 1))
@@ -63,12 +67,16 @@ pub fn tree(scene: &Scene) -> Vec<Node> {
             } else {
                 Vec::new()
             };
+            let mut colors: Vec<_> = children.iter().flat_map(|c| c.colors.clone()).collect();
+            colors.sort_unstable();
+            colors.dedup();
             return Some(Node {
                 id,
                 name: g.name.clone(),
                 is_group: true,
                 is_mesh: false,
                 issue: None,
+                colors,
                 parent,
                 hidden: g.hidden,
                 visible: scene.is_visible(id),
@@ -82,6 +90,7 @@ pub fn tree(scene: &Scene) -> Vec<Node> {
             is_group: false,
             is_mesh: b.kind == BodyKind::Mesh,
             issue: b.cached().report_so_far().and_then(|r| r.describe()),
+            colors: vec![b.color],
             parent,
             hidden: b.hidden,
             visible: scene.is_visible(id),
@@ -221,8 +230,8 @@ impl Outliner {
         if selected || open_group == Some(n.id) {
             text = text.strong();
         }
-        // The name fills the row up to the warning and eye buttons.
-        let trailing = if n.issue.is_some() { 48.0 } else { 26.0 };
+        // The name fills the row up to the warning, the color and the eye.
+        let trailing = if n.issue.is_some() { 76.0 } else { 54.0 };
         let width = (ui.available_width() - trailing).max(40.0);
         let mut r = ui.add(
             egui::Button::selectable(selected, text)
@@ -241,6 +250,14 @@ impl Outliner {
                 "Not manifold: {issue}. Right click → Repair",
                 issue = message(issue)
             ));
+        }
+        let dot = color_choice::dot(ui, &n.colors);
+        let popup = egui::Popup::menu(&dot)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| color_choice::choice(ui, &n.colors));
+        if let Some(color) = popup.and_then(|p| p.inner) {
+            actions.push(Action::SetColor(n.id, color));
+            egui::Popup::close_all(ui.ctx());
         }
         let eye_color = if n.hidden {
             colors.disabled
@@ -322,7 +339,7 @@ impl Outliner {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cadget_core::command::{DrawRectangle, MakeGroup, PushPull, SetVisible};
+    use cadget_core::command::{DrawRectangle, MakeGroup, PushPull, SetColor, SetVisible};
     use cadget_core::{Command, Document};
 
     fn cube(doc: &mut Document, x: f64) -> EntityId {
@@ -367,5 +384,21 @@ mod tests {
         assert_eq!((child.id, child.parent), (b, Some(g)));
         assert!(!child.hidden && !child.visible, "hidden by its Group");
         assert!(t[1].visible && t[1].children.is_empty());
+    }
+
+    #[test]
+    fn a_group_shows_the_different_colors_in_it() {
+        let mut doc = Document::new();
+        let ids: Vec<_> = [0.0, 2.0, 4.0].map(|x| cube(&mut doc, x)).into();
+        let red = Some(Color([217, 43, 43]));
+        for ids in [vec![ids[0]], vec![ids[2]]] {
+            let set = SetColor { ids, color: red };
+            doc.execute(&Command::SetColor(set)).unwrap();
+        }
+        let group = MakeGroup { ids, name: None };
+        doc.execute(&Command::Group(group)).unwrap();
+        let t = tree(doc.scene());
+        assert_eq!(t[0].colors, [None, red]);
+        assert_eq!(t[0].children[0].colors, [red]);
     }
 }

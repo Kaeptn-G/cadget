@@ -48,6 +48,7 @@ pub(super) fn cut(scene: &mut Scene, c: &Cut) -> Result<Outcome, CommandError> {
             kind: other_kind,
             mesh: Arc::new(other_mesh),
             hidden: body.hidden,
+            color: body.color,
         };
         scene.bodies.insert(bi + 1, other);
         for g in &mut scene.groups {
@@ -150,6 +151,7 @@ pub(super) fn add_pins(scene: &mut Scene, pins: &Pins) -> Vec<EntityId> {
                 kind: BodyKind::Editable,
                 mesh: Arc::new(mesh),
                 hidden: false,
+                color: None,
             });
             id
         })

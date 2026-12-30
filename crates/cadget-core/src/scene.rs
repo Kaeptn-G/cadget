@@ -6,6 +6,7 @@ use glam::DVec3;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::color::Color;
 use crate::mesh::FaceMesh;
 
 /// Stable identifier of a Body, Face or Sketch Face, unique within a Document.
@@ -92,6 +93,9 @@ pub struct Body {
     pub mesh: Arc<FaceMesh>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
+    /// `None` for the usual look, and no color in exports.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
 }
 
 /// A named collection of Bodies and other Groups. Every Body and Group is a
@@ -113,6 +117,7 @@ impl PartialEq for Body {
             && self.name == o.name
             && self.kind == o.kind
             && self.hidden == o.hidden
+            && self.color == o.color
             && (Arc::ptr_eq(&self.mesh, &o.mesh) || self.mesh == o.mesh)
     }
 }
@@ -327,6 +332,9 @@ impl Scene {
                 }
                 if b.hidden {
                     body["hidden"] = true.into();
+                }
+                if let Some(c) = b.color {
+                    body["color"] = c.to_string().into();
                 }
                 body
             }).collect::<Vec<_>>(),

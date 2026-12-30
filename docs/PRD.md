@@ -93,7 +93,10 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - 3MF holds the unit and the names. A top-level Group becomes one object with a named part per
   Body in it (Bodies of nested Groups too, because slicers know no parts of parts), so its
   Bodies keep their places relative to each other; any other Body is an object of its own.
-  Hidden Bodies, Sketches and Guides are left out, and there are no colors.
+  Hidden Bodies, Sketches and Guides are left out.
+- Colors: a Body has a color or none (the usual look). 3MF holds them as base materials, which slicers offer to
+  match to filaments; a Body without one refers to none. Cadget knows no filaments, because which of them are
+  loaded is up to the slicer. STL has no colors: the status line says so when some are lost.
 - 3MF import is not supported yet.
 - Performance target: a 1-million-triangle STL renders smoothly.
 
@@ -193,7 +196,10 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   goes into it.
 - Outliner (right panel): the tree of Groups and Bodies; click selects (opening the Group around
   it), double click renames, drag and drop moves into another Group or to the top level, the eye
-  hides or shows; hidden Bodies are not drawn, picked, snapped to or exported.
+  hides or shows; hidden Bodies are not drawn, picked, snapped to or exported. The dot shows the color, two
+  halves for a Group with different ones; a click on it offers twelve colors, any other and none. It colors all
+  selected entries if the clicked one is among them, and every Body in a Group: a Group has no color of its own.
+- What is made of a Body keeps its color: copies, separated and cut parts, the target of a boolean. Pins have none.
 - Command palette: `Ctrl+F` or the top of the menu searches all tools, menu entries, options of the
   tools' cards and templates by parts of their names and by other words for what people want to
   do, in the language of the window. It shows their keys, what is switched on, and why something cannot
@@ -342,7 +348,7 @@ the same place, so the Body is Manifold and must not be welded by position again
 `separate` Command; Repair and Separate run on another thread like the import; File → Import
 STL `Ctrl+I`; outliner ⚠ marker with Repair and Convert; export warning dialog, `force` for
 agents); 3MF export (`cadget-io::threemf`, the default of File → Export, `export_3mf` agent
-tool); large meshes (meshes are shared between the scene, its copies and undo snapshots;
+tool); colors of Bodies (`cadget-core::color`, `set_color` Command); large meshes (meshes are shared between the scene, its copies and undo snapshots;
 triangles, edges, manifold report, volume and a picking BVH are cached per mesh
 (`cadget-core::cache`), and a Move, Rotate or uniform Scale passes the edge analysis on to the
 new mesh; edges are grouped by sorting, not hashing (`cadget-core::edges`), and sorting and

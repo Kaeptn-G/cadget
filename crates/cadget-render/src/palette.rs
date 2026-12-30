@@ -1,5 +1,7 @@
 //! The colours the viewport draws with, one set per UI theme.
 
+use cadget_core::Color;
+
 /// Viewport colours, RGBA as shown on screen (see [`hex`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -10,6 +12,8 @@ pub struct Palette {
     /// Material cut by the section view.
     pub section: [f32; 4],
     pub edge: [f32; 4],
+    /// Edges of Bodies whose own color is so dark that `edge` would not be seen on it.
+    pub edge_on_dark: [f32; 4],
     /// Body edges when seeing through Bodies: they stand against the background
     /// then rather than against Faces.
     pub glass_edge: [f32; 4],
@@ -34,6 +38,12 @@ pub fn hex(rgb: u32, a: f32) -> [f32; 4] {
     [c(rgb >> 16), c(rgb >> 8), c(rgb), a]
 }
 
+/// `c` as the viewport draws it.
+pub fn rgba(c: Color) -> [f32; 4] {
+    let [r, g, b] = c.0;
+    hex(u32::from_be_bytes([0, r, g, b]), 1.0)
+}
+
 impl Palette {
     /// Light grey ground, blue selection.
     pub fn light() -> Self {
@@ -43,6 +53,7 @@ impl Palette {
             sketch: hex(0xB9CBF1, 1.0),
             section: hex(0xE8A77C, 1.0),
             edge: hex(0x2B2E34, 1.0),
+            edge_on_dark: hex(0x9BA1AB, 1.0),
             glass_edge: hex(0x2B2E34, 1.0),
             guide: hex(0x6B717C, 1.0),
             problem: hex(0xD92D2D, 1.0),
@@ -62,6 +73,7 @@ impl Palette {
             sketch: hex(0x6A5332, 1.0),
             section: hex(0x5E8FA8, 1.0),
             edge: hex(0x0E1013, 1.0),
+            edge_on_dark: hex(0x9BA1AB, 1.0),
             glass_edge: hex(0xD5DAE2, 1.0),
             guide: hex(0x8A919C, 1.0),
             problem: hex(0xFF4D4D, 1.0),
@@ -89,6 +101,7 @@ mod tests {
         assert_eq!(hex(0xFFFFFF, 1.0), [1.0, 1.0, 1.0, 1.0]);
         assert_eq!(hex(0x000000, 0.5), [0.0, 0.0, 0.0, 0.5]);
         assert_eq!(hex(0xFF0033, 1.0), [1.0, 0.0, 0.2, 1.0]);
+        assert_eq!(rgba(Color([255, 0, 51])), hex(0xFF0033, 1.0));
     }
 
     #[test]

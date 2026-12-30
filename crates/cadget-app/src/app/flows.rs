@@ -1215,3 +1215,70 @@ fn a_box_put_onto_cut_material_lies_in_the_section_plane() {
     }
     assert!((x - 37.1).abs() < 1.0 && (y + 2.5).abs() < 1.0, "{x} {y}");
 }
+
+/// Clicks the color of the entry `name` in the outliner.
+fn open_colors(h: &mut Harness, name: &str) {
+    // The card takes a few frames to settle where it stands.
+    for _ in 0..3 {
+        h.run(Vec::new());
+    }
+    let row = h.texts.iter().find(|(t, _)| t == name).unwrap().1;
+    // Right of the name is the dot, then the eye at the end of the card.
+    h.click_at(Pos2::new(
+        16.0 + 256.0 - 8.0 - 22.0 - 8.0 - 11.0,
+        row.center().y,
+    ));
+}
+
+/// Takes the color that is offered under "Other color" at first.
+fn pick_other(h: &mut Harness) {
+    h.press("Other color");
+    // It unfolds.
+    for _ in 0..10 {
+        h.run(Vec::new());
+    }
+    h.press("Use this color");
+}
+
+#[test]
+fn a_color_picked_in_the_outliner_is_one_undo_step() {
+    let (mut h, a) = with_box(ToolKind::Select);
+    let b = h.boxed(v(40.0, 0.0, 0.0), v(20.0, 20.0, 10.0));
+    let colors = |h: &Harness| [a, b].map(|id| h.scene().body(id).unwrap().color);
+    let red = Some(cadget_core::Color([0xD9, 0x2B, 0x2B]));
+    open_colors(&mut h, "Body 1");
+    pick_other(&mut h);
+    assert_eq!(colors(&h), [red, None]);
+    assert!(!h.shows("No color"), "it closes");
+    // One of several selected entries stands for all of them.
+    h.app.selection = vec![a, b];
+    open_colors(&mut h, "Body 2");
+    pick_other(&mut h);
+    assert_eq!(colors(&h), [red, red]);
+    open_colors(&mut h, "Body 1");
+    h.press("No color");
+    assert_eq!(colors(&h), [None, None]);
+    h.app.session().doc.undo();
+    assert_eq!(colors(&h), [red, red]);
+}
+
+#[test]
+fn an_stl_file_says_that_it_has_no_colors() {
+    let (mut h, id) = with_box(ToolKind::Select);
+    let dir = tempfile::tempdir().unwrap();
+    let export = |h: &mut Harness, name: &str| {
+        let format = crate::dialog::ExportFormat::Stl;
+        let scene = h.scene();
+        h.app.write_export(&scene, format, dir.path().join(name));
+        h.app.status.contains("STL has no colors")
+    };
+    assert!(!export(&mut h, "plain.stl"));
+    let color = Some(cadget_core::Color([0, 0, 0]));
+    let set = SetColor {
+        ids: vec![id],
+        color,
+    };
+    h.app.execute(Command::SetColor(set));
+    assert!(export(&mut h, "part.stl"));
+    assert!(!export(&mut h, "part.3mf"));
+}

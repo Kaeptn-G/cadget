@@ -454,7 +454,7 @@ impl CadgetApp {
 
     /// Writes `scene` to `path`, in the format its extension names. Without
     /// one it is `format`, whose extension is added.
-    fn write_export(&mut self, scene: &Scene, format: ExportFormat, mut path: PathBuf) {
+    pub(super) fn write_export(&mut self, scene: &Scene, format: ExportFormat, mut path: PathBuf) {
         let named = ExportFormat::of(&path);
         let format = named.unwrap_or(format);
         if named.is_none() {
@@ -486,11 +486,20 @@ impl CadgetApp {
             self.status = tr!("export failed: {error}", error = lang::message(e));
             return;
         }
-        self.status = tr!(
-            "exported {n} triangles to {file}",
-            n = triangles,
-            file = path.display()
-        );
+        let loses_colors =
+            format == ExportFormat::Stl && scene.visible_bodies().any(|b| b.color.is_some());
+        self.status = match loses_colors {
+            true => tr!(
+                "exported {n} triangles to {file} · STL has no colors, 3MF keeps them",
+                n = triangles,
+                file = path.display()
+            ),
+            false => tr!(
+                "exported {n} triangles to {file}",
+                n = triangles,
+                file = path.display()
+            ),
+        };
         if self.settings.export_format != format {
             self.settings.export_format = format;
             // Tests must not change the settings of whoever runs them.

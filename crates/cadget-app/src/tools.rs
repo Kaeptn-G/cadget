@@ -261,6 +261,7 @@ impl Picked {
             kind: BodyKind::Editable,
             mesh: self.mesh.clone(),
             hidden: false,
+            color: None,
         };
         let cached = body.cached();
         let sharp = cached.feature_edges().0;

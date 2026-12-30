@@ -82,6 +82,7 @@ fn add_rod(scene: &mut Scene, size: &ThreadSize, mesh: FaceMesh) -> Outcome {
         kind: BodyKind::Editable,
         mesh: Arc::new(mesh),
         hidden: false,
+        color: None,
     });
     Outcome {
         created: vec![id],

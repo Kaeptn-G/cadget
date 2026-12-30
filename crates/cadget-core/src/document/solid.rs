@@ -79,6 +79,7 @@ pub(super) fn push_pull(scene: &mut Scene, c: &PushPull) -> Result<Outcome, Comm
             kind: BodyKind::Editable,
             mesh: Arc::new(mesh),
             hidden: false,
+            color: None,
         });
         return Ok(Outcome {
             created: vec![id],

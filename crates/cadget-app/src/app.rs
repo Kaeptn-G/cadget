@@ -15,7 +15,7 @@ use cadget_agent::{Session, lock_session};
 use cadget_core::boolean::BooleanOp;
 use cadget_core::command::ConvertBody;
 use cadget_core::command::{
-    Cut, Delete, MakeGroup, Pins, PlaceOnPlane, Rename, SetGroup, SetVisible, Ungroup,
+    Cut, Delete, MakeGroup, Pins, PlaceOnPlane, Rename, SetColor, SetGroup, SetVisible, Ungroup,
 };
 use cadget_core::document::{preview_edges, preview_thread};
 use cadget_core::draw::drawing_axes;
@@ -1009,6 +1009,10 @@ impl CadgetApp {
             A::Rename(id, name) => {
                 self.execute(Command::Rename(Rename { id, name }));
             }
+            A::SetColor(id, color) => {
+                let ids = self.with_selection(id);
+                self.execute(Command::SetColor(SetColor { ids, color }));
+            }
             A::Repair(id) => self.repair(id),
             A::Separate(id) if self.selection.contains(&id) => self.separate_selection(),
             A::Separate(id) => self.separate(vec![id]),
@@ -1016,21 +1020,23 @@ impl CadgetApp {
                 self.execute(Command::ConvertBody(ConvertBody { id, to }));
             }
             A::Drop { dragged, into } => {
-                // Dragging one of several selected entries moves them all.
-                let ids = if self.selection.contains(&dragged) {
-                    let session = self.session();
-                    let scene = session.doc.scene();
-                    self.selection
-                        .iter()
-                        .copied()
-                        .filter(|id| scene.body(*id).is_some() || scene.group(*id).is_some())
-                        .collect()
-                } else {
-                    vec![dragged]
-                };
+                let ids = self.with_selection(dragged);
                 self.execute(Command::SetGroup(SetGroup { ids, group: into }));
             }
         }
+    }
+
+    /// What an action on the entry `id` of the outliner is for: all selected
+    /// Bodies and Groups if it is one of them, else only itself.
+    fn with_selection(&self, id: EntityId) -> Vec<EntityId> {
+        if !self.selection.contains(&id) {
+            return vec![id];
+        }
+        let session = self.session();
+        let scene = session.doc.scene();
+        (self.selection.iter().copied())
+            .filter(|id| scene.body(*id).is_some() || scene.group(*id).is_some())
+            .collect()
     }
 
     /// Changes the selection with `ids` as a click or drag does: Ctrl adds,
