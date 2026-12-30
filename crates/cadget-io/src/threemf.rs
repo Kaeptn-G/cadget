@@ -26,7 +26,7 @@ const RELATIONSHIPS: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 const LARGE: usize = 10_000_000;
 
 /// Stands for no color on a Body with colored Faces: about what is seen.
-const PLAIN: Color = Color([0xCE, 0xD2, 0xD9]);
+pub(crate) const PLAIN: Color = Color([0xCE, 0xD2, 0xD9]);
 
 /// What a 3MF export wrote.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

@@ -58,8 +58,9 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Native project format `.cadget`: versioned, ZIP containing JSON.
 - File → New (`Ctrl+N`) starts an empty project, which counts as saved. File → Open recent lists the
   last 10 projects opened or saved. Both ask about unsaved changes first, as Open does.
-- STL import, binary and ASCII. Export as 3MF or STL (binary; ASCII for agents).
-- STL import merges coplanar triangles into Faces when the mesh is suitable (an **Editable
+- Import of STL (binary and ASCII) and 3MF. Export as 3MF or STL (binary; ASCII for agents).
+- One import (`Ctrl+I`, or files dragged into the window) for both formats, also mixed. Several files stand side by side.
+- The import merges coplanar triangles into Faces when the mesh is suitable (an **Editable
   Body**); otherwise it becomes a **Mesh Body** that can be transformed and used in booleans
   but not push/pulled. Conversion can be requested manually.
 - STL has no unit: values are taken as mm, and the import is placed on the ground (lowest point
@@ -67,9 +68,9 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   grid (which also removes float32 noise such as 12.3500004), degenerate and repeated triangles
   are dropped and triangles are turned outward consistently (a cavity inward). A mesh becomes Editable when it is closed and merging coplanar triangles
   at least halves the number of Faces.
-- An STL file with several closed parts: the import asks, once for all files, whether to
-  **Separate** them (a Body per part, numbered, in a Group named after the file, in the open Group
-  if there is one) or to keep one Body per file. Parts that touch along edges or faces count one
+- A mesh with several closed parts, as in many STL files: the import asks, once for all files, whether to
+  **Separate** them (a Body per part, numbered, in a Group named after the file or the object, in the open Group
+  if there is one) or to keep one Body per mesh. Parts a 3MF file tells apart itself are no question. Parts that touch along edges or faces count one
   by one, a cavity belongs to its part. The same can be done later with Edit → Separate into parts
   or in the outliner. Agents pass `separate`; without it they get one Body.
 - Repair keeps parts that touch apart, drops faces left over (repeats, walls inside the solid,
@@ -99,7 +100,19 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   match them to filaments. A Body without any color refers to none; the plain Faces of a Body with colored ones are
   written in light gray, as the format wants a color for all of its triangles then. Cadget knows no filaments, because which of them are
   loaded is up to the slicer. STL has no colors: the status line says so when some are lost.
-- 3MF import is not supported yet (#25). `import_mesh` already takes a color for the Body and one for each triangle.
+- 3MF import keeps units, names and places. Every object becomes a Body, or a Group if it has several parts (a Group in a
+  Group if they are nested), at the top level or in the open Group, without a Group for the file. The file is centred and
+  placed on the ground as one whole, because its objects may belong together. What has no name gets that of the file.
+- Colors of a 3MF file: those of the format (base materials, color groups, composites by their largest share, layers by
+  the topmost), and of slicers the filaments, whose numbers mean nothing without their colors. The brush counts first, then the
+  color of the triangle, then that of the object, then its filament. A file that names no filament gets no color from one.
+  What does not show at all (alpha 0) is no color, and neither is the light gray Cadget writes for it.
+- Parts only a slicer knows: negative volumes are subtracted from the parts of their object without asking, as that is
+  what would be printed. If that fails, or there is nothing to subtract from, they become hidden Bodies. Modifiers, support
+  blockers and enforcers and objects for support become hidden Bodies. Print settings are left out. The status line says
+  how many were subtracted or hidden.
+- Known limits of 3MF import: a triangle a brush divided into several colors gets the one that covers most of it, and the
+  status line says so (#47); pictures on surfaces are left out; more than 20 million triangles are refused.
 - Performance target: a 1-million-triangle STL renders smoothly.
 
 ### Navigation and hotkeys
@@ -300,7 +313,7 @@ What comes after the MVP, and the decisions about it, is in the
 
 ## Architecture (Cargo workspace)
 - `cadget-core`: geometry, scene, commands, undo. No UI, GPU or network dependencies.
-- `cadget-io`: STL, 3MF export, `.cadget`.
+- `cadget-io`: STL, 3MF, `.cadget`.
 - `cadget-render`: wgpu rendering (also used headless by `render_view`).
 - `cadget-script`: Luau embedding.
 - `cadget-agent`: MCP server (HTTP + stdio) and chat providers.
@@ -358,9 +371,9 @@ the same place, so the Body is Manifold and must not be welded by position again
 `cadget-core::crossings` finds where surfaces pass through each other, by the picking BVH, and
 `cadget-core::unite` unites such parts by booleans) and the
 `separate` Command; Repair and Separate run on another thread like the import; File → Import
-STL `Ctrl+I`; outliner ⚠ marker with Repair and Convert; export warning dialog, `force` for
+`Ctrl+I`; outliner ⚠ marker with Repair and Convert; export warning dialog, `force` for
 agents); 3MF export (`cadget-io::threemf`, the default of File → Export, `export_3mf` agent
-tool); colors of Bodies (`cadget-core::color`, `set_color` Command); large meshes (meshes are shared between the scene, its copies and undo snapshots;
+tool) and import (`cadget-io::read3mf`, `cadget-io::import`, `import_3mf` agent tool); colors of Bodies (`cadget-core::color`, `set_color` Command); large meshes (meshes are shared between the scene, its copies and undo snapshots;
 triangles, edges, manifold report, volume and a picking BVH are cached per mesh
 (`cadget-core::cache`), and a Move, Rotate or uniform Scale passes the edge analysis on to the
 new mesh; edges are grouped by sorting, not hashing (`cadget-core::edges`), and sorting and

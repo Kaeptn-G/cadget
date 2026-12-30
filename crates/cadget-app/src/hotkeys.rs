@@ -120,7 +120,7 @@ actions! {
         Open "open", "Open…", ["Ctrl+O"];
         Save "save", "Save", ["Ctrl+S"];
         SaveAs "save_as", "Save as…", ["Ctrl+Shift+S"];
-        ImportStl "import_stl", "Import STL…", ["Ctrl+I"];
+        Import "import_stl", "Import…", ["Ctrl+I"];
         Export "export", "Export…", ["Ctrl+E"];
     }
     Edit {

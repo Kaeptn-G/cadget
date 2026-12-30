@@ -444,6 +444,7 @@ name = "cadget-io"
 version = "0.1.10"
 dependencies = [
  "cadget-core",
+ "quick-xml",
  "serde",
  "serde_json",
  "stl_io",

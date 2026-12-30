@@ -1,17 +1,22 @@
 //! File formats. STL is written by hand (binary and ASCII) and read via `stl_io`;
-//! 3MF is only written.
+//! 3MF by hand as well, and read with `quick-xml`.
 
 use std::io::{self, Read, Seek, Write};
 
 use cadget_core::command::{ImportKind, ImportMesh};
-use cadget_core::{Command, DVec3, Scene};
+use cadget_core::{DVec3, Scene};
 
 mod file;
+mod import;
+mod paint;
 mod project;
+mod read3mf;
 mod templates;
 mod threemf;
 pub use file::write_file;
+pub use import::{Added, Import};
 pub use project::{FORMAT_VERSION, load_project, save_project};
+pub use read3mf::read_3mf;
 pub use templates::{TemplateFile, TemplateFolder};
 pub use threemf::{Written, write_3mf};
 
@@ -137,14 +142,14 @@ pub fn write_stl_ascii(m: &TriangleMesh, mut w: impl Write) -> io::Result<()> {
     w.flush()
 }
 
-/// Reads an STL file into an `import_mesh` Command for a Body called `name`,
+/// Reads an STL file as the `import_mesh` Command for a Body called `name`,
 /// placed on the ground, Editable or Mesh as the mesh suggests.
-pub fn import_command(r: impl Read + Seek, name: &str) -> Result<Command, IoError> {
+pub fn import_stl(r: impl Read + Seek, name: &str) -> Result<ImportMesh, IoError> {
     let m = read_stl(r)?;
     if m.triangles.is_empty() {
         return Err(IoError::Format("the STL file has no triangles".into()));
     }
-    Ok(Command::ImportMesh(ImportMesh {
+    Ok(ImportMesh {
         name: Some(name.to_string()),
         vertices: m.vertices.iter().map(|v| v.to_array()).collect(),
         triangles: m.triangles,
@@ -152,7 +157,7 @@ pub fn import_command(r: impl Read + Seek, name: &str) -> Result<Command, IoErro
         kind: ImportKind::Auto,
         separate: false,
         ..Default::default()
-    }))
+    })
 }
 
 /// Reads binary or ASCII STL. Identical vertices are shared.
@@ -299,7 +304,8 @@ mod tests {
     fn an_stl_file_becomes_an_import_command() {
         let mut buf = Vec::new();
         write_stl_binary(&scene_to_mesh(&box_scene(), false).unwrap(), &mut buf).unwrap();
-        let cmd = import_command(Cursor::new(buf), "bracket").unwrap();
+        let mesh = import_stl(Cursor::new(buf), "bracket").unwrap();
+        let cmd = Command::ImportMesh(mesh);
         let mut doc = Document::new();
         let id = doc.execute(&cmd).unwrap().created[0];
         let b = doc.scene().body(id).unwrap();

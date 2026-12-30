@@ -157,6 +157,7 @@ mod tests {
         "base displaycolor=",
         "m:color color=",
         // Names.
+        "3MF, STL",
         "Body {}",
         "Group {}",
         "Pin {}",

@@ -233,6 +233,16 @@ A string \"$N\" in place of an id means the first id created by command N of thi
             }, "required": ["path"] }),
         ),
         tool(
+            "import_3mf",
+            "Import a 3MF file with its units, names, places and colors. Every object becomes a body, or a group if it has several parts. All of it together is placed on the ground (lowest point at z = 0, centred on the origin in x and y) unless keep_position is true. Files of slicers: filaments become colors, negative volumes are subtracted from the parts of their object (hidden if that fails), modifiers and supports become hidden bodies, print settings are left out. Returns the new top-level bodies and groups as created; get_scene shows what is in them.",
+            json!({ "type": "object", "properties": {
+                "path": { "type": "string", "description": "The .3mf file" },
+                "name": { "type": "string", "description": "Name for what has none in the file (default: the file name)" },
+                "keep_position": { "type": "boolean", "description": "Keep the file's coordinates (default false)" },
+                "separate": { "type": "boolean", "description": "If a single mesh holds several closed parts, make a body of each, in a group with its name, like separate (default false)" }
+            }, "required": ["path"] }),
+        ),
+        tool(
             "list_templates",
             "List the templates: outlines that come with Cadget (hexagon for nuts, slot, keyhole and so on, each with its sizes in mm, here common ones; draw them in any size with draw_outline) and what the user has saved, with its size [x, y, z] in mm (put it into the scene with place_template). Only the user can save, rename and delete templates.",
             json!({ "type": "object", "properties": {} }),
@@ -492,32 +502,44 @@ fn call_json_tool(session: &mut Session, name: &str, args: Value) -> Result<Valu
             let path = session.save(path_arg(&args, "path"))?;
             Ok(json!({ "saved": path }))
         }
-        "import_stl" => {
+        "import_stl" | "import_3mf" => {
             let path = path_arg(&args, "path").ok_or("'path' is required")?;
-            let name = match args.get("name").and_then(Value::as_str) {
-                Some(n) => n.to_string(),
-                None => path
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "Imported body".into()),
-            };
+            let given = args.get("name").and_then(Value::as_str);
+            let file_name = || path.file_stem().map(|s| s.to_string_lossy().into_owned());
+            let name_of_all = (given.map(str::to_string))
+                .or_else(file_name)
+                .unwrap_or_else(|| "Imported body".into());
+            let flag = |key: &str| args.get(key).and_then(Value::as_bool).unwrap_or(false);
+            let (keep_position, separate) = (flag("keep_position"), flag("separate"));
             let f = File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let mut cmd = cadget_io::import_command(std::io::BufReader::new(f), &name)
-                .map_err(|e| e.to_string())?;
-            if let Command::ImportMesh(m) = &mut cmd {
-                m.keep_position = args
-                    .get("keep_position")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                m.separate = args
-                    .get("separate")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                if let Some(k) = args.get("kind") {
-                    m.kind = serde_json::from_value(k.clone()).map_err(|e| format!("kind: {e}"))?;
+            let f = std::io::BufReader::new(f);
+            if name == "import_3mf" {
+                let mut file = cadget_io::read_3mf(f, &name_of_all).map_err(|e| e.to_string())?;
+                file.set_separate(separate);
+                let added = file.add(doc, keep_position).map_err(|e| e.to_string())?;
+                let mut out = json!({ "created": added.top });
+                for (key, n) in [
+                    ("negative_volumes_subtracted", added.subtracted),
+                    ("negative_volumes_hidden", added.not_subtracted),
+                    ("slicer_parts_hidden", added.aside),
+                ] {
+                    if n > 0 {
+                        out[key] = n.into();
+                    }
                 }
+                if file.simplified {
+                    out["note"] = "finely painted triangles have their main color".into();
+                }
+                return Ok(out);
             }
-            let outcome = doc.execute(&cmd).map_err(|e| e.to_string())?;
+            let mut mesh = cadget_io::import_stl(f, &name_of_all).map_err(|e| e.to_string())?;
+            mesh.keep_position = keep_position;
+            mesh.separate = separate;
+            if let Some(k) = args.get("kind") {
+                mesh.kind = serde_json::from_value(k.clone()).map_err(|e| format!("kind: {e}"))?;
+            }
+            let outcome = doc.execute(&Command::ImportMesh(mesh));
+            let outcome = outcome.map_err(|e| e.to_string())?;
             Ok(serde_json::to_value(outcome).expect("outcome serializes"))
         }
         "export_stl" | "export_3mf" => {

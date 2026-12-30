@@ -21,8 +21,8 @@
   "exported {n} triangles to {file}": "{n} Dreiecke nach {file} exportiert",
   "exported {n} triangles to {file}, but its format was not remembered: {error}": "{n} Dreiecke nach {file} exportiert, aber das Format wurde nicht gemerkt: {error}",
 
-  "Drop STL files to import them": "STL-Dateien loslassen, um sie zu importieren",
-  "only STL files can be dropped here": "hier lassen sich nur STL-Dateien ablegen",
+  "Drop STL and 3MF files to import them": "STL- und 3MF-Dateien loslassen, um sie zu importieren",
+  "only STL and 3MF files can be dropped here": "hier lassen sich nur STL- und 3MF-Dateien ablegen",
   "{n} files": "{n} Dateien",
   "importing {what}…": "{what} wird importiert…",
   "still importing {what}…": "{what} wird noch importiert…",
@@ -32,7 +32,7 @@
   "{name} holds {n} parts.": "{name} enthält {n} Teile.",
   "{some} of {all} files hold several parts: {list}.": "{some} von {all} Dateien enthalten mehrere Teile: {list}.",
   "{n} more": "{n} weitere",
-  "Separated, every part is a body of its own, in a group with the file's name.": "Getrennt ist jedes Teil ein eigener Körper, in einer Gruppe mit dem Namen der Datei.",
+  "Separated, every part is a body of its own, in a group with the name of the file or object.": "Getrennt ist jedes Teil ein eigener Körper, in einer Gruppe mit dem Namen der Datei oder des Objekts.",
   "Separate": "Trennen",
   "Keep as one body": "Als einen Körper behalten",
   "Editable Body, {n} faces": "bearbeitbarer Körper, {n} Flächen",
@@ -41,6 +41,13 @@
   "imported {name} ({what}) · not manifold: {issue} · right click it in the outliner to repair": "{name} importiert ({what}) · nicht manifold: {issue} · Rechtsklick in der Gliederung repariert ihn",
   "imported {n} bodies ✔": "{n} Körper importiert ✔",
   "imported {n} bodies · {bad} not manifold: right click them in the outliner to repair": "{n} Körper importiert · {bad} nicht manifold: Rechtsklick in der Gliederung repariert sie",
+  "1 negative volume subtracted": "1 Negativ-Volumen abgezogen",
+  "{n} negative volumes subtracted": "{n} Negativ-Volumen abgezogen",
+  "1 negative volume could not be subtracted and is hidden": "1 Negativ-Volumen ließ sich nicht abziehen und ist ausgeblendet",
+  "{n} negative volumes could not be subtracted and are hidden": "{n} Negativ-Volumen ließen sich nicht abziehen und sind ausgeblendet",
+  "1 part only for the slicer is hidden": "1 Teil nur für den Slicer ist ausgeblendet",
+  "{n} parts only for the slicer are hidden": "{n} Teile nur für den Slicer sind ausgeblendet",
+  "finely painted triangles have their main color": "fein bemalte Dreiecke haben ihre überwiegende Farbe",
   "import of {name} failed: {error}": "Import von {name} fehlgeschlagen: {error}",
   "and {n} more": "und {n} weitere"
 }

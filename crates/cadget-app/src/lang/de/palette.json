@@ -54,7 +54,7 @@
   "load, project, file": "laden, projekt, datei",
   "keep, store, project, file": "sichern, projekt, datei",
   "another name, rename, copy, project, file": "anderer name, umbenennen, kopie, sichern, projekt, datei",
-  "load, insert, add, mesh, model, file": "laden, einfügen, hinzufügen, netz, modell, datei",
+  "stl, 3mf, load, insert, add, mesh, model, file": "stl, 3mf, laden, einfügen, hinzufügen, netz, modell, datei",
   "stl, 3mf, print, slicer, file": "stl, 3mf, drucken, slicer, datei",
   "step back, revert": "schritt zurück, widerrufen",
   "again, repeat, step forward": "noch einmal, erneut, schritt vor",

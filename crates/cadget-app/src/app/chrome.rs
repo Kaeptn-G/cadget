@@ -150,7 +150,8 @@ impl CadgetApp {
             .interactable(false)
             .show(ctx, |ui| {
                 c.card().inner_margin(Margin::same(20)).show(ui, |ui| {
-                    let text = RichText::new(tr!("Drop STL files to import them")).size(16.0);
+                    let text =
+                        RichText::new(tr!("Drop STL and 3MF files to import them")).size(16.0);
                     ui.add(egui::Label::new(text.strong()).extend());
                 });
             });
@@ -289,7 +290,7 @@ impl CadgetApp {
             self.item(ui, Action::Save);
             self.item(ui, Action::SaveAs);
             ui.separator();
-            self.item(ui, Action::ImportStl);
+            self.item(ui, Action::Import);
             self.item(ui, Action::Export);
         });
         ui.menu_button(tr!("Edit"), |ui| {

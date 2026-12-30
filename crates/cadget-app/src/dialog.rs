@@ -86,11 +86,11 @@ impl FileDialog {
     pub fn show(purpose: Purpose, frame: &eframe::Frame) -> Self {
         let dialog = rfd::AsyncFileDialog::new().set_parent(frame);
         let project = |d: rfd::AsyncFileDialog| d.add_filter(tr!("Cadget project"), &["cadget"]);
-        let stl = |d: rfd::AsyncFileDialog| d.add_filter("STL", &["stl"]);
+        let models = |d: rfd::AsyncFileDialog| d.add_filter("3MF, STL", &["3mf", "stl"]);
         // macOS wants the dialog made here; waiting for it can happen anywhere.
         match &purpose {
             Purpose::Open => Self::wait(purpose, one(project(dialog).pick_file())),
-            Purpose::Import => Self::wait(purpose, many(stl(dialog).pick_files())),
+            Purpose::Import => Self::wait(purpose, many(models(dialog).pick_files())),
             Purpose::Save(_) => Self::wait(
                 purpose,
                 one(project(dialog).set_file_name("part.cadget").save_file()),

@@ -64,9 +64,13 @@ by one.</p>
 <p>An STL file is only a heap of triangles. If the part has flat sides, Cadget finds them again, and you
 can go on as if you had drawn it. Rounded and organic shapes stay a <em>mesh</em>: you can move,
 scale and cut them and use them in a Boolean, but not draw on them or push and pull them.</p>
-<p>If a file holds several parts, Cadget asks whether to separate them. Each part is then a body of its
-own, and all of them are in a group with the name of the file. They stay where they were, so an inlay
+<p>If a shape in a file consists of several parts, Cadget asks whether to separate them. Each part is then a body of its
+own, and all of them are in a group with the name of the file or object. They stay where they were, so an inlay
 still sits in its box. You can also do it later: <em>Separate into parts</em> is in the Edit menu, and
 in the outliner with a right click.</p>
+<p>A 3MF file knows more: its objects, their parts, names and colors come along. An object with several parts becomes a
+group. If a slicer saved the file, the colors of the filaments become those of the bodies. Volumes the slicer would cut
+away are cut away, and what only told it about settings or supports is there as a hidden body. A triangle painted in
+several colors gets the one that covers most of it.</p>
 <p>You can import several files at once, or drag them into the window. They stand side by side then.</p>
 </article>

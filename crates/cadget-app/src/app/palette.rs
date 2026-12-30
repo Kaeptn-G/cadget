@@ -260,7 +260,7 @@ fn words_of(action: Action) -> &'static str {
         Action::Open => tr!("load, project, file"),
         Action::Save => tr!("keep, store, project, file"),
         Action::SaveAs => tr!("another name, rename, copy, project, file"),
-        Action::ImportStl => tr!("load, insert, add, mesh, model, file"),
+        Action::Import => tr!("stl, 3mf, load, insert, add, mesh, model, file"),
         Action::Export => tr!("stl, 3mf, print, slicer, file"),
         Action::Undo => tr!("step back, revert"),
         Action::Redo => tr!("again, repeat, step forward"),
@@ -493,7 +493,7 @@ impl CadgetApp {
                     when(self.tools.section.is_none(), tr!("no section view"))
                 }
                 Action::Origin => when(!self.tools.takes_point(), tr!("no point is needed now")),
-                Action::ImportStl => when(self.import.is_some(), tr!("still importing")),
+                Action::Import => when(self.import.is_some(), tr!("still importing")),
                 _ => None,
             },
             Item::Copy => when(self.selection.is_empty(), nothing),

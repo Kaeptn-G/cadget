@@ -10,6 +10,10 @@
   soll. STL-Dateien kennen keine Farben. Agenten haben dafür `set_color`.
 - **Boolesch behält die Farben.** Haben die Körper verschiedene, bietet die Karte auch an, dem ganzen Ergebnis die
   Farbe von einem davon zu geben.
+- **3MF-Dateien importieren.** „Datei → Importieren“ und das Ziehen ins Fenster nehmen jetzt neben STL auch 3MF. Objekte,
+  Teile, Namen, Plätze und Farben kommen mit, auch die Filamentfarben eines Slicers. Was der Slicer abziehen würde, ist
+  abgezogen. Hast du mit feinem Pinsel gemalt, bekommt ein Dreieck seine überwiegende Farbe. Agenten haben dafür
+  `import_3mf`.
 
 ## 0.1.10 - 2026-12-28
 

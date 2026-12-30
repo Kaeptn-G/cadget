@@ -32,7 +32,7 @@ use cadget_core::{BodyKind, Command, DVec3, Document, EntityId, Hit, Ray, Scene}
 use crate::config::{McpOptions, Settings, config_dir};
 use crate::dialog::{ExportFormat, FileDialog, Next, Purpose};
 use crate::hotkeys::{Action, Hotkeys, is_modifier};
-use crate::import::{Files, ImportJob, Step as ImportStep, is_stl};
+use crate::import::{Files, ImportJob, Step as ImportStep, can_import};
 use cadget_render::BodyDraw;
 use cadget_render::{Camera, Highlight, Renderer, SceneGeometry, StandardView, body_draws, wgpu};
 use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2, Rect, Sense, Vec2};
@@ -178,9 +178,8 @@ fn preview_of(cmd: &Command, doc: &Document) -> PreviewCache {
     }
 }
 
-/// Executes `cmd` on `doc` as one undo step. A Body that push/pull, a sphere, a thread, an import or a
-/// template makes while the Group `open` is open goes into that Group, or the
-/// Group an import made of several.
+/// Executes `cmd` on `doc` as one undo step. A Body that push/pull, a sphere, a thread or a
+/// template makes while the Group `open` is open goes into that Group.
 pub(crate) fn execute_in(
     doc: &mut Document,
     cmd: &Command,
@@ -193,7 +192,6 @@ pub(crate) fn execute_in(
             Command::PushPull(_)
             | Command::DrawSphere(_)
             | Command::Thread(_)
-            | Command::ImportMesh(_)
             | Command::PlaceTemplate(_),
         ) = (open, cmd)
         {

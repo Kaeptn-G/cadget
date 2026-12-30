@@ -310,8 +310,8 @@ impl CadgetApp {
         }
     }
 
-    /// Import STL: asks for STL files to import as new Bodies.
-    pub(super) fn import_stl(&mut self) {
+    /// Import: asks for STL and 3MF files to add to the project.
+    pub(super) fn ask_for_import(&mut self) {
         if !self.still_importing() {
             self.ask_for_file(Purpose::Import);
         }
@@ -325,7 +325,7 @@ impl CadgetApp {
         self.import.is_some() || self.parts_question.is_some()
     }
 
-    /// Imports STL files on another thread; the window stays usable
+    /// Imports STL and 3MF files on another thread; the window stays usable
     /// meanwhile ([`Self::poll_import`] picks up the result).
     pub(super) fn import_paths(&mut self, paths: Vec<PathBuf>) {
         if paths.is_empty() || self.still_importing() {
@@ -383,7 +383,7 @@ impl CadgetApp {
             ui.add_space(4.0);
             ui.label(text);
             ui.label(tr!(
-                "Separated, every part is a body of its own, in a group with the file's name."
+                "Separated, every part is a body of its own, in a group with the name of the file or object."
             ));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -412,7 +412,7 @@ impl CadgetApp {
         self.import = Some(job);
     }
 
-    /// Imports the STL files dragged into the window. While some hover over
+    /// Imports the STL and 3MF files dragged into the window. While some hover over
     /// it, says what letting go will do.
     pub(super) fn poll_drop(&mut self, ctx: &egui::Context) {
         #[allow(unused_mut)]
@@ -432,9 +432,9 @@ impl CadgetApp {
         if paths.is_empty() {
             return;
         }
-        paths.retain(|p| is_stl(p));
+        paths.retain(|p| can_import(p));
         if paths.is_empty() {
-            self.status = tr!("only STL files can be dropped here").into();
+            self.status = tr!("only STL and 3MF files can be dropped here").into();
         }
         self.import_paths(paths);
     }

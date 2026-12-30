@@ -9,6 +9,9 @@
   and your slicer asks which filament to use for each. STL files have no colors. Agents have `set_color` for it.
 - **Boolean keeps the colors.** If the bodies have different ones, the card also offers to give the whole result the
   color of one of them.
+- **Import 3MF files.** File → Import and dragging into the window now take 3MF files as well as STL. Objects, parts,
+  names, places and colors come along, also the filament colors of a slicer. What the slicer would cut away is cut away.
+  If you painted with a fine brush, a triangle gets its main color. Agents have `import_3mf` for it.
 
 ## 0.1.10 - 2026-12-28
 

@@ -240,7 +240,7 @@ impl CadgetApp {
             Action::Open => self.open_dialog(),
             Action::Save => self.save(ctx, false),
             Action::SaveAs => self.save(ctx, true),
-            Action::ImportStl => self.import_stl(),
+            Action::Import => self.ask_for_import(),
             Action::Export => self.export(),
             Action::Undo => {
                 self.cancel();

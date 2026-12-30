@@ -40,6 +40,7 @@ fn every_tool_has_an_object_schema_and_description() {
         "place_template",
         "list_templates",
         "import_stl",
+        "import_3mf",
         "get_scene",
         "measure",
         "run_commands",
@@ -547,6 +548,42 @@ fn an_stl_file_with_two_parts_is_separated_on_request() {
         assert_eq!(b["manifold"], true);
         assert!(made.contains(&b["id"]));
     }
+}
+
+#[test]
+fn agents_import_3mf_files_with_groups_and_colors() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pair.3mf");
+    let mut s = Session::default();
+    let mut ids = Vec::new();
+    for x in [30.0, 50.0] {
+        let face = rectangle(&mut s, x)["created"][0].clone();
+        let pull = json!({ "face": face, "distance": 5.0 });
+        ids.push(call(&mut s, "push_pull", pull)["created"][0].clone());
+    }
+    call(&mut s, "group", json!({ "ids": ids, "name": "Pair" }));
+    let red = json!({ "ids": [ids[0]], "color": "#D92B2B" });
+    call(&mut s, "set_color", red);
+    let before = call(&mut s, "get_scene", json!({}));
+    call(&mut s, "export_3mf", json!({ "path": path }));
+
+    for keep in [true, false] {
+        let mut s = Session::default();
+        let args = json!({ "path": path, "keep_position": keep });
+        let r = call(&mut s, "import_3mf", args);
+        let scene = call(&mut s, "get_scene", json!({}));
+        assert_eq!(r, json!({ "created": [scene["groups"][0]["id"]] }));
+        assert_eq!(scene["groups"][0]["name"], "Pair");
+        assert_eq!(scene["bodies"][0]["color"], "#D92B2B");
+        assert_eq!(scene["bodies"].as_array().unwrap().len(), 2);
+        let same = scene["bodies"][0]["bounds"] == before["bodies"][0]["bounds"];
+        assert_eq!(same, keep);
+        assert_eq!(call(&mut s, "undo", json!({}))["undone"], true);
+        assert_eq!(call(&mut s, "undo", json!({}))["undone"], false);
+    }
+    std::fs::write(&path, "no").unwrap();
+    let error = call_tool(&mut s, "import_3mf", json!({ "path": path })).unwrap_err();
+    assert!(error.contains("invalid file"), "{error}");
 }
 
 #[test]
