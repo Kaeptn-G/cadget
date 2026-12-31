@@ -292,6 +292,8 @@ impl CadgetApp {
             ui.separator();
             self.item(ui, Action::Import);
             self.item(ui, Action::Export);
+            ui.separator();
+            self.item(ui, Action::Quit);
         });
         ui.menu_button(tr!("Edit"), |ui| {
             let (can_undo, can_redo) = {

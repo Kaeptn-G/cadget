@@ -559,6 +559,22 @@ mod tests {
     }
 
     #[test]
+    fn quit_closes_at_once_or_asks_about_changes() {
+        let mut h = Harness::new();
+        h.modifiers = Modifiers::COMMAND;
+        h.key(Key::Q);
+        assert!(h.sent.contains(&Close) && h.app.unsaved.is_none());
+
+        let (mut h, _dir, _) = changed();
+        h.modifiers = Modifiers::COMMAND;
+        h.key(Key::Q);
+        assert_eq!(h.app.unsaved, Some(Next::Quit));
+        h.modifiers = Modifiers::NONE;
+        h.key(Key::Escape);
+        assert!(h.app.unsaved.is_none() && !h.sent.contains(&Close));
+    }
+
+    #[test]
     fn enter_saves_and_closes() {
         let (mut h, _dir, path) = changed();
         h.run_with(Vec::new(), true);

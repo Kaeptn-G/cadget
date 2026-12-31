@@ -263,6 +263,7 @@ fn words_of(action: Action) -> &'static str {
         Action::SaveAs => tr!("another name, rename, copy, project, file"),
         Action::Import => tr!("stl, 3mf, load, insert, add, mesh, model, file"),
         Action::Export => tr!("stl, 3mf, print, slicer, file"),
+        Action::Quit => tr!("exit, close, end, leave, window"),
         Action::Undo => tr!("step back, revert"),
         Action::Redo => tr!("again, repeat, step forward"),
         Action::SelectAll => tr!("mark everything, pick"),

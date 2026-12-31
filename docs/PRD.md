@@ -58,6 +58,8 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Native project format `.cadget`: versioned, ZIP containing JSON.
 - File → New (`Ctrl+N`) starts an empty project, which counts as saved. File → Open recent lists the
   last 10 projects opened or saved. Both ask about unsaved changes first, as Open does.
+- File → Quit (`Ctrl+Q`) closes Cadget as the button of the window does, with the same question. It is there on every
+  system, because some desktops (tiling ones such as Hyprland) give windows no buttons.
 - Import of STL (binary and ASCII) and 3MF. Export as 3MF or STL (binary; ASCII for agents).
 - One import (`Ctrl+I`, or files dragged into the window) for both formats, also mixed. Several files stand side by side.
 - The import merges coplanar triangles into Faces when the mesh is suitable (an **Editable

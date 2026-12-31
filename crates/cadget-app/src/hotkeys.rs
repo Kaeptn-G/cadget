@@ -123,6 +123,7 @@ actions! {
         SaveAs "save_as", "Save as…", ["Ctrl+Shift+S"];
         Import "import_stl", "Import…", ["Ctrl+I"];
         Export "export", "Export…", ["Ctrl+E"];
+        Quit "quit", "Quit", ["Ctrl+Q"];
     }
     Edit {
         Undo "undo", "Undo", ["Ctrl+Z"];

@@ -17,6 +17,8 @@
 - **Touchpad.** Schalte unten rechts „Touchpad“ ein, dann brauchst du keine Maus: Zwei Finger verschieben die Ansicht,
   auseinandergezogen zoomen sie, umeinander gedreht drehen sie sie. Mit `Shift` drehen und kippen sie sie. Ohne den
   Schalter bleibt alles, wie es war.
+- **Beenden im Menü.** „Datei → Beenden“ oder `Ctrl+Q` schließt Cadget, auch wo Fenster keine Knöpfe haben. Gibt es
+  ungespeicherte Änderungen, fragt es vorher.
 
 ## 0.1.10 - 2026-12-28
 

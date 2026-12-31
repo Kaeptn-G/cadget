@@ -243,6 +243,7 @@ impl CadgetApp {
             Action::SaveAs => self.save(ctx, true),
             Action::Import => self.ask_for_import(),
             Action::Export => self.export(),
+            Action::Quit => self.unless_unsaved(ctx, Next::Quit),
             Action::Undo => {
                 self.cancel();
                 let undone = self.session().doc.undo();

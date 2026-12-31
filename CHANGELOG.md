@@ -15,6 +15,8 @@
 - **Touchpad.** Switch on Touchpad at the bottom right, and you need no mouse: two fingers shift the view, pulled apart
   they zoom, turned around each other they turn it. With `Shift` they turn and tilt it. Without the switch everything
   stays as it was.
+- **Quit from the menu.** File → Quit or `Ctrl+Q` closes Cadget, also where windows have no buttons. If there are unsaved
+  changes, it asks first.
 
 ## 0.1.10 - 2026-12-28
 
