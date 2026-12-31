@@ -235,6 +235,7 @@ impl CadgetApp {
             Action::ZoomAll => self.frame_all(),
             Action::Transparent => self.toggle_transparent(),
             Action::Snap => self.toggle_snap(),
+            Action::Touchpad => self.toggle_touchpad(),
             Action::Theme => self.set_theme(ctx, self.settings.theme.next()),
             Action::New => self.new_project(ctx),
             Action::Open => self.open_dialog(),

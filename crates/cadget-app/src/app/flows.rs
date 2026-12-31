@@ -1389,3 +1389,101 @@ fn boolean_offers_one_color_only_if_they_differ() {
     h.app.set_tool(ToolKind::Boolean);
     assert!(h.app.tools.boolean_colors == cadget_core::boolean::BooleanColors::Keep);
 }
+
+/// Two fingers side by side, by `d` on screen, as a system reports them.
+fn slide(h: &mut Harness, d: Vec2) {
+    h.run(vec![egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: d,
+        source: egui::MouseWheelSource::Unknown,
+        phase: egui::TouchPhase::Move,
+        modifiers: h.modifiers,
+    }]);
+}
+
+#[test]
+fn two_fingers_on_a_touchpad_move_the_view() {
+    let (mut h, _) = with_box(ToolKind::Select);
+    let steps = undo_steps(&h);
+    h.app.act(Action::Touchpad, &h.ctx.clone());
+    assert!(h.app.settings.touchpad);
+    let corner = v(20.0, 0.0, 10.0);
+    h.point(corner);
+    let start = h.at(corner);
+    let near = |a: Pos2, b: Pos2| (a - b).length() < 0.5;
+
+    // Side by side: what is under the cursor goes along, without turning or zooming.
+    let before = h.app.camera.clone();
+    slide(&mut h, Vec2::new(30.0, -12.0));
+    let c = h.app.camera.clone();
+    assert_eq!((c.yaw, c.pitch), (before.yaw, before.pitch));
+    assert!((c.distance - before.distance).abs() < 1e-9);
+    assert!((h.at(corner) - start).x > 20.0 && (h.at(corner) - start).y < -8.0);
+    h.app.camera = before.clone();
+
+    // With Shift it turns and tilts about the point under the cursor.
+    h.run(Vec::new());
+    h.modifiers = Modifiers::SHIFT;
+    for _ in 0..4 {
+        slide(&mut h, Vec2::new(10.0, 5.0));
+    }
+    h.modifiers = Modifiers::NONE;
+    let c = h.app.camera.clone();
+    assert!(
+        (before.yaw - c.yaw - 0.32).abs() < 1e-9 && (c.pitch - before.pitch - 0.16).abs() < 1e-9
+    );
+    assert!(near(h.at(corner), start), "{:?} {start:?}", h.at(corner));
+
+    // Around each other: it turns by the same angle, and does not tilt.
+    h.app.camera = before.clone();
+    h.app.touchpad.pretend(Gesture::Turn(0.2));
+    h.app.touchpad.pretend(Gesture::Turn(0.3));
+    h.run(Vec::new());
+    let c = h.app.camera.clone();
+    assert!((c.yaw - before.yaw - 0.5).abs() < 1e-9 && c.pitch == before.pitch);
+    assert!(near(h.at(corner), start));
+
+    // Apart, or with Ctrl: closer.
+    h.app.camera = before.clone();
+    h.app.touchpad.pretend(Gesture::Zoom(2.0));
+    h.run(Vec::new());
+    let eye = |c: &Camera| c.eye().distance(corner);
+    assert!((eye(&h.app.camera) * 2.0 - eye(&before)).abs() < 0.1);
+    assert!(near(h.at(corner), start));
+    h.app.camera = before.clone();
+    h.modifiers = Modifiers::CTRL;
+    slide(&mut h, Vec2::new(0.0, 50.0));
+    h.modifiers = Modifiers::NONE;
+    assert!(eye(&h.app.camera) < eye(&before) * 0.9);
+    assert!(near(h.at(corner), start));
+    assert_eq!(undo_steps(&h), steps);
+}
+
+#[test]
+fn a_touchpad_gesture_leaves_the_running_tool_alone() {
+    let mut h = Harness::new();
+    h.app.settings.touchpad = true;
+    h.key(Key::L);
+    h.click(DVec3::ZERO);
+    h.point(v(10.0, 0.0, 0.0));
+    slide(&mut h, Vec2::new(25.0, 10.0));
+    h.app.touchpad.pretend(Gesture::Zoom(1.2));
+    h.run(Vec::new());
+    assert!(h.app.tools.pending.is_some() && h.app.selection.is_empty());
+    h.click(v(10.0, 0.0, 0.0));
+    let scene = h.scene();
+    assert_eq!(scene.edges.len(), 1);
+}
+
+#[test]
+fn with_a_mouse_the_wheel_zooms_and_gestures_do_nothing() {
+    let (mut h, _) = with_box(ToolKind::Select);
+    h.point(v(20.0, 0.0, 10.0));
+    let before = h.app.camera.clone();
+    h.app.touchpad.pretend(Gesture::Turn(1.0));
+    h.run(Vec::new());
+    assert_eq!(h.app.camera.yaw, before.yaw);
+    slide(&mut h, Vec2::new(0.0, 50.0));
+    assert!(h.app.camera.distance < before.distance);
+    assert_eq!(h.app.camera.yaw, before.yaw);
+}

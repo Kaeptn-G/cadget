@@ -25,7 +25,10 @@ mod slide;
 mod templates;
 mod theme;
 mod tools;
+mod touchpad;
 mod updates;
+#[cfg(target_os = "linux")]
+mod wayland;
 #[cfg(target_os = "linux")]
 mod wayland_drop;
 

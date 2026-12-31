@@ -49,14 +49,23 @@ tempfile = "3"
 # app (GNOME). Without it they are plain squares.
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita"] }
-# For files dragged into the window, see src/wayland_drop.rs.
+# For files dragged into the window and pinching on a touchpad, see src/wayland.rs.
 percent-encoding = "2"
 rustix = { version = "1", features = ["event", "pipe"] }
 wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 
 # Finds the installation of the MSI.
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
+# For pinching on a touchpad, see src/touchpad/windows.rs.
+winit = { version = "0.30", default-features = false }
+windows-sys = { version = "0.61", features = [
+    "Win32_Devices_HumanInterfaceDevice",
+    "Win32_Foundation",
+    "Win32_UI_Input",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [build-dependencies]
 winresource = "0.1"

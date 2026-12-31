@@ -14,6 +14,9 @@
   Teile, Namen, Plätze und Farben kommen mit, auch die Filamentfarben eines Slicers. Was der Slicer abziehen würde, ist
   abgezogen. Hast du mit feinem Pinsel gemalt, bekommt ein Dreieck seine überwiegende Farbe. Agenten haben dafür
   `import_3mf`.
+- **Touchpad.** Schalte unten rechts „Touchpad“ ein, dann brauchst du keine Maus: Zwei Finger verschieben die Ansicht,
+  auseinandergezogen zoomen sie, umeinander gedreht drehen sie sie. Mit `Shift` drehen und kippen sie sie. Ohne den
+  Schalter bleibt alles, wie es war.
 
 ## 0.1.10 - 2026-12-28
 

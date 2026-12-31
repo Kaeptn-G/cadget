@@ -355,6 +355,11 @@ impl CadgetApp {
             if flush(ui, |ui| ui.checkbox(&mut snap, label)).clicked() {
                 self.act(Action::Snap, ui.ctx());
             }
+            let mut touchpad = self.settings.touchpad;
+            let label = self.hotkeys.label(tr!("Touchpad"), Action::Touchpad);
+            if flush(ui, |ui| ui.checkbox(&mut touchpad, label)).clicked() {
+                self.act(Action::Touchpad, ui.ctx());
+            }
             self.item(ui, Action::ZoomAll);
             ui.separator();
             flush(ui, |ui| ui.label(RichText::new(tr!("Theme")).small()));
@@ -1045,6 +1050,9 @@ impl CadgetApp {
         let (name, value) = self.tools.readout();
         let typing = !self.tools.measurement.is_empty();
         let live = typing || !value.is_empty();
+        // On a small screen there is only room for the icons.
+        let narrow = ctx.content_rect().width() < MIN_WINDOW[0];
+        let name_of = |name| if narrow { "" } else { name };
         // Pinned to the right edge: its width changes as coordinates come
         // and go, and a centred pill would jump.
         let pill = Area::new(Id::unique("cadget measure"))
@@ -1090,7 +1098,7 @@ impl CadgetApp {
                                     ui,
                                     c,
                                     Icon::Snap,
-                                    tr!("Snap"),
+                                    name_of(tr!("Snap")),
                                     self.settings.auto_snap,
                                     &self.hotkeys.fill(tr!("Auto-snap to points, edges and axes ([{snap}; ]hold Alt to suspend)")),
                                 ) {
@@ -1100,11 +1108,21 @@ impl CadgetApp {
                                     ui,
                                     c,
                                     Icon::Body,
-                                    tr!("Glass"),
+                                    name_of(tr!("Glass")),
                                     self.transparent,
                                     &self.hotkeys.fill(tr!("Transparent bodies, to see what is inside[ ({transparent})]")),
                                 ) {
                                     self.toggle_transparent();
+                                }
+                                if toggle(
+                                    ui,
+                                    c,
+                                    Icon::Touchpad,
+                                    name_of(tr!("Touchpad")),
+                                    self.settings.touchpad,
+                                    &self.hotkeys.fill(tr!("Two fingers shift the view, pull apart to zoom, turn to turn it; with Shift they tilt it too[ ({touchpad})]")),
+                                ) {
+                                    self.toggle_touchpad();
                                 }
                                 let lock = match (self.tools.axis_lock, self.tools.shift_lock) {
                                     // The Section tool has its own above.

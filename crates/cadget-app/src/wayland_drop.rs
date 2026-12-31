@@ -1,6 +1,6 @@
 //! Files dragged into the window on Wayland, which winit 0.30 does not
 //! report (it does on X11, Windows and macOS). A thread listens to the
-//! window's connection with an event queue of its own.
+//! window's connection, see `wayland.rs`.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -10,14 +10,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 use eframe::egui;
-use eframe::wgpu::rwh::{HasDisplayHandle, RawDisplayHandle};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::pipe::{PipeFlags, pipe_with};
-use wayland_client::backend::{Backend, ObjectId};
+use wayland_client::backend::ObjectId;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::wl_data_device::{self, WlDataDevice};
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
@@ -25,36 +23,24 @@ use wayland_client::protocol::wl_data_offer::{self, WlDataOffer};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::protocol::wl_seat::{self, WlSeat};
 use wayland_client::{
-    Connection, Dispatch, EventQueue, Proxy, QueueHandle, delegate_noop, event_created_child,
+    Connection, Dispatch, Proxy, QueueHandle, delegate_noop, event_created_child,
 };
+
+use crate::wayland::{self, Error};
 
 const FILES: &str = "text/uri-list";
 /// How long the program the files come from may take to name them.
 const PATIENCE: Duration = Duration::from_secs(3);
 
-type Error = Box<dyn std::error::Error + Send + Sync>;
-
-/// Listens until it is dropped, which must happen before the window's
-/// connection closes.
 pub struct WaylandDrop {
     dropped: Receiver<Vec<PathBuf>>,
     hovering: Arc<AtomicBool>,
-    /// Closing it ends the thread.
-    stop: Option<OwnedFd>,
-    thread: Option<JoinHandle<()>>,
+    _listener: wayland::Listener,
 }
 
 impl WaylandDrop {
     /// `None` if the window is not on Wayland.
     pub fn new(cc: &eframe::CreationContext<'_>) -> Option<Self> {
-        let RawDisplayHandle::Wayland(handle) = cc.display_handle().ok()?.as_raw() else {
-            return None;
-        };
-        // SAFETY: the display is the window's, which outlives the app and so
-        // the thread: dropping `self` waits for it.
-        let backend = unsafe { Backend::from_foreign_display(handle.display.as_ptr().cast()) };
-        let conn = Connection::from_backend(backend);
-        let (stopped, stop) = pipe_with(PipeFlags::CLOEXEC).ok()?;
         let (tx, dropped) = channel();
         let hovering = Arc::new(AtomicBool::new(false));
         let mut listener = Listener {
@@ -64,19 +50,16 @@ impl WaylandDrop {
             hovering: hovering.clone(),
             dropped: tx,
         };
-        let thread = std::thread::Builder::new()
-            .name("cadget file drop".into())
-            .spawn(move || {
-                if let Err(e) = listener.run(&conn, &stopped) {
-                    eprintln!("files cannot be dropped into the window: {e}");
-                }
-            })
-            .ok()?;
+        let listener = wayland::Listener::new(
+            cc,
+            "cadget file drop",
+            "files cannot be dropped into the window",
+            move |conn, stopped| listener.run(conn, stopped),
+        )?;
         Some(WaylandDrop {
             dropped,
             hovering,
-            stop: Some(stop),
-            thread: Some(thread),
+            _listener: listener,
         })
     }
 
@@ -88,15 +71,6 @@ impl WaylandDrop {
     /// The files dropped since the last call.
     pub fn take(&mut self) -> Vec<PathBuf> {
         self.dropped.try_iter().flatten().collect()
-    }
-}
-
-impl Drop for WaylandDrop {
-    fn drop(&mut self) {
-        self.stop = None;
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
     }
 }
 
@@ -118,44 +92,11 @@ impl Listener {
         let manager: WlDataDeviceManager = globals.bind(&handle, 3..=3, ())?;
         let seat: WlSeat = globals.bind(&handle, 1..=1, ())?;
         let device = manager.get_data_device(&seat, &handle, ());
-        let result = self.listen(&mut queue, stopped);
+        let result = wayland::dispatch(&mut queue, self, stopped);
         self.set_drag(None);
         device.release();
         let _ = conn.flush();
         result
-    }
-
-    fn listen(&mut self, queue: &mut EventQueue<Self>, stopped: &OwnedFd) -> Result<(), Error> {
-        loop {
-            queue.dispatch_pending(self)?;
-            queue.flush()?;
-            let Some(events) = queue.prepare_read() else {
-                continue;
-            };
-            let fd = events.connection_fd();
-            let mut fds = [
-                PollFd::new(&fd, PollFlags::IN),
-                PollFd::new(stopped, PollFlags::IN),
-            ];
-            match poll(&mut fds, None) {
-                Err(rustix::io::Errno::INTR) => continue,
-                r => r?,
-            };
-            let [on_display, on_stop] = [fds[0].revents(), fds[1].revents()];
-            if !on_stop.is_empty() {
-                return Ok(());
-            }
-            if !on_display.is_empty() {
-                // Another thread may have been faster: then there is nothing left to read.
-                match events.read() {
-                    Err(wayland_client::backend::WaylandError::Io(e))
-                        if e.kind() == std::io::ErrorKind::WouldBlock => {}
-                    r => {
-                        r?;
-                    }
-                }
-            }
-        }
     }
 
     fn set_drag(&mut self, offer: Option<WlDataOffer>) {

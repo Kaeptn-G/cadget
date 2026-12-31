@@ -178,6 +178,8 @@ mod tests {
         "place where the surface passes through itself",
         "places where the surface passes through itself",
         // For a terminal, a file or another program.
+        "files cannot be dropped into the window",
+        "pinching on a touchpad does nothing",
         "claude mcp add --transport http cadget {} --header \"Authorization: Bearer {}\"",
         "installed amd64",
         "installed arm64",

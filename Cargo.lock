@@ -404,7 +404,9 @@ dependencies = [
  "tokio",
  "ureq",
  "wayland-client",
+ "wayland-protocols",
  "windows-registry",
+ "windows-sys 0.61.2",
  "winit",
  "winresource",
 ]

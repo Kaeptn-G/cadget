@@ -124,6 +124,14 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 - Mouse: middle = orbit about the point under the cursor, Shift+middle = pan, wheel = zoom to
   cursor; a point on the ground far behind the view centre (near the horizon) is not used, so
   neither orbit nor zoom flies off.
+- Touchpad: a switch beside Snap and Glass (View menu and search too, a key can be given) says whether two fingers
+  are a wheel or move the view. It is remembered and off at first; nothing is detected, as the systems do not tell a
+  touchpad from a wheel reliably. Off, everything is as above. On: two fingers side by side = pan, pulled apart =
+  zoom to cursor, turned around each other = turn about the vertical through the point under the cursor, by the
+  angle of the fingers; `Shift` + two fingers = orbit about the point under the cursor, `Ctrl` + two fingers = zoom.
+  What the fingers do first is what they do until they lift: they always do a little of everything. The middle button
+  works in both. The gestures also work in the middle of a tool. Which way panning goes is up to the scroll
+  direction set in the system.
 - Views: `1`–`7` front/back/left/right/top/bottom/iso, `0` toggles ortho/perspective,
   `F` zooms to selection.
 - `V` (View menu and Glass button too) makes all Bodies transparent for this run: glass Faces, hidden edges
@@ -557,6 +565,11 @@ or resized afterwards, only undone.
 
 Known limits of the section view: a Body part
 that starts exactly at the plane on the hidden side still shows the outline of its Face there.
+
+Known limits of the touchpad: pulling apart and turning need Wayland or, on Windows, a precision touchpad. On X11 only
+`Ctrl` + two fingers zooms and `Shift` + two fingers turns; on Windows with another touchpad, turning is missing and
+pulling apart zooms in steps, if its driver makes a wheel with `Ctrl` out of it. While
+the switch is on, the wheel of a mouse shifts the view instead of zooming.
 
 Known limits of the look: egui's built-in fonts (no Inter yet); where the windowing system
 does not report the desktop theme (Wayland), it is read once at start from the desktop portal,

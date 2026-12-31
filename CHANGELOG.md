@@ -12,6 +12,9 @@
 - **Import 3MF files.** File → Import and dragging into the window now take 3MF files as well as STL. Objects, parts,
   names, places and colors come along, also the filament colors of a slicer. What the slicer would cut away is cut away.
   If you painted with a fine brush, a triangle gets its main color. Agents have `import_3mf` for it.
+- **Touchpad.** Switch on Touchpad at the bottom right, and you need no mouse: two fingers shift the view, pulled apart
+  they zoom, turned around each other they turn it. With `Shift` they turn and tilt it. Without the switch everything
+  stays as it was.
 
 ## 0.1.10 - 2026-12-28
 

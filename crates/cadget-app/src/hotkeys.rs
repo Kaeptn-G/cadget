@@ -113,6 +113,7 @@ actions! {
         ZoomAll "zoom_all", "Zoom to all", ["F"];
         Transparent "transparent", "Transparent bodies", ["V"];
         Snap "snap", "Auto-snap", ["Shift+S"];
+        Touchpad "touchpad", "Touchpad", [];
         Theme "theme", "Next theme", [];
     }
     File {

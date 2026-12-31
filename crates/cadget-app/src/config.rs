@@ -85,6 +85,8 @@ fn write_private(path: &std::path::Path, content: &str) -> std::io::Result<()> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub auto_snap: bool,
+    /// Two fingers on a touchpad move the view, instead of a wheel that zooms.
+    pub touchpad: bool,
     pub theme: ThemeChoice,
     pub language: LanguageChoice,
     /// Whether agents can connect to the running app over MCP.
@@ -104,6 +106,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             auto_snap: true,
+            touchpad: false,
             theme: ThemeChoice::System,
             language: LanguageChoice::System,
             mcp: true,
@@ -121,6 +124,7 @@ impl Settings {
         let d = Settings::default();
         Settings {
             auto_snap: v["auto_snap"].as_bool().unwrap_or(d.auto_snap),
+            touchpad: v["touchpad"].as_bool().unwrap_or(d.touchpad),
             theme: v["theme"]
                 .as_str()
                 .and_then(ThemeChoice::parse)
@@ -198,6 +202,7 @@ impl Settings {
 
     fn write_into(&self, v: &mut serde_json::Value) {
         v["auto_snap"] = self.auto_snap.into();
+        v["touchpad"] = self.touchpad.into();
         v["theme"] = self.theme.as_str().into();
         v["language"] = self.language.as_str().into();
         v["mcp"] = self.mcp.into();
@@ -230,6 +235,7 @@ mod tests {
     fn what_is_saved_is_read_again_and_unknown_keys_stay() {
         let changed = Settings {
             auto_snap: false,
+            touchpad: true,
             theme: ThemeChoice::Dark,
             language: LanguageChoice::German,
             mcp: false,

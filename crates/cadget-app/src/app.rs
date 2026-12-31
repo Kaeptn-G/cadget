@@ -47,6 +47,7 @@ use crate::tools::{
     Cursor, DrawPlane, Pending, SNAP_RADIUS, SectionMode, Step, TAP_SECONDS, ToolKind, Tools, View,
     next_op, op_label,
 };
+use crate::touchpad::{Gesture, Touchpad};
 
 mod chrome;
 mod color;
@@ -68,7 +69,7 @@ use palette::Item;
 const MIN_WINDOW: [f32; 2] = [1280.0, 640.0];
 
 pub fn run(file: Option<PathBuf>, mcp: McpOptions) -> eframe::Result {
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1280.0, 800.0])
@@ -82,10 +83,17 @@ pub fn run(file: Option<PathBuf>, mcp: McpOptions) -> eframe::Result {
             ),
         ..Default::default()
     };
+    let mut touchpad = Touchpad::default();
+    touchpad.prepare(&mut options);
     eframe::run_native(
         "Cadget",
         options,
-        Box::new(move |cc| Ok(Box::new(CadgetApp::new(cc, file, mcp)))),
+        Box::new(move |cc| {
+            let mut app = CadgetApp::new(cc, file, mcp);
+            touchpad.listen(cc);
+            app.touchpad = touchpad;
+            Ok(Box::new(app))
+        }),
     )
 }
 
@@ -312,6 +320,7 @@ pub struct CadgetApp {
     /// Files dragged into the window on Wayland; egui knows of them elsewhere.
     #[cfg(target_os = "linux")]
     wayland_drop: Option<crate::wayland_drop::WaylandDrop>,
+    touchpad: Touchpad,
     /// A file dialog to show with the next frame, and the one on screen.
     ask: Option<Purpose>,
     dialog: Option<FileDialog>,
@@ -320,6 +329,9 @@ pub struct CadgetApp {
     camera: Camera,
     /// The point a middle-button drag orbits about: what was under the cursor when it began.
     orbit_pivot: Option<DVec3>,
+    /// The same for fingers on a touchpad: where the cursor was, when they last turned the view,
+    /// and the point.
+    finger_pivot: Option<(Pos2, f64, Option<DVec3>)>,
     /// See through Bodies; for this run only, not a setting.
     transparent: bool,
     /// What the section cuts, and the document revision and Bodies it was made for.
@@ -416,12 +428,14 @@ impl CadgetApp {
             unrepaired: None,
             #[cfg(target_os = "linux")]
             wayland_drop: crate::wayland_drop::WaylandDrop::new(cc),
+            touchpad: Touchpad::default(),
             ask: None,
             dialog: None,
             devshot,
             mcp,
             camera: Camera::default(),
             orbit_pivot: None,
+            finger_pivot: None,
             transparent: crate::devshot::transparent(),
             cut_material: None,
             pin_hover: None,
@@ -565,6 +579,21 @@ impl CadgetApp {
             Ok(()) => tr!("auto-snap off[ ({snap} turns it back on)]").into(),
             Err(e) => tr!(
                 "auto-snap toggled, but the setting was not saved: {error}",
+                error = lang::message(e)
+            ),
+        };
+    }
+
+    fn toggle_touchpad(&mut self) {
+        self.settings.touchpad = !self.settings.touchpad;
+        self.status = match self.settings.save() {
+            Ok(()) if self.settings.touchpad => tr!(
+                "touchpad: two fingers shift the view, pull apart to zoom, turn to turn it · Shift: tilt it too"
+            )
+            .into(),
+            Ok(()) => tr!("mouse: the wheel zooms, pressed it turns the view").into(),
+            Err(e) => tr!(
+                "touchpad toggled, but the setting was not saved: {error}",
                 error = lang::message(e)
             ),
         };
@@ -1144,6 +1173,71 @@ impl CadgetApp {
         self.view(rect).mm_per_px(p)
     }
 
+    /// Moves the view as two fingers on a touchpad do, with the cursor at `p`.
+    fn touchpad_moves(&mut self, ui: &egui::Ui, rect: Rect, p: Pos2, gestures: &[Gesture]) {
+        let now = ui.input(|i| i.time);
+        for gesture in gestures {
+            match *gesture {
+                Gesture::Zoom(apart) => {
+                    let anchor = self.point_under(rect, p);
+                    self.camera.zoom_to(1.0 / apart, anchor);
+                }
+                Gesture::Turn(angle) => {
+                    let pivot = self.pivot_of_fingers(rect, p, now);
+                    self.camera.turn_about(pivot, angle);
+                }
+            }
+        }
+        if self.touchpad.repeats_as_wheel() {
+            return;
+        }
+        // As they come: egui would turn them aside with Shift and keep those with Ctrl.
+        let line = ui.options(|o| o.input_options.line_scroll_speed);
+        let wheel: Vec<(DVec2, Modifiers)> = ui.input(|i| {
+            let moves = i.events.iter().filter_map(|e| match e {
+                egui::Event::MouseWheel {
+                    unit,
+                    delta,
+                    modifiers,
+                    ..
+                } => {
+                    let px = match unit {
+                        egui::MouseWheelUnit::Point => 1.0,
+                        egui::MouseWheelUnit::Line => line,
+                        egui::MouseWheelUnit::Page => rect.height(),
+                    };
+                    let d = DVec2::new(f64::from(delta.x), f64::from(delta.y)) * f64::from(px);
+                    Some((d, *modifiers))
+                }
+                _ => None,
+            });
+            moves.filter(|(d, _)| *d != DVec2::ZERO).collect()
+        });
+        for (d, modifiers) in wheel {
+            if modifiers.ctrl || modifiers.command {
+                let anchor = self.point_under(rect, p);
+                self.camera.zoom_to((-d.y * 0.005).exp(), anchor);
+            } else if modifiers.shift {
+                match self.pivot_of_fingers(rect, p, now) {
+                    Some(pivot) => self.camera.orbit_about(pivot, d),
+                    None => self.camera.orbit(d),
+                }
+            } else {
+                self.camera.pan(d, f64::from(rect.height()));
+            }
+        }
+    }
+
+    /// The point under the cursor at `p`, which stays the same while the fingers go on.
+    fn pivot_of_fingers(&mut self, rect: Rect, p: Pos2, now: f64) -> Option<DVec3> {
+        let pivot = match self.finger_pivot {
+            Some((at, last, pivot)) if at == p && now - last < 0.3 => pivot,
+            _ => self.point_under(rect, p),
+        };
+        self.finger_pivot = Some((p, now, pivot));
+        pivot
+    }
+
     fn viewport_ui(&mut self, ui: &mut egui::Ui) {
         let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
         // Behind the search for a command everything stays as it is.
@@ -1170,7 +1264,13 @@ impl CadgetApp {
                 (false, None) => self.camera.orbit(d),
             }
         }
-        if let (Some(p), true) = (pointer, scroll != 0.0 && !paused) {
+        let gestures = self.touchpad.take(self.settings.touchpad);
+        let gestured = !gestures.is_empty();
+        if self.settings.touchpad {
+            if let (Some(p), false) = (pointer, paused) {
+                self.touchpad_moves(ui, rect, p, &gestures);
+            }
+        } else if let (Some(p), true) = (pointer, scroll != 0.0 && !paused) {
             let anchor = self.point_under(rect, p);
             self.camera.zoom_to((-scroll as f64 * 0.002).exp(), anchor);
         }
@@ -1199,6 +1299,7 @@ impl CadgetApp {
                     || !i.raw.focused
                     || i.keys_down.iter().any(|k| !is_modifier(*k))
                     || i.pointer.any_down()
+                    || gestured
                     || i.events.iter().any(|e| {
                         matches!(
                             e,

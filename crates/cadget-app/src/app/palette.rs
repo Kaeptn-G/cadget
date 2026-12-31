@@ -255,6 +255,7 @@ fn words_of(action: Action) -> &'static str {
         Action::ZoomAll => tr!("fit, frame, show everything, view, camera"),
         Action::Transparent => tr!("glass, see through, x-ray, look inside"),
         Action::Snap => tr!("snapping, magnet"),
+        Action::Touchpad => tr!("mouse, trackpad, laptop, gestures, two fingers, pinch"),
         Action::Theme => tr!("dark, light, colors, appearance, mode"),
         Action::New => tr!("empty, start, project, file"),
         Action::Open => tr!("load, project, file"),
@@ -522,6 +523,7 @@ impl CadgetApp {
     fn is_on(&self, item: &Item) -> bool {
         match item {
             Item::Action(Action::Snap) => self.settings.auto_snap,
+            Item::Action(Action::Touchpad) => self.settings.touchpad,
             Item::Action(Action::Transparent) => self.transparent,
             Item::Action(Action::Orthographic) => self.camera.ortho,
             Item::Action(Action::Section) => self.section_on(),
@@ -1478,6 +1480,7 @@ mod tests {
         let mut h = Harness::new();
         for (query, item) in [
             ("auto-snap", Item::Action(Action::Snap)),
+            ("trackpad", Item::Action(Action::Touchpad)),
             ("transparent", Item::Action(Action::Transparent)),
             ("orthographic", Item::Action(Action::Orthographic)),
         ] {

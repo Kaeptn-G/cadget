@@ -32,6 +32,9 @@ const PITCH_LIMIT: f64 = 89.999_f64.to_radians();
 /// How much deeper than the target a zoom anchor may lie.
 const MAX_ANCHOR_DEPTH: f64 = 4.0;
 
+/// Radians the view turns for each pixel of a drag.
+const ORBIT_SPEED: f64 = 0.008;
+
 /// Closest the eye comes to the target, in mm.
 const MIN_DISTANCE: f64 = 0.05;
 
@@ -103,8 +106,8 @@ impl Camera {
     }
 
     pub fn orbit(&mut self, delta: DVec2) {
-        self.yaw -= delta.x * 0.008;
-        self.pitch = (self.pitch + delta.y * 0.008).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        self.yaw -= delta.x * ORBIT_SPEED;
+        self.pitch = (self.pitch + delta.y * ORBIT_SPEED).clamp(-PITCH_LIMIT, PITCH_LIMIT);
     }
 
     /// Orbits like [`orbit`](Self::orbit), but about `pivot` (the point under the cursor):
@@ -123,6 +126,18 @@ impl Camera {
         let turn = DQuat::from_rotation_z(self.yaw - yaw)
             * DQuat::from_axis_angle(right, pitch - self.pitch);
         self.target = pivot + turn * (self.target - pivot);
+    }
+
+    /// Turns the scene about the vertical through `pivot` by `angle` in radians, clockwise as
+    /// seen on screen.
+    pub fn turn_about(&mut self, pivot: Option<DVec3>, angle: f64) {
+        // Seen from below, the other way round is clockwise.
+        let angle = if self.pitch < 0.0 { angle } else { -angle };
+        let delta = DVec2::new(angle / ORBIT_SPEED, 0.0);
+        match pivot {
+            Some(pivot) => self.orbit_about(pivot, delta),
+            None => self.orbit(delta),
+        }
     }
 
     /// Moves the target so that the scene follows the mouse by `delta_px`.
@@ -290,6 +305,29 @@ mod tests {
         // The target now lies as deep as the pivot, so pan and zoom work at its scale.
         let depth = (cam.eye() - pivot).dot((cam.eye() - cam.target).normalize());
         assert!((cam.distance - depth).abs() < 1e-9);
+    }
+
+    /// Turning clockwise takes what is above the pivot on screen to its right, from above and
+    /// from below, by the angle asked for.
+    #[test]
+    fn turning_is_clockwise_on_screen() {
+        for view in [StandardView::Top, StandardView::Bottom] {
+            let mut cam = Camera::default();
+            cam.set_view(view);
+            let pivot = DVec3::new(20.0, -5.0, 0.0);
+            let up = cam.view().inverse().transform_vector3(DVec3::Y);
+            let p = pivot + up * 10.0;
+            let middle = cam.project(pivot, 1.0);
+            let before = cam.project(p, 1.0) - middle;
+            cam.turn_about(Some(pivot), std::f64::consts::FRAC_PI_2);
+            assert!((cam.project(pivot, 1.0) - middle).length() < 1e-9);
+            let after = cam.project(p, 1.0) - middle;
+            assert!(
+                before.x.abs() < 1e-3 && after.x.abs() > 0.05,
+                "{before} {after}"
+            );
+            assert!(after.x > 0.0 && after.y.abs() < 1e-3, "{before} {after}");
+        }
     }
 
     #[test]

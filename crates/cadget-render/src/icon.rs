@@ -25,6 +25,7 @@ pub enum Icon {
     Body,
     Eye,
     Snap,
+    Touchpad,
     Chevron,
     Menu,
     Undo,
@@ -37,7 +38,7 @@ pub enum Icon {
 }
 
 impl Icon {
-    pub const ALL: [Icon; 31] = [
+    pub const ALL: [Icon; 32] = [
         Icon::Select,
         Icon::Line,
         Icon::Rectangle,
@@ -60,6 +61,7 @@ impl Icon {
         Icon::Body,
         Icon::Eye,
         Icon::Snap,
+        Icon::Touchpad,
         Icon::Chevron,
         Icon::Menu,
         Icon::Undo,
@@ -142,6 +144,9 @@ impl Icon {
             }
             Icon::Snap => {
                 "M6 4 V12 a6 6 0 0 0 12 0 V4 h-4 v8 a2 2 0 0 1 -4 0 V4 Z M6 8 h4 M14 8 h4"
+            }
+            Icon::Touchpad => {
+                "M5 5 H19 a2 2 0 0 1 2 2 V17 a2 2 0 0 1 -2 2 H5 a2 2 0 0 1 -2 -2 V7 a2 2 0 0 1 2 -2 Z M3 14.5 H21 M12 14.5 V19"
             }
             Icon::Chevron => "M7 10 L12 15 L17 10",
             Icon::Menu => "M4 7 H20 M4 12 H20 M4 17 H20",

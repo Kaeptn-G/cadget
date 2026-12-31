@@ -9,6 +9,9 @@
   "auto-snap on": "automatisches Einrasten an",
   "auto-snap off[ ({snap} turns it back on)]": "automatisches Einrasten aus[ ({snap} schaltet es wieder ein)]",
   "auto-snap toggled, but the setting was not saved: {error}": "automatisches Einrasten umgeschaltet, aber die Einstellung wurde nicht gespeichert: {error}",
+  "touchpad: two fingers shift the view, pull apart to zoom, turn to turn it · Shift: tilt it too": "Touchpad: Zwei Finger verschieben die Ansicht, auseinander zoomt, umeinander dreht sie · Shift: auch kippen",
+  "mouse: the wheel zooms, pressed it turns the view": "Maus: Das Rad zoomt, gedrückt dreht es die Ansicht",
+  "touchpad toggled, but the setting was not saved: {error}": "Touchpad umgeschaltet, aber die Einstellung wurde nicht gespeichert: {error}",
   "transparent bodies on[ ({transparent} turns them solid again)]": "durchsichtige Körper an[ ({transparent} macht sie wieder undurchsichtig)]",
   "transparent bodies off": "durchsichtige Körper aus",
 
@@ -87,6 +90,7 @@
   "Auto-snap to points, edges and axes ([{snap}; ]hold Alt to suspend)": "Rastet automatisch an Punkten, Kanten und Achsen ein ([{snap}; ]mit gehaltenem Alt nicht)",
   "Glass": "Glas",
   "Transparent bodies, to see what is inside[ ({transparent})]": "Durchsichtige Körper, um hineinzusehen[ ({transparent})]",
+  "Two fingers shift the view, pull apart to zoom, turn to turn it; with Shift they tilt it too[ ({touchpad})]": "Zwei Finger verschieben die Ansicht, auseinander zoomt, umeinander dreht sie; mit Shift kippen sie sie auch[ ({touchpad})]",
   "Lock {axis}": "Sperre {axis}",
   "Lock ⇧": "Sperre ⇧"
 }
