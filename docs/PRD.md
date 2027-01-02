@@ -1,6 +1,8 @@
 # Cadget — Product Requirements
 
-Status: draft, agreed in design interview on 2026-12-18.
+What Cadget does as of this commit, and why. What is wanted but not built is only listed under [Planned](#planned); the
+details are in the [issues](https://github.com/Kaeptn-G/cadget/issues). Agreed in a design interview on 2026-12-18 and
+kept up to date since.
 
 ## Problem
 
@@ -14,11 +16,11 @@ Parametric CAD is precise but heavy and slow to learn.
 
 A lightweight, local, cross-platform CAD tool for 3D printing with direct push/pull modeling that
 models at 0.01 mm precision, always produces printable (manifold) files, and can be
-driven and reshaped by the user's AI agent of choice.
+driven by the user's AI agent of choice.
 
 ## Users
 
-Primarily the author (maker, 3D printing hobbyist). Later possibly released as FOSS
+Primarily the author (maker, 3D printing hobbyist). Released as open source
 (Apache-2.0) for the same audience.
 
 ## Platforms
@@ -49,10 +51,10 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 ### Precision
 - Internal coordinates: `f64`, unit millimetre. Inches are not supported.
 - Vertex merge tolerance ≈ 1e-5 mm, so features down to 0.01 mm never collapse.
-- Input, display and snap grid default to 0.01 mm; grid step configurable (1 / 0.1 / 0.01 mm).
-- Circles and arcs keep their analytic definition (centre, radius) for selection and editing,
-  and are stored as polygons whose segment count follows a **chord tolerance**
-  (default 0.01 mm, configurable; overridable per curve).
+- Lengths are shown to 0.01 mm. Values set by mouse are rounded to a step that follows the zoom, never finer
+  than 0.01 mm.
+- Circles and arcs are stored as polygons whose segment count follows a **chord tolerance** of 0.01 mm; agents can give
+  the number of segments of a circle instead. The center is recognized from the corners.
 
 ### Files
 - Native project format `.cadget`: versioned, ZIP containing JSON.
@@ -240,7 +242,6 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   do, in the language of the window. It shows their keys, what is switched on, and why something cannot
   be done now. An option that is meant comes before its tool, so that “round off” does not take up Edges set
   to chamfer. Without a search the last five used come first. An operation in progress waits behind it.
-  Later also macros and scripts.
 - Z is up. A ground plane at z = 0 with grid.
 
 ### Updates
@@ -266,32 +267,21 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
 
 ### AI agent integration
 - Every model change is a serializable **Command** with a name, parameters and JSON schema,
-  dispatched through one **Command Bus**. UI, undo, scripts, MCP and chat all use it.
+  dispatched through one **Command Bus**. The window and MCP use it, and undo builds on it.
 - **MCP server**, two transports:
   - local Streamable HTTP inside the running app (127.0.0.1 only, token-protected),
     so the user watches the agent work live; Agent → Let agents connect turns it off and on at once and
     is remembered, `--no-mcp` keeps it off for one run;
   - headless stdio: `cadget mcp --file part.cadget`.
-- **Built-in chat panel** using the same tool definitions; providers: Anthropic, OpenAI,
-  OpenAI-compatible (e.g. Ollama, LM Studio). API keys stored in the OS keychain.
 - Each agent action is one undo transaction.
 - Read tools: `get_scene` (structure and dimensions), `measure` (distance between two points)
   and `render_view` (PNG of a view) so multimodal agents can check their own work.
 - Agents list templates (`list_templates`) and place them (`draw_outline`, `place_template`), but
   cannot save, rename or delete them.
-- Optional confirm mode (preview before apply), off by default.
 
 ### Malleability
-- A config directory (OS convention, e.g. `~/.config/cadget/`) holds layout, hotkeys, panel
-  definitions, tools and macros, bundled into named **Profiles** that can be saved, loaded
-  and shared.
-- Hotkeys, layout and panels are declarative; tools and macros are **Luau** scripts.
-- Scripts run sandboxed (no free filesystem or network access, only the Command API) and only
-  on events, never in the render loop. Changes hot-reload.
-- An explicit **Customize Mode** grants the agent tools to write config and scripts; in normal
-  mode the agent can only model.
-- The config directory is versioned with git automatically; one-click rollback.
-- A script that fails to load is disabled individually with a notice; the app keeps running.
+- The config directory (OS convention, e.g. `~/.config/cadget/`) holds the settings (`settings.json`), the keys
+  (`hotkeys.json`) and the user's templates (`templates`).
 
 ## Explicitly out of scope
 - Parametric / history-based modeling.
@@ -299,16 +289,31 @@ until someone tests it on a Mac). One native binary per platform. Graphics via V
   That is the slicer's job (placing on a plane is a modeling aid, not print preparation).
 - Inch units.
 - Agent editing and recompiling the app's own source code.
-- Text, textures, sweeps along a path (the Thread tool makes the one shape of this kind), components (all post-MVP at the earliest;
-  sweeps are the first candidate).
+- Textures, components (shared-geometry instances).
+
+## Planned
+Wanted, but not in Cadget yet. When one is built, its behaviour moves to the sections above and its line here goes.
+
+| Topic | Issue |
+| --- | --- |
+| Grid step and circle accuracy as settings | [#6](https://github.com/Kaeptn-G/cadget/issues/6) |
+| A tested macOS version, as an app bundle | [#11](https://github.com/Kaeptn-G/cadget/issues/11) |
+| Sweeps along a path; until then the Thread tool makes the one shape of this kind | [#14](https://github.com/Kaeptn-G/cadget/issues/14) |
+| Text on Faces | [#15](https://github.com/Kaeptn-G/cadget/issues/15) |
+| Circles and arcs stored with center and radius | [#16](https://github.com/Kaeptn-G/cadget/issues/16) |
+| Built-in AI chat | [#18](https://github.com/Kaeptn-G/cadget/issues/18) |
+| Preview of agent changes, to accept or reject | [#19](https://github.com/Kaeptn-G/cadget/issues/19) |
+| Scripts in Luau, and Profiles | [#20](https://github.com/Kaeptn-G/cadget/issues/20) |
+| Customize Mode: agents change scripts, hotkeys and layout | [#21](https://github.com/Kaeptn-G/cadget/issues/21) |
+
+Smaller wishes and bugs are only in the [issues](https://github.com/Kaeptn-G/cadget/issues).
 
 ## MVP
 Navigation, drawing tools with snapping and typed dimensions, push/pull, move/rotate/scale,
 measure, booleans, Bodies and Groups, manifold check, undo/redo, STL import/export,
 `.cadget` save/load.
 
-What comes after the MVP, and the decisions about it, is in the
-[issues](https://github.com/Kaeptn-G/cadget/issues).
+The MVP is done; what comes next is under [Planned](#planned).
 
 ## Quality
 - Core developed test-first.
@@ -319,14 +324,13 @@ What comes after the MVP, and the decisions about it, is in the
 - CI tests on Linux and Windows for every push to `main`, pull request and release tag;
   release packaging via cargo-dist
   (`.msi` and `.deb` with menu entry, icon and `.cadget` files; shell installer elsewhere; not on
-  crates.io; a macOS app bundle later).
+  crates.io).
 
 ## Architecture (Cargo workspace)
 - `cadget-core`: geometry, scene, commands, undo. No UI, GPU or network dependencies.
 - `cadget-io`: STL, 3MF, `.cadget`.
 - `cadget-render`: wgpu rendering (also used headless by `render_view`).
-- `cadget-script`: Luau embedding.
-- `cadget-agent`: MCP server (HTTP + stdio) and chat providers.
+- `cadget-agent`: tools for agents, MCP server (HTTP + stdio).
 - `cadget-app`: egui UI and the `cadget` binary.
 - `cadget-docs`: builds the documentation site; not part of releases.
 

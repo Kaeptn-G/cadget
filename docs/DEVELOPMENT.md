@@ -1,7 +1,8 @@
 # Development
 
-What Cadget should become is in [PRD.md](PRD.md), its words in [GLOSSARY.md](../GLOSSARY.md), the
-decisions behind it in [adr/](adr/).
+What Cadget does is in [PRD.md](PRD.md), its words in [GLOSSARY.md](../GLOSSARY.md), the
+decisions behind it in [adr/](adr/). What it should become is in the
+[issues](https://github.com/Kaeptn-G/cadget/issues); the PRD only lists the larger plans under "Planned".
 
 ## Build and run
 
@@ -23,7 +24,7 @@ it writes `--help` and errors there; a startup error shows in a dialog too.
 | Change | Also in the same commit |
 | --- | --- |
 | Something a user notices | a line in `CHANGELOG.md` and `docs/CHANGELOG.de.md` ([Making a release](#making-a-release)) |
-| Behaviour of the app | `docs/PRD.md`, also its known limits |
+| Behaviour of the app | `docs/PRD.md`, also its known limits; what was planned leaves "Planned" |
 | A tool, a key or how a tool is used | `docs/site/tools.html` and the tours, and the same in `docs/site/de` ([Two languages](#two-languages)) |
 | A text of the window or an error message | its German ([Texts of the window](#texts-of-the-window)) |
 | An action with a key or a menu entry | `hotkeys.rs` and the words for the search ([Crates](#crates)) |
